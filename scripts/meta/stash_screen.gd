@@ -156,7 +156,7 @@ func _ready() -> void:
 	add_child(undock)
 	_esc_hint = _label(InputGlyphs.fill(ESC_HINT), Vector2(572, 320)) # #186: Esc opens the menu with Quit
 	_esc_hint.add_theme_color_override("font_color", Color(0.6, 0.65, 0.7))
-	quit_btn = Button.new() # #186: the stash is the first screen after boot, so this is also the title-screen quit
+	quit_btn = Button.new() # #186: quit without going back to the title screen
 	quit_btn.text = "Quit"
 	quit_btn.add_theme_font_size_override("font_size", 8)
 	quit_btn.position = Vector2(572, 336)
