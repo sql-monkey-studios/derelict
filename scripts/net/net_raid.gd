@@ -602,7 +602,9 @@ func _on_peer_packet(id: int, bytes: PackedByteArray) -> void:
 			p.pre_raid[s.def.id] = int(p.pre_raid.get(s.def.id, 0)) + s.count
 		avatar.items_used.connect(_on_items_used.bind(id))
 	if opened != null:
-		p.saved_pouch = _pouch_key(_death_pouch_rows(p)) # what mark_raid_started just saved
+		var saved := _death_pouch_rows(p) # what mark_raid_started just saved
+		p.saved_pouch = _pouch_key(saved)
+		p.saved_units = _pouch_units(saved)
 	_send(id, &"raid_info", [PROTOCOL_VERSION, level.layout_seed, id, server.tick, level.room_ids, token,
 		rules.time_left if rules != null else 0.0, level.avoid_rooms]) # the clock as it stands now: a late joiner starts right
 	var standing := events.standing_line() if events != null else 0 # #493: first entry only; _reattach sends none
@@ -1375,69 +1377,84 @@ func _send_raid_state(p: NetServer.Peer) -> void:
 
 
 ## Server (#806): save each raider's profile when what a death would leave in its pouch has changed, so a server crash
-## cannot bring back a stack that has left the pouch (and may since have been banked by another player). Every other
-## mid-raid field in that file is wiped by Profile.resolve_abandoned_raid. A failed save is tried again next tick.
+## cannot bring back a stack that has left the pouch (and may since have been banked by another player). The files that
+## lost units are written first: a crash between two writes must lose a stack, not copy it. Every other mid-raid field
+## in that file is wiped by Profile.resolve_abandoned_raid. A failed save is tried again next tick.
 func _save_pouches() -> void:
+	var changed := []
 	for p: NetServer.Peer in server.peers.values():
 		if p.profile == null or not p.in_raid:
 			continue
 		var rows := _death_pouch_rows(p)
 		var key := _pouch_key(rows)
-		if key != p.saved_pouch and p.profile.save(rows):
-			p.saved_pouch = key
+		if key != p.saved_pouch:
+			var units := _pouch_units(rows)
+			changed.append([units - p.saved_units, p, rows, key, units])
+	changed.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for c: Array in changed:
+		var p: NetServer.Peer = c[1]
+		if p.profile.save(c[2]):
+			p.saved_pouch = c[3]
+			p.saved_units = c[4]
+		else:
+			push_warning("NET: pouch save failed for %s; retrying" % p.player_id)
 
 
-## Server (#806): the pouch a death right now would keep, as save rows: its stacks and one the hand took from it
-## (release puts it back), minus the loaner kit parked there (as _strip_loaner's `pouch_only`).
+## Server (#806): the pouch a death right now would keep, as save rows: its stacks and one the hand took from it, put
+## back as release would, minus the loaner kit parked there (as _strip_loaner's `pouch_only`).
 func _death_pouch_rows(p: NetServer.Peer) -> Array:
-	var stacks := p.pouch.items()
-	var held: ItemStack = null
-	if p.looting != null and is_instance_valid(p.looting) and p.looting.hold != null and p.looting.hold.origin == p.pouch:
-		held = p.looting.hold.held
-	if held != null:
-		stacks.append(held)
-	var keep := {} # stack -> units kept
-	var carried := {} # item id -> units
-	for s in stacks:
-		keep[s] = s.count
-		carried[s.def.id] = int(carried.get(s.def.id, 0)) + s.count
-	for id: StringName in p.loaned:
-		var owed := mini(int(p.loaned[id]), int(carried.get(id, 0)) - int(p.pre_raid.get(id, 0)))
-		for s in stacks:
-			if owed > 0 and s.def.id == id and p.loaner.has(s.uid):
-				var n := mini(owed, s.count)
-				keep[s] -= n
-				owed -= n
 	var rows := []
-	for s in stacks:
-		if s != held and keep[s] > 0:
-			var row := Profile.write_row(s)
-			row["count"] = keep[s]
-			rows.append(row)
-	if held != null and keep[held] > 0:
-		_add_held_row(rows, p.pouch, held, keep[held])
-	return rows
-
-
-## Put `units` of the held stack into `rows` as StackCursor.release would: onto a same-item stack with room, else on
-## its origin cell or the first fit. With no cell free at all (a swap left none) it is not written.
-func _add_held_row(rows: Array, pouch: Inventory, held: ItemStack, units: int) -> void:
+	var uids := [] # the stack behind each row, for the loaner preference
+	for s in p.pouch.items():
+		rows.append(Profile.write_row(s))
+		uids.append(s.uid)
+	var hand: StackCursor = p.looting.hold if p.looting != null and is_instance_valid(p.looting) else null
+	if hand != null and hand.held != null and hand.origin == p.pouch:
+		_release_into_rows(rows, uids, p.pouch, hand)
+	var carried := {} # item id -> units
 	for row: Dictionary in rows:
-		if units > 0 and held.def.stackable and row["id"] == str(held.def.id) and row.get("scav", false) == held.scav:
-			var n := mini(units, held.def.stack_limit() - int(row["count"]))
-			row["count"] += n
-			units -= n
-	if units <= 0:
+		carried[row["id"]] = int(carried.get(row["id"], 0)) + int(row["count"])
+	for id: StringName in p.loaned:
+		var owed := mini(int(p.loaned[id]), int(carried.get(str(id), 0)) - int(p.pre_raid.get(id, 0)))
+		for i in rows.size():
+			if owed > 0 and rows[i]["id"] == str(id) and p.loaner.has(uids[i]):
+				var n := mini(owed, int(rows[i]["count"]))
+				rows[i]["count"] -= n
+				owed -= n
+	return rows.filter(func(row: Dictionary) -> bool: return row["count"] > 0)
+
+
+## Put `hand`'s held stack into `rows` as StackCursor.release would into `pouch`: on its origin cell if free, else onto
+## same-item stacks with room, else the first fit. With no cell free at all (a swap left none) the rest is not written.
+func _release_into_rows(rows: Array, uids: Array, pouch: Inventory, hand: StackCursor) -> void:
+	var held := hand.held
+	var units := held.count
+	var at := {}
+	if hand.origin_pos.x >= 0 and pouch.can_place(held, hand.origin_pos, hand.origin_rot):
+		at = {"pos": hand.origin_pos, "rotated": hand.origin_rot}
+	else:
+		for row: Dictionary in rows:
+			if units > 0 and held.def.stackable and row["id"] == str(held.def.id) and row.get("scav", false) == held.scav:
+				var n := mini(units, held.def.stack_limit() - int(row["count"]))
+				row["count"] += n
+				units -= n
+		at = pouch.find_fit(held)
+	if units <= 0 or at.is_empty():
 		return
-	var hold := Profile.write_row(held)
-	hold["count"] = units
-	var fit := pouch.find_fit(held)
-	if fit.is_empty():
-		return
-	hold["x"] = fit.pos.x
-	hold["y"] = fit.pos.y
-	hold["rot"] = fit.rotated
-	rows.append(hold)
+	var back := Profile.write_row(held)
+	back["count"] = units
+	back["x"] = at.pos.x
+	back["y"] = at.pos.y
+	back["rot"] = at.rotated
+	rows.append(back)
+	uids.append(held.uid)
+
+
+static func _pouch_units(rows: Array) -> int:
+	var n := 0
+	for row: Dictionary in rows:
+		n += int(row["count"])
+	return n
 
 
 ## The rows' contents, ignoring where each stack sits (a move inside the pouch needs no save).

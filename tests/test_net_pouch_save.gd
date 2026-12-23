@@ -7,7 +7,8 @@ extends SceneTree
 ##   (b) a stack held on the cursor stays in the file, whole or split (a death would put it back)
 ##   (c) A drops its pouch stack and B takes it: A's file no longer holds it, so a crash leaves one copy
 ##   (d) units put from the cursor into the bag leave the file
-##   (e) the loaner kit parked in B's pouch is not written
+##   (e) the loaner kit parked in B's pouch is not written, whole or split on the cursor
+##   (f) a pouch loss in the tick B's extract is settled is on file before B banks
 
 const NetHarness := preload("res://tests/net_harness.gd")
 
@@ -37,9 +38,20 @@ func _initialize() -> void:
 			await scenario_hand_over()
 			await scenario_held_into_the_bag()
 			await scenario_loaner()
+			await scenario_saved_before_the_bank()
 	H.cleanup()
 	print("net pouch save tests: %d checks, %d failed" % [H.checks, H.failures])
 	quit(1 if H.failures > 0 else 0)
+
+
+## Records, at each result, the units of medkit and ammo A's file holds at that moment.
+class FiledAtResult extends RaidResultSink:
+	var path := ""
+	var seen: Array[int] = []
+
+	func receive(_player_id: String, _stats: RaidStats) -> void:
+		var pouch := Profile.load_profile(path).pouch
+		seen.append(pouch.count_of(&"medkit") + pouch.count_of(&"ammo"))
 
 
 func check(ok: bool, what: String) -> bool:
@@ -179,3 +191,39 @@ func scenario_loaner() -> void:
 	await H.ticks(5)
 	check(_in_pouch(B.my_id, &"bandage") != null, "(e) fixture: the kit bandage is in B's pouch")
 	check(_filed("t_b", &"bandage") == 0, "(e) a loaner parked in the pouch is not filed")
+	var held := _in_pouch(B.my_id, &"bandage")
+	await _cell(B, RaidIntents.GRID_POUCH, held.pos, held, null)
+	await H.ticks(5)
+	check(pb.looting.hold.held == held and _filed("t_b", &"bandage") == 0, "(e) nor is it filed from the cursor")
+	B.send_raid_intent({"action": RaidIntents.RELEASE})
+	await H.ticks(5)
+	var ammo: ItemStack = null
+	for s in pb.avatar.inventory.items():
+		if s.def.id == &"ammo":
+			ammo = s
+	B.send_raid_intent({"action": RaidIntents.BAG_MOVE, "item": ammo.uid, "from": RaidIntents.GRID_BAG})
+	await H.ticks(5)
+	var parked := _in_pouch(B.my_id, &"ammo")
+	if not check(parked != null and _filed("t_b", &"ammo") == 0, "(e) fixture: the kit ammo parked and not filed"):
+		return
+	await _cell(B, RaidIntents.GRID_POUCH, parked.pos, parked, null, true)
+	check(pb.looting.hold.held != null and _filed("t_b", &"ammo") == 0,
+			"(e) a split half of the loaner ammo is not filed either (%d)" % _filed("t_b", &"ammo"))
+	B.send_raid_intent({"action": RaidIntents.RELEASE})
+	await H.ticks(5)
+
+
+func scenario_saved_before_the_bank() -> void:
+	print("-- (f) A's loss is filed before B's extract is settled")
+	var pa := _peer(A.my_id)
+	var given := _stack(&"medkit")
+	check(pa.pouch.auto_place(given), "(f) fixture: a medkit in A's pouch")
+	await H.ticks(5)
+	var sink := FiledAtResult.new()
+	sink.path = S_path("t_a")
+	S.result_sink = sink
+	check(_filed("t_a", &"medkit") == 1, "(f) fixture: filed")
+	pa.pouch.remove(given) # in the same frame as B's run ends: the next tick saves and settles
+	_peer(B.my_id).run.end(Raid.Outcome.EXTRACTED)
+	await H.ticks(3)
+	check(sink.seen == [0], "(f) A's file had lost the medkit when B's result was settled (%s)" % [sink.seen])
