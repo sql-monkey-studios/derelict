@@ -8,6 +8,8 @@ const MAX_FUEL := 100.0
 const FUEL_PER_SEC := 1.5
 const THRUST := 90.0 # px/s^2
 const MAX_SPEED := 130.0 # px/s
+## Fastest a ship may move and still dock, at the hub and at derelicts alike (#779).
+const DOCK_MAX_SPEED := 25.0 # px/s
 const TURN_RATE := 2.4 # rad/s
 const DRAG := 0.35 # fraction of velocity lost per second when coasting
 ## Credits per unit of fuel bought at the hub (#160): fuel is a credit sink (#1).
@@ -109,6 +111,11 @@ func has_fuel() -> bool:
 
 func is_stalled() -> bool:
 	return hull_state.is_stalled()
+
+
+## Docking needs a slow approach (#779): SpaceMap.dock refuses, and its hint says so, while this is false.
+func slow_enough_to_dock() -> bool:
+	return velocity.length() <= DOCK_MAX_SPEED
 
 
 ## One tick of rotate_thrust flight. thrust in 0..1 (needs fuel and burns it), turn in -1..1 (free).
