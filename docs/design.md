@@ -1493,7 +1493,7 @@ loop is fun. Movement and shooting feel come first.
 
 - Pause and settings menu (#108): Esc opens a menu (Resume, Settings, Controls, Dev call, Quit to desktop) in a raid, on the stash screen and in space (#777; no mouse recapture there). Raids are live, so the menu does not pause them: the simulation keeps running under it and the menu says "raid continues"; opening it releases the mouse and closing it recaptures it. Esc in a loot panel or bag closes that first. A debug build adds a "Freeze game" toggle that truly pauses. Settings: master, SFX and Ambience volume sliders (the Ambience bus is created in code if missing), fullscreen, integer-scale lock, screen-shake intensity 0-100%, show damage numbers. They are saved to `user://settings.cfg` (the `Settings` autoload) and applied on boot; the SFX slider is the same state as the - / = keys, and F8/F9 still work. The Controls page is a read-only list of the active device's bindings (Heal, Throw and Use item are listed as "hold: pick", #182).
 - Discoverable quit (#186): the title screen has Quit (#817), and the stash screen has a **Quit** button at the bottom right and a small dim "Esc: menu" hint above it. Quit saves the profile and then runs the Esc menu's `quit_to_desktop` (the stash screen holds its PauseMenu as `pause_menu`, which tests swap for a spy). The raid HUD shows the same "Esc: menu" hint under the controls hints, gated like them (debug build with the debug gate on). No confirmation dialog.
-- Controls: Esc releases the mouse cursor (shows it, hides the crosshair, no firing; the game does not pause); a left click in the window recaptures it and that click does not fire. Focus loss also releases it. The mouse is also released (OS cursor visible) when a raid ends (extract, death or MIA result screen) and on the boot and stash screens; entering a raid captures it again.
+- Controls: Esc releases the mouse cursor (shows it, hides the crosshair, no firing; the game does not pause); a left click in the window recaptures it and that click does not fire. Focus loss also releases it. The mouse is also released (OS cursor visible) when a raid ends (extract, death or MIA result screen) and on the boot and stash screens; entering a raid captures it again. While the game holds the mouse the crosshair stands in for the hidden cursor, in an offline and a networked raid alike, drawn over the open inventory and loot panel; an open quick-use wheel hides it.
 
 ## Item icons and tooltips (#115)
 
@@ -1996,8 +1996,12 @@ management** (deciding what each peer may know).
     of a visible puppet's hitbox or a visible live mob puppet's sample points (`NetClient._struck_body`: the event
     carries no point, and `BULLET_HIT` also fires on walls, which are not marked). **No damage numbers and no kill
     marker:** the server sends the shooter no amount and no kill. `NetRaidHud` ticks `CombatFeedback` and draws the
-    vignette and the markers with `hud.gd`'s static `draw_vignette` and `draw_hit_markers`, which the offline HUD uses too.
+    vignette with `hud.gd`'s static `draw_vignette`; the hit markers are part of the crosshair below.
     It also holds the low-health cue (`LowHealth`, #776), fed by the avatar's mirrored HP and ended by its result.
+  - **Crosshair** (#815). `NetRaidHud` draws the offline crosshair (`hud.gd`'s static `draw_crosshair` and
+    `crosshair_shown`: hit markers, pad aim point, rings, throw charge) on its own canvas layer, above the loot panel and
+    below the result screen and the pause menu, and takes the mouse when it is built. The server sends no med, armor or
+    attachment swap progress, only that one is running, so those three rings do not fill on a client; reload's does.
   - **Pause menu.** `PauseMenu` in a networked mode (`PauseMenu.net`): the status says the raid continues, `can_true_pause`
     is false (no freeze), the controls page drops the "Restart (result)" row, and Esc does nothing while the result
     screen (`NetRaid.summary`) is up. Offline is unchanged.
