@@ -1778,7 +1778,9 @@ management** (deciding what each peer may know).
   single-player as before (dev and offline tests). `--server` and `--connect` are the real launch path and work in
   release builds *(decided, H5 2026-11-24: on for playtesting; the only way to join until Steam login lands)*. Dev runs and tests bind 127.0.0.1; a real server binds `*`. A client that cannot
   connect in 10 s prints `NET: connection failed`; on a lost server a headless client prints `NET: disconnected` and
-  quits. Debug-only test hooks (`--net-quit-after`, `--net-token`, `--net-autopilot`, `--net-report`, `--net-raid-duration`,
+  quits. Debug-only test hooks (`--net-quit-after`, `--net-exit-when-empty <sec>` (#772: a server quits when nobody has
+  connected within that long of listening, or about 1 s after its last connected peer leaves; a disconnected player's
+  held avatar does not count), `--net-token`, `--net-autopilot`, `--net-report`, `--net-raid-duration`,
   and #269's `--net-autopilot-route <file>`, `--net-autopilot-hunt`, `--net-mob-ignore-peers`; the last two take no
   value) are read only when `OS.is_debug_build()`. A bad net flag (an unusable `--port`, `--seed`, `--bind` or `--connect`) logs
   `NET: bad launch flags: ...` and starts single-player instead, so a release player is never locked out of the game;
@@ -1789,11 +1791,13 @@ management** (deciding what each peer may know).
   (the name is unique per process, so two windows are two players); `NetLaunch.pending` hands it to the NetRaid once
   (`current()` returns and clears it). A release build has no button, key, hint or hand-off. The button, F7 and the hint
   are gated by build flavour (`OS.is_debug_build()`), deliberately not by DebugGate (#119), so HG2 works from
-  `godot --path .` without `--dev`. A dev join first probes `127.0.0.1:24600` (`DevServer`, #772). A server that answers
-  is used as it is and never stopped. If none answers, the game starts its own headless one from the same executable
-  (`--server --bind 127.0.0.1 --port 24600 --allow-dev-login`, log in `user://dev_server.log`), waits up to 30 s for it,
-  then joins. That server is stopped when the client that started it leaves the raid or quits (anyone else in it is
-  disconnected); a client that crashes or is killed leaves it running until its raid ends. Each dev join's `p<pid>` login creates a new `server_profiles/dev_p<pid>.json` on
+  `godot --path .` without `--dev`. A dev join first probes `127.0.0.1:24600` (`DevServer`, #772), waiting up
+  to 2 s and showing "Starting local server..." meanwhile. A server that answers is used as it is and never stopped. If
+  none answers, the game starts its own headless one from the same executable (`--server --bind 127.0.0.1 --port 24600
+  --allow-dev-login --net-exit-when-empty 60`, log in `user://dev_server.log`), waits up to 30 s for it, then joins. That
+  server exits on its own when nobody is connected to it, so it does not stay after the client that started it leaves,
+  quits, crashes or is killed (a killed client takes up to about 30 s to be noticed), and a second window that joined it
+  keeps playing. A client that never connected stops the server it started. Each dev join's `p<pid>` login creates a new `server_profiles/dev_p<pid>.json` on
   the dev server. Continue on the result screen still returns to the title route offline; a dev join that cannot reach
   the server, or loses it, shows the reason and returns to the title route the same way (a headless client exits). HG2 playtest (to keep one
   server across both windows): `godot --headless --path . -- --server --bind 127.0.0.1 --seed 4242 --allow-dev-login`, then two `godot --path .` windows that join from the stash or the space

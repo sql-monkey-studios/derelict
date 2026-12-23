@@ -9,7 +9,8 @@ extends RefCounted
 ## runs that long instead of Raid.duration_for; the real clock still runs and still ends the raid). #269 (#36 S7):
 ## --net-autopilot-route <file> (a client follows that waypoint file by its input frames), --net-autopilot-hunt (no
 ## value: a client aims at and shoots the nearest visible avatar, then starts its route) and --net-mob-ignore-peers (no
-## value, server: mobs never target an avatar).
+## value, server: mobs never target an avatar). #772: --net-exit-when-empty <seconds> (a server quits when nobody has
+## connected within that long of listening, or about a second after its last connected peer leaves).
 ## Debug login (#156), DEBUG builds only (a release build reports an error instead of honouring them):
 ##   --dev-login <name>   a client logs in as `dev_<name>` instead of with Steam
 ##   --allow-dev-login    a server accepts dev logins (without it, it refuses them)
@@ -18,7 +19,7 @@ enum Mode { OFFLINE, SERVER, CLIENT }
 
 const DEFAULT_PORT := 24600
 const DEBUG_FLAGS := ["--net-quit-after", "--net-token", "--net-autopilot", "--net-report", "--net-raid-duration",
-	"--net-autopilot-route"]
+	"--net-autopilot-route", "--net-exit-when-empty"]
 ## Debug-only flags with NO value (#269): read like DEBUG_FLAGS, but they never swallow the argument after them.
 const DEBUG_SWITCHES := ["--net-autopilot-hunt", "--net-mob-ignore-peers"]
 ## Set when a client login failed: Boot then ignores the net flags and starts single-player (the title route).
@@ -32,13 +33,14 @@ static var pending := {}
 
 ## Parse `args`. Returns {mode, host, port, bind, seed (-1 = roll one), error ("" when fine), and the debug hooks
 ## quit_after (0 = off), token, autopilot_ticks (0 = off), report ("" = off), raid_duration (0 = off), route ("" = off),
-## hunt, mob_ignore_peers}. The debug hooks are read only when
+## hunt, mob_ignore_peers, exit_when_empty (0 = off)}. The debug hooks are read only when
 ## `debug` is true; otherwise they are skipped with their value.
 static func parse(args: PackedStringArray, debug := OS.is_debug_build()) -> Dictionary:
 	var r := {
 		"mode": Mode.OFFLINE, "host": "", "port": DEFAULT_PORT, "bind": "*", "seed": -1, "error": "",
 		"quit_after": 0.0, "token": "", "autopilot_ticks": 0, "report": "", "dev_login": "", "allow_dev_login": false,
 		"raid_duration": 0.0, "route": "", "hunt": false, "mob_ignore_peers": false,
+		"exit_when_empty": 0.0,
 	}
 	var i := 0
 	while i < args.size():
@@ -145,6 +147,11 @@ static func _parse_debug(r: Dictionary, flag: String, value: String, has_value: 
 				r.error = "--net-raid-duration needs seconds"
 			else:
 				r.raid_duration = float(value)
+		"--net-exit-when-empty":
+			if not has_value or not value.is_valid_float() or float(value) <= 0.0:
+				r.error = "--net-exit-when-empty needs seconds"
+			else:
+				r.exit_when_empty = float(value)
 
 
 ## A client config exactly as parse() gives for `--connect <host> --port <port> --dev-login p<pid>` (#269): the name is
