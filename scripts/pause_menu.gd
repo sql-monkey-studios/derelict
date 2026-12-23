@@ -1,6 +1,6 @@
 class_name PauseMenu
 extends CanvasLayer
-## Esc menu (#108): Resume, Settings, Controls, Quit to desktop. Raids are live, so in a raid this does NOT pause
+## Esc menu (#108): Resume, Settings, Controls, Dev call, Quit to desktop. Raids are live, so in a raid this does NOT pause
 ## the tree: the simulation keeps running under the menu and the menu says so. It only opens the panel and releases
 ## the mouse (the Esc that opens it is the same one MouseCapture reacts to). In a debug build a "freeze" toggle
 ## truly pauses. On the stash screen there is no raid and nothing to pause.
@@ -8,6 +8,8 @@ extends CanvasLayer
 ## Networked client (#269): `net` is the NetRaid it sits in. There is no local raid to restart or freeze (the server owns
 ## the clock and the result), so the status says the raid continues, true pause is off, the controls page drops the
 ## "Restart (result)" row, and Esc does nothing while the result screen is up.
+## "Dev call" (#778): joins a recorded dev call by code, so the game's state lands beside the call notes (CallLink).
+## While that page is open the keys and pad buttons are the page's: nothing typed there reaches the game (NetInput.keys_taken).
 
 const FONT := 8
 ## Controls page rows: [label, action]. Read-only; bindings come from the InputMap.
@@ -33,6 +35,8 @@ var raid: Raid
 var net: NetRaid
 var settings: Node
 var is_open := false
+## The call telemetry link (#778); unset = the CallFeed autoload. Tests inject a recording one.
+var call_link: CallLink
 
 var _page := "main"
 var _panel: PanelContainer
@@ -83,8 +87,12 @@ func _on_device_changed(_device: int) -> void:
 
 
 ## Pad active: focus the page's first interactive control (#318). Keyboard/mouse: release it, never force focus.
+## A focused text field is left alone (#778): releasing or moving the focus would let the next keys drive the avatar.
 func _sync_focus() -> void:
 	if not is_open:
+		return
+	var typing := get_viewport().gui_get_focus_owner() as LineEdit
+	if typing != null and _panel.is_ancestor_of(typing):
 		return
 	if InputDevice.is_pad():
 		if _first_focus != null and is_instance_valid(_first_focus) and _first_focus.is_inside_tree():
@@ -96,17 +104,25 @@ func _sync_focus() -> void:
 
 
 func _process(_delta: float) -> void:
+	if is_open and _page == "dev_call" and _result_up():
+		_hide_menu() # the raid ended under the page: the result screen gets the focus, the keys and the free mouse
 	if is_open and MouseCapture.captured:
 		MouseCapture.release() # a click on the menu must not recapture the mouse underneath it
+
+
+## Dev call page (#778): keys and pad buttons its controls did not use stop here, before any game hotkey
+## (_unhandled_input). The GUI ran first, so typing, Tab / arrows / d-pad, Enter and A work; Esc / B goes on to go back.
+## A raid that ended under the page closes it (_process); its result screen hears them even before that.
+func _shortcut_input(event: InputEvent) -> void:
+	if is_in_group(NetInput.KEYS_TAKEN_GROUP) and not event.is_action("ui_cancel") and not _result_up():
+		get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_action_pressed("ui_cancel"):
 		return
-	if raid != null and raid.is_over():
+	if _result_up():
 		return # the result screen owns the keyboard
-	if net != null and net.summary != null:
-		return # the networked result screen owns it
 	get_viewport().set_input_as_handled()
 	if is_open and _page != "main":
 		_show("main")
@@ -114,6 +130,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		close()
 	else:
 		open()
+
+
+## True while a raid result screen (offline or networked) is up.
+func _result_up() -> bool:
+	return (raid != null and raid.is_over()) or (net != null and net.summary != null)
 
 
 func open() -> void:
@@ -128,11 +149,17 @@ func open() -> void:
 func close() -> void:
 	if not is_open:
 		return
-	is_open = false
-	_panel.visible = false
-	set_true_pause(false)
+	_hide_menu()
 	if raid != null or net != null:
 		MouseCapture.recapture()
+
+
+## Closes without taking the mouse back. Hiding the panel drops its focus.
+func _hide_menu() -> void:
+	is_open = false
+	_panel.visible = false
+	_take_keys(false)
+	set_true_pause(false)
 
 
 func status_text() -> String:
@@ -213,20 +240,34 @@ func _show(page: String) -> void:
 		_body.remove_child(c)
 		c.queue_free()
 	_add_label(status_text() if page == "main" else page.capitalize(), Color(1.0, 0.8, 0.3))
+	_take_keys(page == "dev_call")
 	match page:
 		"settings":
 			_build_settings()
 		"controls":
 			_build_controls()
+		"dev_call":
+			_build_dev_call()
 		_:
 			_build_main()
 	_sync_focus()
+
+
+func _take_keys(on: bool) -> void:
+	if not on:
+		if is_in_group(NetInput.KEYS_TAKEN_GROUP):
+			remove_from_group(NetInput.KEYS_TAKEN_GROUP)
+		return
+	add_to_group(NetInput.KEYS_TAKEN_GROUP)
+	get_tree().call_group(LootPanel.GROUP, &"dismiss") # the bag stays shut
 
 
 func _build_main() -> void:
 	_add_button("Resume", close)
 	_add_button("Settings", _show.bind("settings"))
 	_add_button("Controls", _show.bind("controls"))
+	if _link() != null:
+		_add_button("Dev call", _show.bind("dev_call"))
 	if can_true_pause():
 		_add_check("Freeze game (debug)", _true_pause, set_true_pause)
 	_add_button("Quit to desktop", quit_to_desktop)
@@ -269,7 +310,7 @@ func _add_label(text: String, col: Color) -> void:
 	_body.add_child(l)
 
 
-func _add_button(text: String, cb: Callable) -> void:
+func _add_button(text: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.add_theme_font_size_override("font_size", FONT)
@@ -277,6 +318,7 @@ func _add_button(text: String, cb: Callable) -> void:
 	_body.add_child(b)
 	if _first_focus == null:
 		_first_focus = b
+	return b
 
 
 func _add_check(text: String, on: bool, cb: Callable) -> void:
@@ -304,3 +346,94 @@ func _add_slider(text: String, value01: float, cb: Callable) -> void:
 	_body.add_child(row)
 	if _first_focus == null:
 		_first_focus = s
+
+
+# --- dev call (#778) -------------------------------------------------------------
+
+## The line under the Dev call page's button: all of what joining sends.
+const CALL_SENDS := "Joining sends your name and game state (build, scene, mode, health, weapon, ammo, load, time left, kills, result, exit, what killed you, item value, ship speed) to the call. No account, server address or files."
+
+var _call_name: LineEdit
+var _call_code: LineEdit
+var _call_button: Button
+var _call_back: Button
+var _call_status: Label
+
+
+func _link() -> CallLink:
+	return call_link if call_link != null else get_node_or_null("/root/CallFeed") as CallLink
+
+
+## Name, code, Join / Leave and the status line. The name and code of this launch are filled in; neither is saved.
+func _build_dev_call() -> void:
+	var link := _link()
+	_call_name = _add_field("Name", "" if link.player_name() == CallLink.DEFAULT_NAME else link.player_name(), CallLink.NAME_MAX)
+	_call_code = _add_field("Call code", link.code(), CallLink.CODE_LENGTH + 2) # room for a pasted space
+	_call_button = _add_button("Join", _toggle_call)
+	_call_status = _label("")
+	_body.add_child(_call_status)
+	var sends := _label(CALL_SENDS)
+	sends.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sends.custom_minimum_size.x = 240
+	sends.add_theme_color_override("font_color", Color(0.6, 0.65, 0.7))
+	_body.add_child(sends)
+	_call_back = _add_button("Back", _show.bind("main"))
+	if not link.state_changed.is_connected(_refresh_call):
+		link.state_changed.connect(_refresh_call)
+		link.status_changed.connect(_on_call_status)
+	_refresh_call()
+
+
+func _add_field(text: String, value: String, max_length: int) -> LineEdit:
+	var row := HBoxContainer.new()
+	var l := _label(text)
+	l.custom_minimum_size.x = 60
+	row.add_child(l)
+	var field := LineEdit.new()
+	field.text = value
+	field.max_length = max_length
+	field.keep_editing_on_text_submit = true # keys typed after Enter still land here, not on the game
+	field.add_theme_font_size_override("font_size", FONT)
+	field.custom_minimum_size.x = 150
+	field.text_submitted.connect(func(_text: String) -> void: _join_call())
+	row.add_child(field)
+	_body.add_child(row)
+	return field
+
+
+func _toggle_call() -> void:
+	var link := _link()
+	if link.is_joined():
+		link.leave(CallState.read(get_tree().current_scene))
+	else:
+		_join_call()
+
+
+func _join_call() -> void:
+	var link := _link()
+	if not link.is_joined():
+		link.join(_call_code.text, _call_name.text, CallState.build(), CallState.read(get_tree().current_scene))
+
+
+func _on_call_status(_text: String) -> void:
+	_refresh_call()
+
+
+## Updates the open page in place, so a hub answer never takes the focus or the typed text.
+func _refresh_call() -> void:
+	if _page != "dev_call" or not is_instance_valid(_call_status):
+		return
+	var link := _link()
+	var joined := link.is_joined()
+	var action := "Leave" if joined else "Join"
+	# A jump key (Space, pad A) also presses the focused button: when it turns into the other one (joined or left), the
+	# focus neither stays on it nor comes back to it by itself.
+	if _call_button.text != action:
+		_call_button.text = action
+		_first_focus = _call_back
+		if _call_button.has_focus():
+			if InputDevice.is_pad():
+				_call_back.grab_focus()
+			else:
+				_call_button.release_focus()
+	_call_status.text = link.status_line()

@@ -143,6 +143,8 @@ func handle_event(event: InputEvent) -> bool:
 
 func _input(event: InputEvent) -> void:
 	# Never consumes a gameplay action: the press still moves, opens or shoots.
+	if NetInput.keys_taken(self):
+		return # typing in the pause menu (#778) is not the player following the prompt
 	if event is InputEventKey and event.keycode == SKIP_KEY:
 		if handle_event(event):
 			get_viewport().set_input_as_handled()

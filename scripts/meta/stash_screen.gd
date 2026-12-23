@@ -269,7 +269,7 @@ func _apply_device(_device: int, release := true) -> void:
 	_workbench.relink_pad_focus() # recipe rows (#299)
 	if pad and get_viewport().gui_get_focus_owner() == null:
 		_pad_nav[0].grab_focus()
-	elif not pad and release:
+	elif not pad and release and not get_viewport().gui_get_focus_owner() is LineEdit: # #778: typing a call code
 		get_viewport().gui_release_focus()
 
 

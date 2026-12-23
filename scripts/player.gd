@@ -472,6 +472,8 @@ func _tick_gun_timers(delta: float) -> void:
 func _update_aim() -> void:
 	if quick.is_open():
 		return # the open quick-use wheel owns the stick and the mouse (#182)
+	if InputDevice.is_pad() and NetInput.keys_taken(self):
+		return # the pad is the Dev call page's: the aim stays where it was (#778)
 	if not InputDevice.is_pad():
 		pad_aiming = false
 	else:

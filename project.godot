@@ -262,6 +262,7 @@ Debug="*res://scripts/debug.gd"
 HitchWatch="*res://scripts/debug/hitch_logger.gd"
 Settings="*res://scripts/settings.gd"
 InputDeviceFeed="*res://scripts/input_device.gd"
+CallFeed="*res://scripts/meta/call_link.gd"
 
 [gui]
 
