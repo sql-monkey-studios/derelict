@@ -1,0 +1,188 @@
+$ godot --headless --path . -s tests/test_sfx.gd
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+PASS: all 50 sounds load a stream (missing [])
+PASS: two positional calls recorded
+PASS: out-of-sight sound is muffled while an enabled fog is live
+PASS: muffled sound goes to the low-pass bus
+PASS: muffled sound is quieter (-9.0 < 0.0 dB)
+PASS: in-sight sound plays clear on the SFX bus
+PASS: a disabled fog muffles nothing
+PASS: with no fog live, positional sound is clear
+PASS: UI/raid sounds are non-positional on the SFX bus
+PASS: firing plays the gunshot
+PASS: firing an empty gun plays the empty click
+PASS: the empty gun starts reloading with the reload-start sound
+PASS: reload finish waits for the reload
+PASS: reload finish plays when the magazine is full
+PASS: pressing reload plays reload start (got [&"reload_start"])
+PASS: a non-lethal hit plays player hurt
+PASS: a lethal hit plays player death only (got [&"player_death"])
+PASS: jumping plays the jump sound
+PASS: the jump is recorded
+PASS: a jump plays at the movement trim, 10+ dB under gunfire (-12.0 dB)
+PASS: landing after a jump plays the land sound
+PASS: each drop lands once (1, 1)
+PASS: a long fall lands louder (-12.0 > -18.5 dB)
+PASS: landings keep their fall-speed scale under the movement trim (-18.5..-12.0 dB)
+PASS: even a long fall lands 10+ dB under gunfire (-12.0 dB)
+PASS: running for 1 s plays footsteps on a cadence (got 5)
+PASS: crouch-walk fixture is crouched
+PASS: crouch-walking for the same 1 s plays strictly fewer footsteps (2 < 5)
+PASS: crouched footsteps are quieter (-20.0 < -12.0 dB)
+PASS: a footstep plays at the movement trim, 10+ dB under gunfire (-12.0 dB)
+PASS: a footstep plays at the movement trim, 10+ dB under gunfire (-12.0 dB)
+PASS: a footstep plays at the movement trim, 10+ dB under gunfire (-12.0 dB)
+PASS: a footstep plays at the movement trim, 10+ dB under gunfire (-12.0 dB)
+PASS: a footstep plays at the movement trim, 10+ dB under gunfire (-12.0 dB)
+PASS: a crouched footstep keeps its offset under the movement trim (-20.0 dB)
+PASS: a crouched footstep keeps its offset under the movement trim (-20.0 dB)
+PASS: ladder fixture is climbing
+PASS: climbing plays ladder sounds (got 3)
+PASS: climbing plays no steps or jumps
+PASS: jumping off the ladder plays one jump (got 1)
+PASS: a ladder jump plays at the movement trim (-12.0 dB)
+PASS: fixture: the last round auto-reloads
+PASS: last round plays the shot and one reload start (got [&"reload_start", &"shot"])
+PASS: each trigger pull at 0 ammo clicks (got 2)
+PASS: reload start plays once per reload (got 1)
+PASS: the reload finishes once
+PASS: standing still on the ground for 1 s is silent (got [])
+PASS: fixture: on the ladder
+PASS: idling on a ladder for 1 s plays no ladder sound
+PASS: fixture: holding up grabbed the ladder under the ceiling
+PASS: holding up against a ceiling plays no ladder sound (got 0)
+PASS: default_bus_layout.tres is committed
+PASS: the layout defines the SFX and SFX Muffled buses
+PASS: SFX sends to Master, SFX Muffled sends to SFX
+PASS: SFX Muffled has a low-pass filter
+PASS: the Combat bus feeds SFX, so the SFX volume holds
+PASS: the only enabled compressor is on the Combat bus, after Settings.apply() (["Combat"])
+PASS: a louder sound never comes out quieter (ratio 1.90)
+PASS: threshold -12 dB, fast attack, 250 ms release, no make-up gain (-12.0 dB, 100 us, 250 ms, 0.0 dB)
+PASS: the Ambience bus stays at -6 dB
+PASS: the trimmed sounds are exactly the ones checked here
+PASS: shot plays 8 dB quieter (-8.0 dB)
+PASS: shot plays on the Combat bus (Combat)
+PASS: shot: the sink records what the caller passed
+PASS: explosion plays 8 dB quieter (-8.0 dB)
+PASS: explosion plays on the Combat bus (Combat)
+PASS: explosion: the sink records what the caller passed
+PASS: impact_wall plays 8 dB quieter (-8.0 dB)
+PASS: impact_wall plays on the Combat bus (Combat)
+PASS: impact_wall: the sink records what the caller passed
+PASS: hit_dummy plays 8 dB quieter (-8.0 dB)
+PASS: hit_dummy plays on the Combat bus (Combat)
+PASS: hit_dummy: the sink records what the caller passed
+PASS: dummy_death plays 8 dB quieter (-8.0 dB)
+PASS: dummy_death plays on the Combat bus (Combat)
+PASS: dummy_death: the sink records what the caller passed
+PASS: player_hurt plays 8 dB quieter (-8.0 dB)
+PASS: player_hurt plays on the Combat bus (Combat)
+PASS: player_hurt: the sink records what the caller passed
+PASS: player_death plays 8 dB quieter (-8.0 dB)
+PASS: player_death plays on the Combat bus (Combat)
+PASS: player_death: the sink records what the caller passed
+PASS: crawler_screech plays 8 dB quieter (-8.0 dB)
+PASS: crawler_screech plays on the Combat bus (Combat)
+PASS: crawler_screech: the sink records what the caller passed
+PASS: boss_step plays 8 dB quieter (-8.0 dB)
+PASS: boss_step plays on the Combat bus (Combat)
+PASS: boss_step: the sink records what the caller passed
+PASS: boss_growl plays 8 dB quieter (-8.0 dB)
+PASS: boss_growl plays on the Combat bus (Combat)
+PASS: boss_growl: the sink records what the caller passed
+PASS: boss_roar plays 8 dB quieter (-8.0 dB)
+PASS: boss_roar plays on the Combat bus (Combat)
+PASS: boss_roar: the sink records what the caller passed
+PASS: boss_swipe plays 8 dB quieter (-8.0 dB)
+PASS: boss_swipe plays on the Combat bus (Combat)
+PASS: boss_swipe: the sink records what the caller passed
+PASS: boss_charge plays 8 dB quieter (-8.0 dB)
+PASS: boss_charge plays on the Combat bus (Combat)
+PASS: boss_charge: the sink records what the caller passed
+PASS: boss_spit plays 8 dB quieter (-8.0 dB)
+PASS: boss_spit plays on the Combat bus (Combat)
+PASS: boss_spit: the sink records what the caller passed
+PASS: timer_tick is not trimmed (0.0 dB)
+PASS: timer_tick stays off the compressed bus (SFX)
+PASS: timer_warning is not trimmed (0.0 dB)
+PASS: timer_warning stays off the compressed bus (SFX)
+PASS: sting is not trimmed (0.0 dB)
+PASS: sting stays off the compressed bus (SFX)
+PASS: empty_click is not trimmed (0.0 dB)
+PASS: empty_click stays off the compressed bus (SFX)
+PASS: reload_start is not trimmed (0.0 dB)
+PASS: reload_start stays off the compressed bus (SFX)
+PASS: step is not trimmed (0.0 dB)
+PASS: step stays off the compressed bus (SFX)
+PASS: jump is not trimmed (0.0 dB)
+PASS: jump stays off the compressed bus (SFX)
+PASS: land is not trimmed (0.0 dB)
+PASS: land stays off the compressed bus (SFX)
+PASS: ladder is not trimmed (0.0 dB)
+PASS: ladder stays off the compressed bus (SFX)
+PASS: eerie_thud is not trimmed (0.0 dB)
+PASS: eerie_thud stays off the compressed bus (SFX)
+PASS: spark_crackle is not trimmed (0.0 dB)
+PASS: spark_crackle stays off the compressed bus (SFX)
+PASS: door_open is not trimmed (0.0 dB)
+PASS: door_open stays off the compressed bus (SFX)
+PASS: crawler_skitter is not trimmed (0.0 dB)
+PASS: crawler_skitter stays off the compressed bus (SFX)
+PASS: low_health is not trimmed (0.0 dB)
+PASS: low_health stays off the compressed bus (SFX)
+PASS: the trim adds to the caller's volume (-16.0 dB)
+PASS: a positional gunshot is trimmed too (-8.0 dB)
+PASS: a muffled gunshot plays at -9 - 8 dB (SFX Muffled, -17.0 dB)
+PASS: the sink still records the muffled volume alone
+PASS: volume up at 0 dB stays at 0 dB
+PASS: volume down is a 3 dB step
+PASS: stepping down far enough mutes the SFX bus
+PASS: one step up from mute is -30 dB, unmuted
+PASS: steps back up in 3 dB
+PASS: the setting persists in the settings file and loads at start
+PASS: saved as [audio] sfx_volume_db
+PASS: mute persists too
+PASS: volume actions are in the input map
+PASS: two presses of - lower SFX to -6 dB (got -6.0)
+PASS: the HUD shows 'SFX -6 dB' (got SFX -6 dB)
+PASS: = raises SFX by 3 dB
+PASS: the toast hides after about 1.5 s
+PASS: fixture: the sting is playing
+PASS: restarting the raid stops every sound
+PASS: fixture: the stack merged into the existing one
+PASS: a merge-only auto_place plays the place sound (got [&"inv_place"])
+PASS: a bullet hitting a wall plays one impact (got 1)
+PASS: impact on a wall face in sight is clear
+PASS: impact on a wall face out of sight is muffled
+PASS: fixture: the bullet hit the dummy
+PASS: a bullet hitting the dummy plays the hit, not a wall impact (got [&"hit_dummy"])
+PASS: hit on a dummy in sight is clear
+PASS: a lethal hit plays the dummy death only (got [&"dummy_death"])
+PASS: hit on a dummy out of sight is muffled
+PASS: death of a dummy out of sight is muffled
+PASS: no warning above 60 s
+PASS: the raid timer warns once on entering the last 60 s
+PASS: no more warnings or ticks before the last 10 s
+PASS: raid sounds are non-positional
+PASS: no tick above 10 s
+PASS: one tick per second in the last 10 s (got 10)
+PASS: fixture: the raid ended MIA
+PASS: MIA plays the sting once
+PASS: extract countdown ticks once per second (got 3)
+PASS: fixture: extracted
+PASS: seven countdown ticks before the 8 s extract (got 7)
+PASS: extraction plays the success jingle, not the sting
+PASS: fixture: KIA
+PASS: KIA plays the player death then the sting (got [&"player_death", &"sting"])
+PASS: a switch out of reach makes no sound
+PASS: flipping the power switch plays its sound
+PASS: a flipped switch stays silent
+PASS: placing an item plays the place sound
+PASS: taking an item out plays the pick-up sound
+PASS: a rejected place is silent
+PASS: the main-scene player inventory plays inventory sounds
+PASS: voices were really started on the audio driver (153)
+sfx tests: 183 checks, 0 failed
+exit 0
