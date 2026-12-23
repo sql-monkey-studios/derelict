@@ -601,6 +601,8 @@ func _on_peer_packet(id: int, bytes: PackedByteArray) -> void:
 		for s in p.pouch.items(): # #268 F2 (T2): what the pouch held before the raid is the player's own, never stripped
 			p.pre_raid[s.def.id] = int(p.pre_raid.get(s.def.id, 0)) + s.count
 		avatar.items_used.connect(_on_items_used.bind(id))
+	if opened != null:
+		p.saved_pouch = _pouch_key(_death_pouch_rows(p)) # what mark_raid_started just saved
 	_send(id, &"raid_info", [PROTOCOL_VERSION, level.layout_seed, id, server.tick, level.room_ids, token,
 		rules.time_left if rules != null else 0.0, level.avoid_rooms]) # the clock as it stands now: a late joiner starts right
 	var standing := events.standing_line() if events != null else 0 # #493: first entry only; _reattach sends none
@@ -1344,6 +1346,7 @@ func _physics_process(delta: float) -> void:
 				if p.remote and not p.extracted:
 					_send(id, &"snapshot", server.snapshot_for(id))
 					_send_raid_state(p)
+		_save_pouches() # before _tick_rules: an extract must not bank an item its giver's file still holds
 		_tick_rules(delta)
 	elif client != null:
 		_autopilot()
@@ -1369,6 +1372,84 @@ func _send_raid_state(p: NetServer.Peer) -> void:
 	_state_zone[p.id] = z != null
 	_send(p.id, &"raid_state", NetEvent.raid_state(server.tick, rules.time_left, p.run.extract_progress if z != null else 0.0,
 		rules.extract_time, z.zone_name if z != null else "", z.kind if z != null else ""))
+
+
+## Server (#806): save each raider's profile when what a death would leave in its pouch has changed, so a server crash
+## cannot bring back a stack that has left the pouch (and may since have been banked by another player). Every other
+## mid-raid field in that file is wiped by Profile.resolve_abandoned_raid. A failed save is tried again next tick.
+func _save_pouches() -> void:
+	for p: NetServer.Peer in server.peers.values():
+		if p.profile == null or not p.in_raid:
+			continue
+		var rows := _death_pouch_rows(p)
+		var key := _pouch_key(rows)
+		if key != p.saved_pouch and p.profile.save(rows):
+			p.saved_pouch = key
+
+
+## Server (#806): the pouch a death right now would keep, as save rows: its stacks and one the hand took from it
+## (release puts it back), minus the loaner kit parked there (as _strip_loaner's `pouch_only`).
+func _death_pouch_rows(p: NetServer.Peer) -> Array:
+	var stacks := p.pouch.items()
+	var held: ItemStack = null
+	if p.looting != null and is_instance_valid(p.looting) and p.looting.hold != null and p.looting.hold.origin == p.pouch:
+		held = p.looting.hold.held
+	if held != null:
+		stacks.append(held)
+	var keep := {} # stack -> units kept
+	var carried := {} # item id -> units
+	for s in stacks:
+		keep[s] = s.count
+		carried[s.def.id] = int(carried.get(s.def.id, 0)) + s.count
+	for id: StringName in p.loaned:
+		var owed := mini(int(p.loaned[id]), int(carried.get(id, 0)) - int(p.pre_raid.get(id, 0)))
+		for s in stacks:
+			if owed > 0 and s.def.id == id and p.loaner.has(s.uid):
+				var n := mini(owed, s.count)
+				keep[s] -= n
+				owed -= n
+	var rows := []
+	for s in stacks:
+		if s != held and keep[s] > 0:
+			var row := Profile.write_row(s)
+			row["count"] = keep[s]
+			rows.append(row)
+	if held != null and keep[held] > 0:
+		_add_held_row(rows, p.pouch, held, keep[held])
+	return rows
+
+
+## Put `units` of the held stack into `rows` as StackCursor.release would: onto a same-item stack with room, else on
+## its origin cell or the first fit. With no cell free at all (a swap left none) it is not written.
+func _add_held_row(rows: Array, pouch: Inventory, held: ItemStack, units: int) -> void:
+	for row: Dictionary in rows:
+		if units > 0 and held.def.stackable and row["id"] == str(held.def.id) and row.get("scav", false) == held.scav:
+			var n := mini(units, held.def.stack_limit() - int(row["count"]))
+			row["count"] += n
+			units -= n
+	if units <= 0:
+		return
+	var hold := Profile.write_row(held)
+	hold["count"] = units
+	var fit := pouch.find_fit(held)
+	if fit.is_empty():
+		return
+	hold["x"] = fit.pos.x
+	hold["y"] = fit.pos.y
+	hold["rot"] = fit.rotated
+	rows.append(hold)
+
+
+## The rows' contents, ignoring where each stack sits (a move inside the pouch needs no save).
+static func _pouch_key(rows: Array) -> String:
+	var parts: Array[String] = []
+	for row: Dictionary in rows:
+		var bare := row.duplicate()
+		for field in ["x", "y", "rot"]:
+			bare.erase(field)
+		parts.append(JSON.stringify(bare))
+	parts.sort()
+	return "\n".join(parts)
 
 
 ## Server (#268): one tick of the shared raid, after the server step: once the clock is out, a disconnected avatar still

@@ -173,6 +173,8 @@ class Peer:
 	var loaned := {}
 	## #268 F2 (T2): item id -> units the pouch held at the join (the player's own, set only with a loan): never stripped.
 	var pre_raid := {}
+	## #806: the pouch as last saved mid-raid (NetRaid._pouch_key of its rows).
+	var saved_pouch := ""
 	var kia_tick := -1
 	## The shoulder eye it saw from when it died (its snapshot-tick eye): a bullet that ends on the tick it was killed is
 	## judged from here (_on_bullet_ended). Vector2.INF while alive.
