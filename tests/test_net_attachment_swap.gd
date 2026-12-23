@@ -390,5 +390,13 @@ func scenario_jump_in_the_grace() -> void:
 		check(await H.wait(func() -> bool: return not av.attaching, "the jump to cancel on the server", 1.0),
 				"(j) and it cancels the server's swap")
 		check(_server_stack(&"smg").attachments.has(Attachments.OPTIC), "(j) the scope is still mounted")
+		# A second press before OWN shows the first swap (too short a window over loopback to hit with a click).
+		A.client.input_override.buttons = 0
+		var attach := {"action": RaidIntents.ATTACH}
+		A.client.note_raid_intent(attach)
+		await H.ticks(3)
+		var left: float = A.client._attach_grace
+		A.client.note_raid_intent(attach)
+		check(left > 0.0 and A.client._attach_grace == left, "(j) a repeat before the mirror restarts no grace")
 	local.shot_fired.disconnect(count)
 	A.client.input_override.buttons = 0

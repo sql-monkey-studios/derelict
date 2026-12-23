@@ -1181,9 +1181,9 @@ func _step_cosmetics(delta: float) -> void:
 
 
 ## #793: NetRaid.send_raid_intent sent `intent`. An ATTACH starts the swap's jump grace; one sent while a swap already
-## runs is refused by the server and restarts nothing.
+## runs, or repeated before OWN shows the first, is refused by the server and restarts nothing.
 func note_raid_intent(intent: Dictionary) -> void:
-	if intent.action == RaidIntents.ATTACH and not local.attaching:
+	if intent.action == RaidIntents.ATTACH and not local.attaching and _attach_grace <= 0.0:
 		_attach_grace = Player.ATTACH_JUMP_GRACE
 
 
