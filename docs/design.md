@@ -1388,8 +1388,8 @@ Source: grill Q68, Q69, Q73.
 - **Flight prompts on the first undock (#693, H6 of #84; folds in the #203 undock hint):** the first time in space after
   the guided raid shows three prompts, one at a time in `SpaceMap`, in the same hint panel: thrust and steer (by hull
   scheme), the sector map with the derelicts to fly to (the old #203 hint, no longer shown on its own), then fly close to
-  a derelict and dock. Each goes when you do it (thrust, open the map, dock) or after 8 s (its clock stops while the
-  map or tow screen covers the HUD). Buttons follow the active device (`InputGlyphs`). `Profile.flight_prompts_pending`
+  a derelict, slow down and dock. Each goes when you do it (thrust, open the map, dock) or after 8 s (its clock stops
+  while the map or tow screen covers the HUD). Buttons follow the active device (`InputGlyphs`). `Profile.flight_prompts_pending`
   is set when the guided raid ends (with the hub hint) and cleared, and saved, when the sequence ends, so it is one
   time only. Saves from before it, and the debug F8 skip, never set it: old saves past the tutorial do not see it.
 
@@ -1496,6 +1496,10 @@ salvaged (`Workbench.salvage`), up to 8 rows at once. Salvaging turns an unwante
 
 - One sector (4000x3000 px) with the hub station and 2 derelicts as dock points. Top-down flight: W thrusts, A/D turn,
   E docks within 48 px. A crossing takes about 30 s at top speed.
+- **Docking speed (#779):** a ship docks only at 25 px/s or slower (`ShipState.DOCK_MAX_SPEED`, about 20% of top speed), at the
+  hub and at derelicts alike. Faster than that E does nothing, and the dock hint turns amber and reads "Too fast to dock at ...:
+  speed N, max 25". A four-jet ship has no drag, so one with an empty tank cannot brake: if it drifts past a dock too fast it
+  needs the distress beacon. The number is a first pass, to tune at playtest.
 - Hub dock: refuels (free in slice 1, paid since slice 2) and opens the stash screen (Undock button returns to space). Derelict dock: starts a raid;
   its result screen (extract or death) returns you to space beside that derelict, fuel kept.
 - Fuel: 100 units, 1.5/s while thrusting, turning and coasting are free. Empty means no thrust (slice 2 below).
@@ -2656,8 +2660,8 @@ Built from `docs/plans/161-overworld-pirates.md` (rev 4.2) with the plan's state
 - **On the map:** `SpaceMap` draws the pirates (only those on screen, no edge markers) and their shots, and shows SHIELD
   and HULL bars on the fuel row, `HOLD n` (stacks) on the credits row, and a red `ENGINES STALLED n.n s` at y 140
   while stalled (hidden under the first-undock hint and the tow panel). The sector map and the tow panel pause combat.
-  `dock()` refuses while `SpaceCombat.can_dock()` is false. On `boarded` the ship parks with a full shield and one save
-  writes the ship and both in-progress flags before the boarding scene loads.
+  `dock()` refuses while `SpaceCombat.can_dock()` is false (and above the docking speed, #779). On `boarded` the ship
+  parks with a full shield and one save writes the ship and both in-progress flags before the boarding scene loads.
 
 - **Shield and hull** (`ShipHull`): the starter shuttle has shield 60 and hull 100, a pirate 30 and 40. A hit drains the
   shield first and spills into the hull. The shield regenerates 8 per second after 3 s without a hit.
