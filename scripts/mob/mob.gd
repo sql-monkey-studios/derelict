@@ -125,10 +125,10 @@ func melee_reach() -> float:
 	return 0.0
 
 
-## True when this melee mob cannot get at `p`: on a ladder, a reach or more above or below it (#775).
+## True when this melee mob cannot get at `p`: a ladder camper, a reach or more above or below it (#775).
 func out_of_reach(p: Player) -> bool:
 	var reach := melee_reach()
-	return reach > 0.0 and p != null and p.on_ladder and absf(p.global_position.y - global_position.y) >= reach
+	return reach > 0.0 and p != null and p.is_ladder_camper() and absf(p.global_position.y - global_position.y) >= reach
 
 
 ## True when a hit from `source` does nothing: its player (a grenade's thrower) is out of reach, so camping on a ladder
@@ -141,10 +141,12 @@ func shrugs(source: Node) -> bool:
 
 
 ## A shrugged hit: it thuds like a wall (no flash, no fight), and a mob that was not fighting heads home, unless it
-## notices a player it can get at: shooting from a ladder must not keep it off a teammate.
+## notices a player it can get at: shooting from a ladder must not keep it off a teammate. One already walking home is
+## not sent again, so more shots cannot hold off its stall timer and keep it deaf.
 func _shrug() -> void:
 	Sfx.play_at(&"impact_wall", centre_global())
-	if (state == State.PATROL or state == State.ALERT) and _nearest_noticed() == null:
+	var idle := (state == State.PATROL and not _returning) or state == State.ALERT
+	if idle and _nearest_noticed() == null:
 		_head_home()
 
 

@@ -257,7 +257,7 @@ func _fight(delta: float) -> void:
 			return
 	var d := target.global_position - global_position
 	var reach := d.length()
-	if target.on_ladder and absf(d.x) <= SWIPE_RANGE and absf(d.y) < body_size.y:
+	if target.is_ladder_camper() and absf(d.x) <= SWIPE_RANGE and absf(d.y) < body_size.y:
 		reach = minf(reach, SWIPE_RANGE) # the swipe lands there, so it swipes: a low ladder is no safe spot (#775)
 	var attack := choose_attack(phase, reach) if seen and _attack_cd <= 0.0 else Attack.NONE
 	match attack:

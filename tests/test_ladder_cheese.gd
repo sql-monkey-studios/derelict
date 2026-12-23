@@ -28,6 +28,14 @@ func _initialize() -> void:
 	for kind: Array in [["crawler", CRAWLER_SCENE], ["brute", BRUTE_SCENE], ["captain", CAPTAIN_SCENE]]:
 		await test_no_safe_height_within_reach(kind[0], kind[1])
 	await test_targets_a_second_grounded_player(CRAWLER_SCENE)
+	for kind: Array in [["crawler", CRAWLER_SCENE], ["brute", BRUTE_SCENE], ["captain", CAPTAIN_SCENE]]:
+		await test_hopping_off_the_ladder_is_still_camping(kind[0], kind[1])
+	await test_reachable_again_once_on_a_floor()
+	await test_server_avatar_hop_is_still_camping()
+	await test_captain_swipes_a_camper_off_the_ladder()
+	for swarm: bool in [false, true]:
+		await test_every_height_within_reach_is_bitten(swarm)
+	await test_shrugged_hits_do_not_restart_a_walk_home()
 	for kind: Array in [["brute", BRUTE_SCENE], ["captain", CAPTAIN_SCENE]]:
 		await test_shrugged_hits_do_not_shield_a_teammate(kind[0], kind[1])
 	await test_a_thrown_grenade_from_a_ladder_is_shrugged()
@@ -301,6 +309,195 @@ func test_brute_does_not_charge_what_it_cannot_hit() -> void:
 		await frames(1)
 		charged = charged or m.action != Brute.Action.IDLE
 	check(p.on_ladder and not charged, "a brute does not wind up at a ladder player it cannot hit")
+	await teardown(w)
+
+
+## Jump off the ladder, fire while airborne, grab it again, for ever: the player never touched a floor, so it is all
+## ladder camping.
+func test_hopping_off_the_ladder_is_still_camping(kind: String, scene: PackedScene) -> void:
+	var w := make_world()
+	var p := add_player(w, feet_on(LADDER))
+	await frames(5)
+	await climb(p, HIGH)
+	var home := feet_on(108)
+	var m := await fighting_away_from_home(w, scene, home, feet_on(99), p)
+	var grab_at := p.global_position.y - 4.0 # a little above where it jumped from, so the hops do not sink
+	var hp := m.hp
+	var hops := 0
+	var airborne := 0
+	var grounded := 0
+	var left := false
+	for i in 900:
+		if p.on_ladder:
+			Input.action_release(&"move_up")
+			if i % 8 == 0:
+				Input.action_press(&"jump")
+				hops += 1
+		else:
+			Input.action_release(&"jump")
+			airborne += 1
+			if p.velocity.y > 0.0 and p.global_position.y >= grab_at:
+				Input.action_press(&"move_up")
+		await frames(1)
+		grounded += 1 if p.is_on_floor() else 0
+		m.take_damage(1.0, Vector2.RIGHT, m.damage_center(), p)
+		left = left or m.state == Mob.State.PATROL
+		if left and absf(m.global_position.x - home.x) < 3.0:
+			break
+	Input.action_release(&"jump")
+	Input.action_release(&"move_up")
+	check(hops >= 3 and airborne > 30 and grounded == 0, "%s fixture: hop cycles off the ladder (%d hops, %d airborne)" % [kind, hops, airborne])
+	check(m.hp == hp, "%s takes no damage from a hopping ladder camper (hp %.1f of %.1f)" % [kind, m.hp, hp])
+	check(left and absf(m.global_position.x - home.x) < 3.0, "%s still leaves for its start (x %.0f, home %.0f)" % [kind, m.global_position.x, home.x])
+	await teardown(w)
+
+
+## Off the ladder and down: camping ends on the floor, and an ordinary jump is never camping.
+func test_reachable_again_once_on_a_floor() -> void:
+	var w := make_world()
+	var p := add_player(w, feet_on(LADDER))
+	await frames(5)
+	var m := spawn_mob(w, BRUTE_SCENE, feet_on(104))
+	m.patrol_speed = 0.0
+	await frames(5)
+	await climb(p, HIGH)
+	Input.action_press(&"jump")
+	await frames(1)
+	Input.action_release(&"jump")
+	await frames(2)
+	var hp := m.hp
+	m.take_damage(10.0, Vector2.RIGHT, m.damage_center(), p)
+	check(not p.on_ladder and not p.is_on_floor() and m.hp == hp, "a shot while falling from a ladder is shrugged")
+	for i in 120:
+		await frames(1)
+		if p.is_on_floor():
+			break
+	m.take_damage(10.0, Vector2.RIGHT, m.damage_center(), p)
+	check(p.is_on_floor() and m.hp < hp, "a player who drops to the floor is reachable at once")
+	await frames(2)
+	Input.action_press(&"jump")
+	var highest := 0.0
+	hp = m.hp
+	for i in 60:
+		await frames(1)
+		var up := m.global_position.y - p.global_position.y
+		if up > highest:
+			highest = up
+		if up >= m.melee_reach():
+			m.take_damage(10.0, Vector2.RIGHT, m.damage_center(), p)
+			break
+	Input.action_release(&"jump")
+	check(highest >= m.melee_reach() and m.hp < hp, "a jump from the floor above reach still hurts it (%.0f px up)" % highest)
+	await teardown(w)
+
+
+## Online the server is the authority: an avatar it steps from input frames is a camper until it lands.
+func test_server_avatar_hop_is_still_camping() -> void:
+	var w := make_world()
+	var p: Player = PLAYER_SCENE.instantiate()
+	p.net_role = Player.NetRole.SERVER
+	p.level_path = NodePath("../Level")
+	w.root.add_child(p)
+	p.global_position = feet_on(LADDER)
+	var m := spawn_mob(w, BRUTE_SCENE, feet_on(104))
+	m.patrol_speed = 0.0
+	var f := NetInput.new()
+	var step := func(buttons: int, move_y: float, n: int) -> void:
+		for i in n:
+			await physics_frame
+			f.buttons = buttons
+			f.move_y = move_y
+			p.step_movement(f, 1.0 / Engine.physics_ticks_per_second)
+	await step.call(0, 0.0, 10)
+	await step.call(NetInput.UP_HELD, -1.0, 3)
+	p.global_position = feet_on(LADDER) - Vector2(0, HIGH)
+	await step.call(0, 0.0, 3)
+	check(p.on_ladder, "server fixture: the avatar holds the ladder out of reach")
+	await step.call(NetInput.JUMP_HELD | NetInput.JUMP_PRESSED, 0.0, 1)
+	await step.call(NetInput.JUMP_HELD, 0.0, 2)
+	var hp := m.hp
+	m.take_damage(10.0, Vector2.RIGHT, m.damage_center(), p)
+	check(not p.on_ladder and not p.is_on_floor() and m.hp == hp, "server: a shot after hopping off is shrugged")
+	await step.call(0, 0.0, 90)
+	m.take_damage(10.0, Vector2.RIGHT, m.damage_center(), p)
+	check(p.is_on_floor() and m.hp < hp, "server: the landed avatar is reachable again")
+	await teardown(w)
+
+
+## Hopping within a captain's height but past its swipe's straight-line range: the swipe still comes, as on the ladder.
+func test_captain_swipes_a_camper_off_the_ladder() -> void:
+	var w := make_world()
+	var p := add_player(w, feet_on(LADDER))
+	await frames(5)
+	var m := spawn_mob(w, CAPTAIN_SCENE, feet_on(LADDER) - Vector2(20, 0)) as Captain
+	m.patrol_speed = 0.0
+	await frames(5)
+	await climb(p, 29.0)
+	Input.action_press(&"jump")
+	await frames(1)
+	Input.action_release(&"jump")
+	await frames(1)
+	p.set_physics_process(false) # hang it in the air, off the ladder
+	p.global_position = feet_on(LADDER) - Vector2(0, 29)
+	m.global_position = feet_on(LADDER) - Vector2(20, 0)
+	m.add_target(p)
+	m.state = Mob.State.FIGHT
+	await frames(2)
+	check(not p.on_ladder and m.action == Captain.Action.SWIPE, "a captain swipes a hopping ladder camper (%s)" % Captain.Action.keys()[m.action])
+	await teardown(w)
+
+
+## A 1 px sweep of ladder heights under the reach: the bite lands at every one of them.
+func test_every_height_within_reach_is_bitten(swarm: bool) -> void:
+	var kind := "swarm crawler" if swarm else "crawler"
+	var w := make_world()
+	var p := add_player(w, feet_on(LADDER))
+	await frames(5)
+	var m: Crawler = CRAWLER_SCENE.instantiate()
+	if swarm:
+		m.make_swarm_member([])
+	m.lunge_cooldown = 0.1
+	w.root.add_child(m)
+	m.global_position = feet_on(100)
+	await frames(5)
+	var missed: Array[int] = []
+	for up in range(1, ceili(m.melee_reach())):
+		m.state = Mob.State.PATROL
+		await climb(p, float(up))
+		p.hp = p.max_hp
+		m.global_position = feet_on(98)
+		m.add_target(p)
+		m.state = Mob.State.FIGHT
+		for i in 120:
+			await frames(1)
+			if p.hp < p.max_hp:
+				break
+		if p.hp >= p.max_hp or not p.on_ladder:
+			missed.append(up)
+	check(missed.is_empty(), "%s bites at every height under its %.0f px reach (missed %s)" % [kind, m.melee_reach(), missed])
+	await teardown(w)
+
+
+## A camper's shots at a mob already walking home must not restart the walk and with it the stall timer.
+func test_shrugged_hits_do_not_restart_a_walk_home() -> void:
+	var w := make_world()
+	var p := add_player(w, feet_on(LADDER))
+	await frames(5)
+	await climb(p, HIGH)
+	add_solid(w, Rect2(104 * TILE, (GROUND - 1) * TILE, 6 * TILE, TILE))
+	var home := feet_on(107, GROUND - 1)
+	var m := await fighting_away_from_home(w, CRAWLER_SCENE, home, feet_on(100), p) as Crawler
+	m.step_jump_speed = 0.0
+	var heard := false
+	for i in 600:
+		if i % 20 == 0:
+			m.take_damage(5.0, Vector2.RIGHT, m.damage_center(), p)
+		await frames(1)
+		m.hear(p.global_position)
+		heard = m.state == Mob.State.ALERT
+		if heard:
+			break
+	check(heard, "a stuck walk home stalls out despite a camper's shots, and it hears again")
 	await teardown(w)
 
 

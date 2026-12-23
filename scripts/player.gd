@@ -132,6 +132,7 @@ var looting := false
 var reload_progress := 0.0 # 0..1 while reloading
 var crouching := false
 var on_ladder := false
+var _off_ladder := false # left a ladder and has not touched a floor since (is_ladder_camper)
 var aim_angle := 0.0
 ## True once the right stick has aimed while the pad is active; the (still) mouse is ignored until the
 ## keyboard/mouse is used again.
@@ -605,6 +606,8 @@ func _normal_physics(delta: float) -> void:
 	var fall_speed := velocity.y
 	move_and_slide()
 	_floor = is_on_floor()
+	if _floor:
+		_off_ladder = false
 	if _move_sfx():
 		_sfx_after_move(grounded, fall_speed, delta)
 
@@ -636,6 +639,7 @@ func _grab_ladder() -> void:
 
 func _release_ladder() -> void:
 	on_ladder = false
+	_off_ladder = not is_on_floor()
 	if _drop_timer <= 0.0:
 		_collide_platforms(true)
 
@@ -671,6 +675,12 @@ func _ladder_physics(delta: float) -> void:
 		_release_ladder() # climbed off the top or slid off the bottom
 	elif is_on_floor() and (v > 0.0 or (dir != 0.0 and v == 0.0)):
 		_release_ladder() # reached the bottom, or walked off
+
+
+## On a ladder, or off one (a hop, a fall) with no floor touched since: what melee mobs cannot be cheesed by (#775).
+## Not in get_move_state: only a mob reads it, and mobs run where the avatar is authoritative (offline, server).
+func is_ladder_camper() -> bool:
+	return on_ladder or _off_ladder
 
 
 func _can_stand(offset := Vector2.ZERO) -> bool:

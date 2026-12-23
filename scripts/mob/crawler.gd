@@ -174,7 +174,7 @@ func _fight(delta: float) -> void:
 	_lunge_cd = maxf(_lunge_cd - delta, 0.0)
 	if _lunge_left > 0.0:
 		_lunge_left -= delta
-		if not _lunge_hit and _target_alive() and _overlaps_target():
+		if not _lunge_hit and _target_alive() and (_overlaps_target() or _bites_camper()):
 			_lunge_hit = true # once per lunge
 			target.take_damage(lunge_damage, Vector2(facing, 0.0), centre_global(), self)
 		return # the hop carries it
@@ -252,6 +252,13 @@ func _overlaps_target() -> bool:
 		if hit.collider == target:
 			return true
 	return false
+
+
+## A lunge bites a ladder camper anywhere inside its reach (#775): the hop alone tops out a little short of it.
+func _bites_camper() -> bool:
+	var d := target.global_position - global_position
+	return target.is_ladder_camper() and absf(d.y) < melee_reach() \
+			and absf(d.x) <= (body_size.x + Player.STAND_SIZE.x) / 2.0
 
 
 ## A swarm member drops the body only when it is among the pack's first SWARM_LOOT_BODIES (spawn order); others drop none.
