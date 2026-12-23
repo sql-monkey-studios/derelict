@@ -100,6 +100,8 @@ var server: NetServer
 var client: NetClient
 var my_id := 0
 var connected := false
+## Client: the server dropped the link; a result screen opened after that cannot reconcile (#787).
+var _server_lost := false
 var avatars_node: Node2D
 var camera: GameCamera
 ## Client: the line-of-sight fog on the predicted avatar (#265 D2): presentation only, the server's relevant() stays the authority.
@@ -853,8 +855,10 @@ func _server_disconnected() -> void:
 	if not login_error.is_empty():
 		return # a login failure already handled this (message + back to the title)
 	print("NET: disconnected")
+	_server_lost = true
 	if summary != null:
-		return # the result screen is up: stay on it until Continue
+		summary.connection_lost() # the result screen is up: stay on it until Continue, with no stash-full step (#787)
+		return
 	_fail_to_title("The connection to the server was lost.", 0)
 
 
@@ -1016,6 +1020,8 @@ func _wire_reconcile() -> void:
 	summary.on_keep = func(inv: String, cell: Vector2i) -> void: send_intent(NetIntent.keep(inv, cell))
 	summary.on_discard = func(inv: String, cell: Vector2i) -> void: send_intent(NetIntent.discard(inv, cell))
 	summary.on_leave_all = func() -> void: send_intent(NetIntent.leave_overflow())
+	if _server_lost:
+		summary.connection_lost()
 	if profile != null:
 		summary.sync_reconcile(profile)
 

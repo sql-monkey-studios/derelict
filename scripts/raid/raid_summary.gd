@@ -12,6 +12,9 @@ const GREEN := Color(0.3, 1.0, 0.5)
 const AMBER := Color(1.0, 0.7, 0.25)
 const TUTORIAL_OVER := "Tutorial over. Next: sell your loot and gear up in the hub, then Undock to find a derelict."
 const RED := Color(1.0, 0.3, 0.25)
+const LOST_OVERFLOW := "Connection to the server was lost. What did not fit your stash is left behind."
+const LOST_IN_FLIGHT := ("Connection to the server was lost. Your last keep or discard may not have reached it; "
+		+ "what did not fit and was not kept is left behind.")
 
 var continue_button: Button
 ## The text column (title and body lines); tests measure it against the Continue button.
@@ -29,6 +32,9 @@ var leave_button: Button
 var on_keep := Callable() # (inv: String, cell: Vector2i)
 var on_discard := Callable() # (inv: String, cell: Vector2i)
 var on_leave_all := Callable()
+var lost_label: Label ## why the step closed or never opened (#787), else null
+var _link_lost := false
+var _unanswered := 0 # reconcile choices asked and not yet answered by a sync
 var _keep_total := -1 # overflow count total when a keep was asked: unchanged on the next sync means it did not fit
 
 
@@ -97,6 +103,25 @@ func _hint_text() -> String:
 	return "Click / Enter: keep   Right-click / X: discard   L: leave all behind   Enter: continue when done"
 
 
+## The server is gone (#787), so no keep, discard or leave can reach it: close the step, say what happened and let the
+## player continue. Nothing is changed here; the server's next open of the profile leaves the overflow behind
+## (Profile.resolve_abandoned_raid). Without a step there is nothing to say, unless one is asked for later.
+func connection_lost() -> void:
+	_link_lost = true
+	if reconcile != null:
+		_close_reconcile()
+		_say_lost()
+
+
+func _say_lost() -> void:
+	if lost_label != null:
+		return
+	lost_label = _label(LOST_IN_FLIGHT if _unanswered > 0 else LOST_OVERFLOW, FONT, AMBER)
+	lost_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(lost_label)
+	box.move_child(lost_label, 1) # under the title
+
+
 ## True while overflow from the extract is unresolved: the player cannot leave the screen (#689).
 func reconciling() -> bool:
 	return reconcile != null
@@ -121,18 +146,13 @@ func reconcile_local(p: Profile) -> void:
 func sync_reconcile(p: Profile) -> void:
 	if p == null or box == null:
 		return
+	_unanswered = maxi(_unanswered - 1, 0)
 	if not p.overflow_pending:
 		if reconcile != null:
-			reconcile.queue_free()
-			reconcile_head.queue_free()
-			leave_button.queue_free()
-			reconcile = null
-			box.visible = true
-			continue_button.disabled = false
-			hint.position = Vector2(160, 336)
-			hint.custom_minimum_size = Vector2(320, 0)
-			hint.size = hint.custom_minimum_size
-			hint.text = _hint_text()
+			_close_reconcile()
+		return
+	if _link_lost: # a step opened now could never be answered (#787)
+		_say_lost()
 		return
 	if reconcile == null:
 		box.visible = false
@@ -171,6 +191,20 @@ func sync_reconcile(p: Profile) -> void:
 	reconcile.size.y = 190
 
 
+## Back to the plain result, with Continue on.
+func _close_reconcile() -> void:
+	reconcile.queue_free()
+	reconcile_head.queue_free()
+	leave_button.queue_free()
+	reconcile = null
+	box.visible = true
+	continue_button.disabled = false
+	hint.position = Vector2(160, 336)
+	hint.custom_minimum_size = Vector2(320, 0)
+	hint.size = hint.custom_minimum_size
+	hint.text = _hint_text()
+
+
 static func _overflow_total(p: Profile) -> int:
 	var t := 0
 	for s in p.overflow_items():
@@ -181,16 +215,19 @@ static func _overflow_total(p: Profile) -> int:
 func _view_keep(inv: String, cell: Vector2i) -> void:
 	_keep_total = _overflow_total(reconcile.profile)
 	if on_keep.is_valid():
+		_unanswered += 1
 		on_keep.call(inv, cell)
 
 
 func _view_discard(inv: String, cell: Vector2i) -> void:
 	if on_discard.is_valid():
+		_unanswered += 1
 		on_discard.call(inv, cell)
 
 
 func _view_leave_all() -> void:
 	if on_leave_all.is_valid():
+		_unanswered += 1
 		on_leave_all.call()
 
 
