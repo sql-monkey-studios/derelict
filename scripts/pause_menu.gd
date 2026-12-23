@@ -10,7 +10,8 @@ extends CanvasLayer
 ## "Restart (result)" row, and Esc does nothing while the result screen is up.
 ## "Dev call" (#778): joins a recorded dev call by code, so the game's state lands beside the call notes (CallLink).
 ## While that page is open the keys and pad buttons are the page's: nothing typed there reaches the game (NetInput.keys_taken).
-## In space (#777) SpaceMap owns one: the hooks below let its sector map keep Esc and save the ship before a quit.
+## In space (#777) SpaceMap owns one: the hooks below let its sector map keep Esc and save the ship before a quit, and
+## `opaque` hides the map's labels behind the panel.
 
 const FONT := 8
 ## Controls page rows: [label, action]. Read-only; bindings come from the InputMap.
@@ -44,6 +45,8 @@ var cancel_taken := Callable()
 var before_quit := Callable()
 ## The quit itself; unset = get_tree().quit(). Tests set it so the run does not exit.
 var quit_call := Callable()
+## A solid dark panel instead of the theme's see-through one (#777); set before add_child.
+var opaque := false
 
 var _page := "main"
 var _panel: PanelContainer
@@ -77,6 +80,11 @@ func _ready() -> void:
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_panel.visible = false
+	if opaque:
+		var back := StyleBoxFlat.new()
+		back.bg_color = Color(0.06, 0.07, 0.09) # the stash screen's background
+		back.set_content_margin_all(6.0)
+		_panel.add_theme_stylebox_override("panel", back)
 	add_child(_panel)
 	_body = VBoxContainer.new()
 	_panel.add_child(_body)

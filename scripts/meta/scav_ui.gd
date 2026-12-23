@@ -10,7 +10,7 @@ static func clock(seconds: float) -> String:
 	return "%d:%02d" % [t / 60, t % 60]
 
 
-## The stash line: "" with a gun in the loadout, or when no kit could be issued (not broke: a stash gun or enough credits).
+## The stash line: "" with a gun in the loadout, or when no kit could be issued (not broke: a stash or hold gun, or enough credits).
 static func stash_text(profile: Profile, now := -1.0) -> String:
 	if profile.loadout_has_gun() or not profile.is_broke():
 		return ""

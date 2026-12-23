@@ -36,6 +36,9 @@ const DEV_JOIN_HINT := "F7: join dev server (debug)"
 ## #777: the HUD line naming the two menu keys, and the ship inventory's layer (above the HUD, below the PauseMenu's 20).
 const KEYS_HINT := "{inventory}: inventory    {menu}: menu"
 const INVENTORY_LAYER := 10
+## #777: the notice when the inventory is refused under pirate attack, and how long it stays.
+const ENGAGED_NOTICE := "Pirates on you: cargo stays shut"
+const NOTICE_SECONDS := 3.0
 
 signal docked(dock_id: StringName)
 
@@ -64,6 +67,8 @@ var _fuel_fill := StyleBoxFlat.new()
 var _hint: Label
 var _credits: Label
 var _notice: Label
+## Seconds until _notice clears; 0 = it stays.
+var _notice_left := 0.0
 var _tow_panel: PanelContainer
 var _tow_text: Label
 var _stars := PackedVector2Array()
@@ -131,6 +136,7 @@ func _ready() -> void:
 	pause_menu = PauseMenu.new()
 	pause_menu.cancel_taken = func() -> bool: return _nav_map.visible # Esc closes the sector map only
 	pause_menu.before_quit = persist
+	pause_menu.opaque = true # or the world's dock labels show through the heading
 	add_child(pause_menu)
 	_build_jet_sound()
 	Sfx.loop_start(PAD, PAD_DB, Ambience.BUS) # the space synth pad (#330): this scene only
@@ -377,9 +383,18 @@ func _physics_process(delta: float) -> void:
 	combat.step(delta)
 	_update_jet_sound()
 	_tick_undock_hint(delta)
+	_tick_notice(delta)
 	camera.position = ship.position
 	_refresh_hud()
 	queue_redraw()
+
+
+func _tick_notice(delta: float) -> void:
+	if _notice_left <= 0.0:
+		return
+	_notice_left -= delta
+	if _notice_left <= 0.0:
+		_notice.text = ""
 
 
 ## One tick of flight under the ship's own control scheme (ShipData): four jets, or rotate and thrust.
@@ -467,8 +482,11 @@ func dock_hint_text(d: Sector.Dock) -> String:
 
 
 ## Saves the ship (fuel, position, last dock) into the profile and writes it, so quitting in space resumes here.
-## Called on a dock, a tow and a window close, never per frame.
+## Called on a dock, a tow, a quit and a window close, never per frame. A stack held in the ship inventory is in no grid,
+## so it goes back first; with no room for it nothing is written, and the last empty-hand save stays on disk (#777).
 func persist() -> void:
+	if inventory != null and not inventory.release_held():
+		return
 	ship.save_snapshot()
 	var profile := Profile.get_current()
 	profile.ship = ship.to_dict()
@@ -477,8 +495,6 @@ func persist() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and ship != null:
-		if inventory != null:
-			inventory.release_held() # a stack on the cursor is in no grid: back first, or the save would miss it
 		persist()
 
 
@@ -537,9 +553,14 @@ func open_sector_map() -> void:
 	_tick_undock_hint(0.0) # hides the hint now, not next frame
 
 
-## #777: the hold, loadout, pouch and worn gear, over the map.
+## #777: the hold, loadout, pouch and worn gear, over the map. Refused while pirates are on the ship: the inventory pauses
+## combat, so it would let cargo leave the hold ahead of a boarding.
 func open_inventory() -> void:
 	if inventory != null:
+		return
+	if combat.engaged():
+		_notice.text = ENGAGED_NOTICE
+		_notice_left = NOTICE_SECONDS
 		return
 	var layer := CanvasLayer.new()
 	layer.layer = INVENTORY_LAYER

@@ -790,7 +790,7 @@ slot (`ItemDef.attach_slot`). Every number lives in one table, `Attachments.DEFS
   raid inventory) and **secure pouch** (2x2), all `Inventory` grids, saved to `user://profile.json` with `version: 2` (v1 files migrate on load, keeping the stash, and gain the starting credits).
   **Extract** moves the loadout and pouch into the stash. Anything that doesn't fit is **reconciled on the raid result screen** (#689, below), never carried silently into the next raid; **death or MIA** clears
   the loadout and keeps the pouch. A new profile has an empty stash. After a raid result, R opens the stash screen
-  (click holds a stack, shift-click quick-moves stash/loadout, ctrl-click the pouch, see Stack splitting under Inventory; while the guided first raid is pending, or in debug builds, Enter or Start Raid begins the next raid). A **scav kit** (#335, see Scav run under Risk and progression) is issued only to a broke player (#419: no gun (pistol, rifle, smg) in the loadout or stash, and credits under the cheapest gun's buy price) once the scav cooldown has run out. The stash
+  (click holds a stack, shift-click quick-moves stash/loadout, ctrl-click the pouch, see Stack splitting under Inventory; while the guided first raid is pending, or in debug builds, Enter or Start Raid begins the next raid). A **scav kit** (#335, see Scav run under Risk and progression) is issued only to a broke player (#419: no gun (pistol, rifle, smg) in the loadout, stash or hold, and credits under the cheapest gun's buy price) once the scav cooldown has run out. The stash
   screen reads "Guns in your loadout are the guns you raid with." beside Start Raid (#59).
   **Stash full on extract (#689)**: when an extract cannot fit everything, `Profile.apply_extract` leaves the overflow in the loadout/pouch and sets the saved `overflow_pending` flag. The result screen then shows a **reconcile** step (`ReconcileView`, inside `RaidSummary`): the stash grid (scrolls past 8 rows) beside the list of items that did not fit. The player keeps an overflow stack (it goes into the stash if it fits whole, else "No room"), drops a stash or overflow stack for good to make room, or leaves everything remaining behind (gone, like an item dropped in the raid). Continue is off, and no key or button leaves, until nothing is left in the loadout/pouch. Keep and drop are one rule each in `Profile` (`keep_overflow`, `discard_item`, `settle_overflow`); nothing sells during reconcile. Mouse: left-click an overflow row keeps, right-click drops. Keyboard: arrows, Enter keeps, X drops, L leaves all behind. Pad: D-pad, A keeps, Y drops, X leaves all behind. With no overflow the result screen is unchanged. Quitting or disconnecting mid-reconcile leaves the rest behind on the next load (`resolve_abandoned_raid`), so overflow never rides into a raid. Online the server computes the overflow and the client sends `keep`, `discard` and `leave_overflow` intents; while overflow is pending the server accepts only those (no sell, move or buy) and the client shows only the profile the server pushes back. A raid from space that unloads into the hold (D1) is unchanged: its leftovers stay in the bag.
   **Hub no-raid (#199)**: once the guided first raid is done, the hub stash has no Start Raid button and Enter does
@@ -895,8 +895,8 @@ slot (`ItemDef.attach_slot`). Every number lives in one table, `Attachments.DEFS
   player is broke and the cooldown is clear, then sets `scav_ready_at = now + 900 s` (saved as `scav_ready_at`, unix
   seconds; a save without it is ready). Within the cooldown and with no gun the raid starts with what the loadout holds
   (possibly nothing, the `NO GUN` state). The first raid of a new profile (guided raid, tutorial not done) always gets a kit.
-  Broke rule (#419, Q85b): broke = no gun (`GUN_IDS`) in the loadout or the stash AND `credits` below the cheapest gun's trader buy
-  price (`Profile.cheapest_gun_price()`, derived from the buy table, 200 cr today). A player with a stash gun or enough credits
+  Broke rule (#419, Q85b): broke = no gun (`GUN_IDS`) in the loadout, the stash or the ship's hold AND `credits` below the cheapest gun's trader buy
+  price (`Profile.cheapest_gun_price()`, derived from the buy table, 200 cr today). A player with a stash or hold gun, or enough credits,
   gets no kit, the cooldown does not start and `free_kit_issued` stays false. The decision lives in `Profile.begin_raid`.
   Fix (#408): `begin_raid` runs only when a raid actually starts (Start Raid / Enter on the stash, docking at a derelict, the
   first-launch raid, and the #269 dev-join raid from the stash button or the space map F7), never when the stash screen
@@ -906,7 +906,7 @@ slot (`ItemDef.attach_slot`). Every number lives in one table, `Attachments.DEFS
   UI (#336, `scripts/meta/scav_ui.gd`, presentation only; every value comes from `Profile`, whose injectable clock tests advance): the stash
   screen shows one 8 px line at (270, 340) beside Start Raid / Undock when the loadout has no gun: "Scav kit ready" (cooldown clear) or
   "Scav kit in m:ss" (rounded up, refreshed at most once a second while the screen is open, and at once when the loadout or stash
-  changes); nothing with a gun in the loadout. It also shows nothing when the player is not broke (a stash gun or credits for a gun,
+  changes); nothing with a gun in the loadout. It also shows nothing when the player is not broke (a stash or hold gun, or credits for a gun,
   #419), since no kit would be issued and "ready" would mislead. With the cooldown clear but no room for the kit it reads "Loadout full:
   no room for a scav kit". "Ready" comes from `Profile.can_issue_scav_kit()`, the same rule `begin_raid` uses, so the screen and the
   issue cannot disagree. Raid start shows one fading HUD line on its own row (y 104, its own `HintFeed`, clear of the objective hint):
@@ -2658,6 +2658,11 @@ server derives the player id; a client never names one.
   stash's place (quick-move, armor taken off, attachments removed, a stack left in hand). The stash, trader, repairs,
   workbench and raid start stay at the hub. Tab, Esc, B or Close shut it. It does not open over the sector map or the
   tow screen.
+- **Not under attack:** the inventory pauses combat, so it stays shut while pirates are on the ship (engines stalled, a
+  pirate chasing or closing in, or a pirate shot in flight): no moving cargo out of the hold to dodge its loss. A notice
+  says "Pirates on you: cargo stays shut". The Esc menu still opens.
+- **Kept safe:** an armor swap that would have nowhere in the hold for the old piece is refused with a notice, and closing
+  the window with a held stack that fits no grid saves nothing (the last empty-hand save stays).
 - **Escape menu:** Esc or pad Menu opens the game menu (Resume, Settings, Controls, Dev call, Quit to desktop). With the
   sector map open, Esc closes only the map. Quit to desktop saves the ship first.
 - While either is open the ship is held still, combat is paused and no game key reaches the ship. A line at the bottom

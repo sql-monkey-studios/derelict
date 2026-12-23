@@ -29,6 +29,13 @@ func _initialize() -> void:
 	await test_quit_from_space_saves_the_ship()
 	await test_hud_key_hint()
 	test_profile_defaults_still_use_the_stash()
+	await test_window_close_with_no_room_keeps_the_last_save()
+	await test_refused_pockets_swap_changes_nothing()
+	test_refused_pockets_swap_at_the_hub()
+	test_a_gun_in_the_hold_earns_no_scav_kit()
+	await test_engaged_means_pirates_are_on_you()
+	await test_no_inventory_while_pirates_are_on_you()
+	await test_menu_panel_is_opaque_over_the_map_only()
 	use_keyboard()
 	if FileAccess.file_exists(TMP):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(TMP))
@@ -502,3 +509,156 @@ func test_profile_defaults_still_use_the_stash() -> void:
 	check(battery.owner_inventory == p.stash, "with no home given a loadout stack quick-moves to the stash")
 	p.armor.wear(stack(&"cap"))
 	check(p.take_off_armor(&"head") and p.stash.count_of(&"cap") == 1 and p.hold.items().is_empty(), "and armor comes off into the stash")
+
+
+# --- review fixes -------------------------------------------------------------
+
+## Fills every free cell of `inv` with batteries, one stack per cell, without topping up anything.
+func pack(inv: Inventory) -> void:
+	for y in inv.height:
+		for x in inv.width:
+			inv.place(stack(&"battery", 4), Vector2i(x, y))
+
+
+func test_window_close_with_no_room_keeps_the_last_save() -> void:
+	var m := make_space()
+	await process_frame
+	var p := Profile.current
+	var plate := put(p.hold, &"plate")
+	var bandage := put(p.hold, &"bandage")
+	for inv_grid: Inventory in [p.hold, p.loadout, p.pouch]:
+		pack(inv_grid)
+	p.save()
+	var inv := await open_inventory(m)
+	var plate_at := plate.pos
+	click(inv, bandage)
+	inv.on_cell_pressed(p.hold, plate_at, MOUSE_BUTTON_LEFT, false, false) # the swap: the plate comes into the hand
+	inv.on_cell_released()
+	check(inv.cursor.held == plate, "fixture: holding a plate no grid has room for")
+	m.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	check(Profile.load_profile().hold.count_of(&"plate") == 1, "a window close with no room for the held stack leaves it on disk")
+	m.pause_menu.quit_call = func() -> void: pass
+	m.pause_menu.quit_to_desktop()
+	check(Profile.load_profile().hold.count_of(&"plate") == 1, "so does the menu's quit hook")
+	await finish(m) # the scene exit, still holding
+	check(Profile.load_profile().hold.count_of(&"plate") == 1, "so does leaving the scene")
+
+
+## A pockets plate worn over a plain vest at loadout (0,4) with the rest of the 10x6 bag full: taking the vest frees two
+## columns of two rows, so the 2x3 plate only fits back by hanging into the pocket row, which the swap removes.
+func pockets_setup(p: Profile) -> Array[ItemStack]:
+	var rig := stack(&"plate")
+	rig.perk = &"pockets"
+	p.wear_armor(rig)
+	var plain := stack(&"vest")
+	p.loadout.place(plain, Vector2i(0, 4))
+	for y in Profile.LOADOUT_SIZE.y:
+		for x in Profile.LOADOUT_SIZE.x:
+			p.loadout.place(stack(&"battery", 4), Vector2i(x, y))
+	return [rig, plain]
+
+
+func check_swap_undone(p: Profile, rig: ItemStack, plain: ItemStack, label: String) -> void:
+	check(p.armor.piece(&"chest") == rig and rig.owner_inventory == null, label + ": the old piece is still worn")
+	check(plain.owner_inventory == p.loadout and plain.pos == Vector2i(0, 4), label + ": the new one is back where it was")
+	check(p.loadout.height == Profile.LOADOUT_SIZE.y + ArmorSet.POCKET_ROWS, label + ": the pocket row stays")
+
+
+func test_refused_pockets_swap_changes_nothing() -> void:
+	for stash_full in [false, true]:
+		var label := "hold full, stash " + ("full" if stash_full else "free")
+		var m := make_space()
+		await process_frame
+		var p := Profile.current
+		var worn := pockets_setup(p)
+		pack(p.hold)
+		if stash_full:
+			pack(p.stash)
+		var stash_count := p.stash.items().size()
+		var inv := await open_inventory(m)
+		click(inv, worn[1])
+		check_swap_undone(p, worn[0], worn[1], label)
+		check(p.stash.items().size() == stash_count and p.hold.count_of(&"plate") == 0 and p.pouch.items().is_empty(), label + ": the old piece went nowhere else")
+		check(inv._notice.text.contains("hold"), label + ": a notice says why ('%s')" % inv._notice.text)
+		await finish(m)
+
+
+func test_refused_pockets_swap_at_the_hub() -> void:
+	var p := Profile.new()
+	var worn := pockets_setup(p)
+	pack(p.stash)
+	check(not p.quick_move(worn[1]), "hub, stash full: the swap is refused")
+	check_swap_undone(p, worn[0], worn[1], "hub, stash full")
+	p = Profile.new()
+	worn = pockets_setup(p)
+	check(p.quick_move(worn[1]) and p.armor.piece(&"chest") == worn[1] and worn[0].owner_inventory == p.stash, "hub, stash free: the old piece goes to the stash")
+
+
+func test_a_gun_in_the_hold_earns_no_scav_kit() -> void:
+	var p := Profile.new()
+	p.credits = 0
+	check(p.can_issue_scav_kit(), "fixture: broke with no gun anywhere")
+	put(p.hold, &"pistol")
+	check(not p.is_broke() and not p.can_issue_scav_kit(), "a gun in the hold: not broke, no kit on offer")
+	check(not p.begin_raid(1) and p.loadout.items().is_empty(), "and a raid start issues none")
+
+
+func test_engaged_means_pirates_are_on_you() -> void:
+	var m := make_space()
+	await process_frame
+	var c := m.combat
+	check(not c.engaged(), "no pirates: not engaged")
+	var pirate := PirateShip.new(Vector2(100, 100), Vector2(100, 100))
+	c.pirates.append(pirate)
+	check(not c.engaged(), "a roaming pirate engages nobody")
+	for state in [PirateShip.State.CHASE, PirateShip.State.CLOSE_IN]:
+		pirate.state = state
+		check(c.engaged(), "a pirate in state %d is on you" % state)
+	pirate.state = PirateShip.State.ROAM
+	c.shots.append({"pos": Vector2.ZERO, "vel": Vector2.ZERO, "damage": 1.0, "life": 1.0})
+	check(c.engaged(), "so is a pirate shot in flight")
+	c.shots.clear()
+	m.ship.hull_state.take_hit(m.ship.hull_state.shield_max)
+	check(c.engaged(), "and stalled engines")
+	await finish(m)
+
+
+func test_no_inventory_while_pirates_are_on_you() -> void:
+	var m := make_space()
+	await frames(2)
+	var at := m.ship.position + Vector2(200, 0)
+	m.combat.pirates.append(PirateShip.new(at, at))
+	await frames(3) # it sees the ship and gives chase
+	var inv := await open_inventory(m)
+	check(inv == null and not m.combat.paused, "Tab does not open the inventory on a chased ship")
+	check(m._notice.text == "Pirates on you: cargo stays shut", "a notice says why ('%s')" % m._notice.text)
+	check(Rect2(0, 0, 640, 360).encloses(text_rect(m._notice)), "it fits the screen (%s)" % text_rect(m._notice))
+	check(not text_rect(m._notice).intersects(text_rect(m._keys_hint)), "clear of the key hint")
+	pad_tap(JOY_BUTTON_BACK)
+	await process_frame
+	check(m.inventory == null, "nor does pad View")
+	use_keyboard()
+	key_tap(KEY_ESCAPE)
+	await process_frame
+	check(m.pause_menu.is_open, "the menu still opens")
+	key_tap(KEY_ESCAPE)
+	m.combat.pirates.clear()
+	m.combat.shots.clear()
+	await frames(int(SpaceMap.NOTICE_SECONDS * Engine.physics_ticks_per_second) + 5)
+	check(m._notice.text == "", "the notice goes away")
+	check(await open_inventory(m) != null, "with the pirates gone Tab opens it again")
+	await finish(m)
+
+
+func test_menu_panel_is_opaque_over_the_map_only() -> void:
+	var m := make_space()
+	await process_frame
+	var panel: PanelContainer = m.pause_menu.find_children("*", "PanelContainer", true, false)[0]
+	var box := panel.get_theme_stylebox("panel") as StyleBoxFlat
+	check(box != null and box.bg_color.a == 1.0 and box.bg_color.get_luminance() < 0.2, "the menu panel over the map is opaque and dark")
+	var plain := PauseMenu.new()
+	root.add_child(plain)
+	var other: PanelContainer = plain.find_children("*", "PanelContainer", true, false)[0]
+	check(not other.has_theme_stylebox_override("panel"), "the raid and stash menus keep the theme's panel")
+	plain.queue_free()
+	await finish(m)

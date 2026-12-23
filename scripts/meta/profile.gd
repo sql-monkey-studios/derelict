@@ -829,7 +829,7 @@ static func cheapest_gun_price() -> int:
 	return best
 
 
-## True when no gun is in the loadout or stash and credits are under the cheapest gun (#419, Q85b): a "truly broke" player.
+## True when no gun is in the loadout, stash or hold and credits are under the cheapest gun (#419, Q85b): a "truly broke" player.
 func is_broke() -> bool:
 	return not _holds_gun() and credits < cheapest_gun_price()
 
@@ -843,7 +843,7 @@ func loadout_has_gun() -> bool:
 
 
 func _holds_gun() -> bool:
-	for inv in [loadout, stash]:
+	for inv in [loadout, stash, hold]: # the hold's gun is the player's too (#777)
 		for s in inv.items():
 			if GUN_IDS.has(s.def.id):
 				return true
@@ -1104,7 +1104,8 @@ static func _read_grid(inv: Inventory, rows) -> bool:
 
 ## Wears an armor piece from the stash, hold or loadout in its slot; a piece already there goes to where the new one
 ## came from (else `home`, null = the stash). False, with no change, for non-armor, no room for the old piece, or taking off a
-## pockets chest whose bag row holds loot.
+## pockets chest whose bag row holds loot. An old piece that would hang into the pocket row being removed needs room in
+## `home`, else the swap is refused (#777).
 func wear_armor(stack: ItemStack, home: Inventory = null) -> bool:
 	if not ArmorSet.fits(stack):
 		return false
@@ -1112,20 +1113,34 @@ func wear_armor(stack: ItemStack, home: Inventory = null) -> bool:
 	var old := armor.piece(slot)
 	if old != null and not _pocket_row_free_without(old):
 		return false
+	var base := stash if home == null else home
 	var src := stack.owner_inventory
+	var at := stack.pos
+	var turned := stack.rotated
 	if src != null:
 		src.remove(stack)
 	if old != null:
 		armor.take_off(slot)
-		if not ((src != null and src.auto_place(old)) or (stash if home == null else home).auto_place(old)):
-			armor.wear(old) # no room for the old piece: undo
-			if src != null:
-				src.auto_place(stack)
-			return false
+		if not ((src != null and src.auto_place(old)) or base.auto_place(old)):
+			return _undo_wear(old, stack, src, at, turned) # no room for the old piece
 	armor.wear(stack)
+	# A bag losing its pocket row evicts what hangs into it, and only `home` may take the old piece then.
+	if old != null and old.owner_inventory == loadout and old.pos.y + old.footprint().y > loadout_rows() \
+			and base.find_fit(old).is_empty():
+		return _undo_wear(old, stack, src, at, turned)
 	_sync_loadout_rows(home)
 	save()
 	return true
+
+
+## A refused swap: `old` is worn again and `stack` is back where it was. Returns false for wear_armor to pass on.
+func _undo_wear(old: ItemStack, stack: ItemStack, src: Inventory, at: Vector2i, turned: bool) -> bool:
+	if old.owner_inventory != null:
+		old.owner_inventory.remove(old)
+	armor.wear(old)
+	if src != null:
+		src.place(stack, at, turned)
+	return false
 
 
 ## Takes the piece off `slot` into `home` (null = the stash). False if the slot is empty, that grid is full, or it is a

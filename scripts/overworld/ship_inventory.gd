@@ -63,6 +63,14 @@ func _apply_device(_device: int, release := true) -> void:
 	_follow_focus(pad, release)
 
 
+## A refused wear says why: nothing else on screen changes.
+func on_item_clicked(stack: ItemStack, shift: bool) -> void:
+	var wearing := not shift and stack.owner_inventory != profile.pouch and ArmorSet.fits(stack)
+	super(stack, shift)
+	if wearing and not cursor.is_holding() and profile.armor.piece(stack.def.armor_slot) != stack:
+		_toast("Can't wear it: %s full or pocket row in use" % home_name())
+
+
 ## Consumed here, before the GUI and the PauseMenu (as LootPanel does), so the Esc that closes this never opens the menu.
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("inventory"):
