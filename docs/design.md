@@ -345,6 +345,18 @@ ends and keep everything) or **die** (lose everything except the secure pouch) â
   #5); bullets pass through it. All tunables are exports. A raid spawns 6 mobs, spread round-robin over every floor of
   the assembled derelict (#35), and none respawn; the old target dummy is kept only for tests and the fog captures.
 - **Mob targets** (#263, N14): a mob keeps a candidate set (`Mob.targets`, filled with `add_target`; `target` is the avatar it is engaged with). It notices every live candidate by its existing sight and flashlight rule and engages the nearest one it notices (a hit from a registered avatar engages that avatar; captain vent crawlers inherit the captain's candidates); once engaged it keeps that target and re-picks (the nearest other noticed candidate) only when the target dies, leaves, or is lost for the mob's existing memory time. Footsteps and gunfire are heard from every live candidate, and the stalker strikes the nearest avatar in reach and treats any avatar's view as "seen". With one player nothing changes.
+- **Ladder camping** (#775): a ladder is not a safe spot. A melee mob has a vertical reach (brute and captain: their
+  height; crawler and swarm: height + 8 px; gunner, scavenger, spitter: none, they shoot; vent moth and stalker are
+  unaffected), and a player on a ladder that far above or below it is **out of reach**:
+  - The mob **shrugs off** their bullets, melee and grenade blasts: no damage, no flash, a wall-hit sound
+    (`impact_wall`), no hit marker or damage number, and it does not turn to fight.
+  - A fighting mob whose target stays out of reach for 1 s (`Mob.unreached_time`; an attack under way finishes first)
+    turns to another player it notices, else walks back to its **starting spot** (where it first stood) and patrols from
+    there, so you have to come to it. A shrugged hit sends a mob that was not fighting home too. On the way it ignores
+    sounds, though seeing a reachable player ends the walk; a wall or ledge it cannot pass makes it patrol where it is.
+  - Noticing skips out-of-reach players.
+  - Gunners, scavengers and spitters aim at the body centre, or at the shoulder when the world hides the centre (a head
+    showing through a hatch).
 - **Crawler** (#43, `scripts/mob/crawler.gd`, `class_name Crawler extends Mob`): a fast melee mob. It reuses the
   gunner's patrol, notice and death from `Mob` and overrides the fight. 30 HP, patrols at 1.6x the gunner's speed
   (56 px/s), a 16x14 body (a 16x8 sickly green shell on legs) that fits 1-tile gaps like a crouched player. It notices

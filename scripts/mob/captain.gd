@@ -158,6 +158,15 @@ func vent_crawlers() -> Array[Crawler]:
 	return _vent_crawlers
 
 
+func melee_reach() -> float:
+	return body_size.y
+
+
+## A swipe, wind-up or dash finishes before it gives an unreachable target up.
+func _busy() -> bool:
+	return action != Action.IDLE
+
+
 func take_damage(amount: float, dir: Vector2 = Vector2.ZERO, at: Vector2 = Vector2.ZERO, source: Node = null) -> void:
 	if state == State.DEAD:
 		return

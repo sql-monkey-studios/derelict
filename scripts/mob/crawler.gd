@@ -143,6 +143,24 @@ func _die() -> void:
 	_alert_pack()
 
 
+func melee_reach() -> float:
+	return body_size.y + 8.0
+
+
+func _busy() -> bool:
+	return _lunge_left > 0.0
+
+
+## Walking home (#775) it hops 1-tile steps and drops down 1-tile ledges, as when rushing.
+func _step_home(dir: float) -> bool:
+	if is_on_floor() and _blocked(global_position.x, dir) and not _can_step_down(dir):
+		if not _can_step_up(dir):
+			return false
+		velocity.y = -step_jump_speed
+	velocity.x = dir * patrol_speed
+	return true
+
+
 func _enter_fight() -> void:
 	super()
 	if not _pack_alerted:

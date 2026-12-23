@@ -1447,6 +1447,7 @@ func throw_grenade(speed := -1.0, stack: ItemStack = null) -> Grenade:
 	items_used.emit(s.def.id, 1)
 	var dir := Vector2.from_angle(aim_angle)
 	var g := Grenade.new()
+	g.thrower = self
 	get_parent().add_child(g)
 	g.global_position = global_position + shoulder_local()
 	g.velocity = dir * speed

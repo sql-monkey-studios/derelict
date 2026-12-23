@@ -96,6 +96,15 @@ func is_stunned() -> bool:
 	return action == Action.STUN
 
 
+func melee_reach() -> float:
+	return body_size.y
+
+
+## The wind-up, the run and its recovery finish before it gives an unreachable target up.
+func _busy() -> bool:
+	return action != Action.IDLE
+
+
 func _physics_process(delta: float) -> void:
 	super(delta)
 	_cd = maxf(_cd - delta, 0.0)
