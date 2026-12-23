@@ -1,0 +1,63 @@
+# The check a PR needs before it can merge (#785): import, boot and the whole headless suite on the project's Godot.
+name: ci
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# a new push to a PR replaces its running check; every main commit keeps its own
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: 4.6.2-stable
+  # of Godot_v4.6.2-stable_linux.x86_64.zip; change it together with GODOT_VERSION
+  GODOT_SHA256: 30e6b6d141f0cd5bebd629ad1d0ef1324e60091bb20662d026b402ba58c59937
+
+defaults:
+  run:
+    shell: bash # with pipefail, so a failure before `| tee` fails the step
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Godot
+        run: |
+          zip="Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$zip" \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/$zip"
+          echo "$GODOT_SHA256  $RUNNER_TEMP/$zip" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/godot-bin"
+          unzip -q "$RUNNER_TEMP/$zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/${zip%.zip}" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+
+      - name: Import and boot check
+        run: |
+          # Godot exits 0 even when scripts are broken, so fail on the output.
+          godot --headless --path . --import --quit 2>&1 | tee "$RUNNER_TEMP/boot.log"
+          godot --headless --path . --quit-after 300 2>&1 | tee -a "$RUNNER_TEMP/boot.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/boot.log"; then
+            echo "::error::the game has script errors"; exit 1
+          fi
+
+      - name: Tests
+        run: |
+          bash tests/run_all.sh 2>&1 | tee "$RUNNER_TEMP/tests.log"
+          # run_all.sh fails on SCRIPT ERROR and Parse Error, but not on a script that only fails to load
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/tests.log"; then
+            echo "::error::a test printed script errors"; exit 1
+          fi
