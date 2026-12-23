@@ -140,8 +140,8 @@ func test_client_checks_units() -> void:
 	check(NetClient.valid_snapshot([1, 0, move, [], [100.0, 12, false, 0.0, 0, true, 1.0, 0.0, false]]), "a snapshot with the combat own-state is valid")
 	check(not NetClient.valid_snapshot([1, 0, move, []]) and not NetClient.valid_snapshot([1, 0, move, [], [100.0, 12, 0, 0.0, 0, true, 1.0, 0.0, false]])
 		and not NetClient.valid_snapshot([1, 0, move, [], [100.0, 12, false, 0.0, 0.0, true, 1.0, 0.0, false]])
-		and not NetClient.valid_snapshot([1, 0, move, [], [100.0, 12, false, 0.0, 0, 1, 1.0, 0.0]]) and not NetClient.valid_snapshot([1, 0, move, [], [100.0, 12, false, 0.0, 0]]) and not NetClient.valid_snapshot([1, 0, move, [], [100.0, 12, false, 0.0, 0, true]])
-		and not NetClient.valid_snapshot([1, 0, move, [], [100.0, 12, false, 0.0, 0, true, "x", 0.0]]),
+		and not NetClient.valid_snapshot([1, 0, move, [], [100.0, 12, false, 0.0, 0, 1, 1.0, 0.0, false]]) and not NetClient.valid_snapshot([1, 0, move, [], [100.0, 12, false, 0.0, 0, true, 1.0, 0.0, 1]]) and not NetClient.valid_snapshot([1, 0, move, [], [100.0, 12, false, 0.0, 0]]) and not NetClient.valid_snapshot([1, 0, move, [], [100.0, 12, false, 0.0, 0, true]])
+		and not NetClient.valid_snapshot([1, 0, move, [], [100.0, 12, false, 0.0, 0, true, "x", 0.0, false]]),
 		"a snapshot without the own-state, or with a mistyped field in it, is malformed")
 
 

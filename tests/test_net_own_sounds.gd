@@ -13,7 +13,8 @@ extends SceneTree
 ## S8 flashlight toggle; hurt
 ## S9 a rejoin mid-reload replays nothing
 ## S10 death once, no hurt with it
-## Units: the battery's sounds and an empty battery's click, from the combat state alone
+## S11 after the raid result, no gun or melee sound
+## Units: an unacked shot stays off the ammo; the battery's sounds and an empty battery's click, from the combat state alone
 
 const NetHarness := preload("res://tests/net_harness.gd")
 const SEED := NetHarness.SEED
@@ -45,8 +46,11 @@ func _initialize() -> void:
 			await scenario_med_and_armor()
 			await scenario_attach()
 			await scenario_light_and_hurt()
+			await scenario_after_result()
+			scenario_unacked_ammo_units()
 			scenario_battery_units()
 			await scenario_rejoin()
+			await scenario_rejoin_med()
 			await scenario_death()
 	H.cleanup()
 	Sfx.sink = null
@@ -135,6 +139,11 @@ func scenario_unpredicted_shot() -> void:
 	var local: Player = A.client.local
 	A.client.store_event(NetEvent.bullet_spawn(S.server.tick, 9001, H.a_id, 999999, local.muzzle_global(), Vector2(900, 0)))
 	check(_heard(mark) == [&"shot"], "S2: an own spawn with no predicted shot is heard, once")
+	mark = _mark()
+	A.client._shots_unconfirmed.append([100, A.client.client_tick]) # predicted, then refused by the server
+	A.client.store_event(NetEvent.bullet_spawn(S.server.tick, 9002, H.a_id, 999999, local.muzzle_global(), Vector2(900, 0)))
+	check(_heard(mark) == [&"shot"], "S2: a refused prediction does not silence a later shot")
+	A.client._shots_unconfirmed.clear()
 
 
 func scenario_empty_click() -> void:
@@ -261,7 +270,38 @@ func scenario_light_and_hurt() -> void:
 	check(_heard(mark) == [&"player_hurt"], "S8: one hurt for one hit: %s" % str(_heard(mark)))
 
 
-## The battery ticks only on the server (and its own cues play there, unheard on a dedicated one), so this drives the
+func scenario_after_result() -> void:
+	print("-- S11 after the raid result")
+	await _answers()
+	var mark := _mark()
+	A.client.result = RaidStats.new()
+	A.client.pause_sending = true # the real server steps no avatar that is out, so it must not see these presses
+	await _trigger()
+	await _press(NetInput.MELEE_PRESSED)
+	check(_heard(mark, [&"shot", &"empty_click", &"melee_slash"]).is_empty(),
+			"S11: a click on the result screen neither fires nor slashes: %s" % str(_heard(mark)))
+	await _answers()
+	A.client.pause_sending = false
+	A.client.result = null
+
+
+func scenario_unacked_ammo_units() -> void:
+	print("-- units: unacked shots")
+	var c := A.client
+	var local: Player = c.local
+	var snap := func(ack: int) -> Array:
+		return [S.server.tick, ack, local.get_move_state(), [],
+				[local.hp, 5, false, 0.0, local.slot, local.flashlight_on, local.battery.charge, 0.0, false]]
+	c._shots_unacked = [[c.seq + 5, local.slot]]
+	c._newest = snap.call(c.seq)
+	c._reconcile()
+	check(local.ammo == 4, "U: a shot the server has not acked stays spent (%d)" % local.ammo)
+	c._newest = snap.call(c.seq + 5)
+	c._reconcile()
+	check(local.ammo == 5 and c._shots_unacked.is_empty(), "U: once acked the server's count wins (%d)" % local.ammo)
+
+
+## The battery ticks only on the server, so this drives the
 ## client's side with combat states: [hp, ammo, reloading, progress, slot, light on, charge, swap progress, jammed].
 func scenario_battery_units() -> void:
 	print("-- units: battery")
@@ -308,6 +348,32 @@ func scenario_rejoin() -> void:
 	await _answers()
 	check(_heard(mark, [&"reload_start", &"med_start", &"med_done", &"med_cancel", &"player_hurt", &"flashlight_click"]).is_empty(),
 			"S9: joining replays nothing: %s" % str(_heard(mark)))
+
+
+func scenario_rejoin_med() -> void:
+	print("-- S9 rejoin mid-med")
+	var av := H.avatar(H.a_id)
+	var peer: NetServer.Peer = S.server.peers[H.a_id]
+	await H.wait(func() -> bool: return not av.reloading, "the reload over", 8.0)
+	av.inventory.auto_place(ItemStack.new(ItemRegistry.get_def(&"bandage")))
+	av.hp = 40.0
+	await H.wait(func() -> bool: return A.client.local.hp == 40.0, "A hurt")
+	check(av.start_med(), "S9: a med in use")
+	await H.wait(func() -> bool: return A.client.local.med_using, "A sees the med")
+	A.multiplayer.multiplayer_peer.close()
+	await H.wait(func() -> bool: return peer.disconnected, "the drop")
+	A.set_physics_process(false)
+	var mark := _mark()
+	var again := H.branch("A3")
+	again.config["dev_login"] = "t_a"
+	again.start_client("127.0.0.1", H.port)
+	await H.wait(func() -> bool: return again.client != null and again.client.own_tick >= 0 and not peer.disconnected, "A back again")
+	A = again
+	check(_heard(mark, [&"med_start"]).is_empty(), "S9: the med under way is not started again: %s" % str(_heard(mark)))
+	await H.wait(func() -> bool: return not av.med_using, "the med over", 10.0)
+	await _answers()
+	check(_heard(mark, [&"med_start"]).is_empty() and _heard(mark, [&"med_done", &"med_cancel"]).size() <= 1,
+			"S9: and ends at most once: %s" % str(_heard(mark)))
 
 
 func scenario_death() -> void:

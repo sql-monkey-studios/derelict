@@ -226,7 +226,8 @@ var presenting := false
 ## the slash as it predicts them, the rest from what the server says changed.
 ## A predicted shot's sound waits this long for its spawn, which then plays nothing.
 const SHOT_CONFIRM_TICKS := 120
-var _shots_unconfirmed: Array[int] = [] # client tick of each
+var _shots_unconfirmed: Array = [] # [input seq, client tick] of each
+var _shots_unacked: Array = [] # [input seq, slot] of each predicted shot the server's ammo does not count yet
 var _trigger_down := false
 var _melee_cd := 0.0
 var _hurts := 0 # DAMAGE events not yet heard: a DEATH in the same batch takes the lethal one
@@ -1071,7 +1072,7 @@ func _on_bullet_spawn(ev: Array) -> void:
 	var at := origin + vel * float(late) * _physics_delta() # N11: fast-forwarded by the ticks the event came late
 	var own := NetEvent.shooter_ns(ev) == NetEvent.NS_AVATAR and shooter == raid.my_id
 	if own:
-		_confirm_shot_sound()
+		_confirm_shot_sound(bseq)
 	else:
 		_play_cue(NetEvent.cue_for(NetEvent.projectile_kind(ev)), origin)
 	var c: Dictionary = {}
@@ -1211,6 +1212,8 @@ func note_raid_intent(intent: Dictionary) -> void:
 ## spread, tagged with the frame's seq, no damage; the snapshot's own state overwrites the ammo.
 func _predict_shot(f: NetInput, delta: float) -> void:
 	_pred_cd = maxf(_pred_cd - delta, 0.0)
+	if result != null: # #814: out of the raid (dead or extracted), a click on the result screen is no shot
+		return
 	var grace := local.attaching and _attach_grace > 0.0 # #793: as Player._update_attach, jump and up cancel nothing
 	_attach_grace = maxf(_attach_grace - delta, 0.0)
 	if local.attaching or local.equipping:
@@ -1242,19 +1245,39 @@ func _predict_shot(f: NetInput, delta: float) -> void:
 	local.shot_fired.emit(dir) # presentation listeners (muzzle light, ambience ducking, shot shake, casing); no simulation hangs on it
 	_new_cosmetic(local.muzzle_global(), dir * g.bullet_speed, true, f.seq, raid.my_id)
 	local.play_shot_sound(worn)
-	_shots_unconfirmed.append(client_tick)
+	_shots_unconfirmed.append([f.seq, client_tick])
+	_shots_unacked.append([f.seq, local.slot])
 
 
 # --- own-avatar sounds (#814) -----------------------------------------------------------------------------------------
 
 ## The server's spawn of an own bullet: silent when its shot was heard as predicted, else (nothing predicted it) heard now.
-func _confirm_shot_sound() -> void:
-	while not _shots_unconfirmed.is_empty() and client_tick - _shots_unconfirmed[0] > SHOT_CONFIRM_TICKS:
+## Matched by input seq, within about one fire interval (the server's cooldown can fire a frame or so off the client's):
+## a predicted shot the server refused must not silence a later one.
+func _confirm_shot_sound(bseq: int) -> void:
+	while not _shots_unconfirmed.is_empty() and client_tick - int(_shots_unconfirmed[0][1]) > SHOT_CONFIRM_TICKS:
 		_shots_unconfirmed.pop_front()
-	if not _shots_unconfirmed.is_empty():
-		_shots_unconfirmed.pop_front()
+	var slack := 2 if local.gun == null else ceili(Engine.physics_ticks_per_second / local.gun.fire_rate) + 2
+	var best := -1
+	for i in _shots_unconfirmed.size():
+		var off := absi(int(_shots_unconfirmed[i][0]) - bseq)
+		if off <= slack and (best < 0 or off < absi(int(_shots_unconfirmed[best][0]) - bseq)):
+			best = i
+	if best >= 0:
+		_shots_unconfirmed.remove_at(best)
 	elif local.gun != null:
 		local.play_shot_sound(local.gun_stack())
+
+
+## The server's ammo lags the predicted shots it has not acked: taken off again, so latency cannot predict (and sound) a
+## shot past the last round.
+func _keep_unacked_shots(ack: int) -> void:
+	while not _shots_unacked.is_empty() and int(_shots_unacked[0][0]) <= ack:
+		_shots_unacked.pop_front()
+	if local.reloading:
+		return
+	var spent := _shots_unacked.filter(func(e: Array) -> bool: return int(e[1]) == local.slot).size()
+	local.ammo = maxi(local.ammo - spent, 0)
 
 
 ## A trigger pulled on an empty or jammed gun, as Player._update_gun.
@@ -1272,7 +1295,7 @@ func _predict_cues(f: NetInput, delta: float) -> void:
 		Sfx.play(&"player_hurt")
 	_hurts = 0
 	_melee_cd = maxf(_melee_cd - delta, 0.0)
-	if local.hp <= 0.0 or _dead:
+	if local.hp <= 0.0 or _dead or result != null:
 		return
 	if f.melee_pressed() and not local.looting and _melee_cd <= 0.0: # as Player.melee
 		_melee_cd = Player.MELEE_COOLDOWN
@@ -1284,6 +1307,8 @@ func _predict_cues(f: NetInput, delta: float) -> void:
 ## The reload, flashlight and battery sounds, from what changed between the server's combat states. Call before `c`
 ## (Player.combat_state) is applied to the avatar.
 func _combat_cues(c: Array) -> void:
+	if own_tick < 0: # no mirror of the guns yet (a join or a rejoin): the first state recorded must be a whole one
+		return
 	var sl := int(c[4])
 	var now := {"ammo": int(c[1]), "reloading": bool(c[2]), "progress": float(c[3]), "light": bool(c[5]),
 		"charge": float(c[6]), "swapping": float(c[7]) > 0.0,
@@ -1390,6 +1415,7 @@ func _reconcile() -> void:
 	_apply_own_combat(s[4])
 	var ack: int = s[1]
 	last_ack = ack
+	_keep_unacked_shots(ack)
 	var server_state: Array = s[2]
 	while not pending.is_empty() and pending[0].seq <= ack:
 		pending.pop_front()

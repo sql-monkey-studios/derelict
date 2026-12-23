@@ -1,0 +1,52 @@
+PASS: server binds 127.0.0.1 on a random port
+PASS: server_relay is off on the server
+PASS: clients start
+-- S1 own shot
+PASS: S1: A hears its shot when it predicts it, before the server has fired
+PASS: S1: once; the server's spawn plays nothing more (1 bullets, [&"shot", &"player_hurt"])
+PASS: S1: B hears A's shot once, where it was fired
+PASS: S1: the gun's pitch at full volume
+PASS: S1: a suppressed shot, once, quieter
+-- S2 a shot nothing predicted
+PASS: S2: an own spawn with no predicted shot is heard, once
+PASS: S2: a refused prediction does not silence a later shot
+-- S3 empty and jammed
+PASS: S3: one click for one pull on an empty gun, held or not: [&"empty_click"]
+PASS: S3: a jammed gun clicks and predicts no shot: [&"empty_click"]
+-- S4 reload
+PASS: S4: reload start and finish once each: [&"reload_start", &"reload_finish"]
+PASS: S4: a melee cancels it with no finish sound: [&"reload_start", &"melee_slash"]
+-- S5 melee
+PASS: S5: one slash for one swing: [&"melee_slash"]
+PASS: S5: at offline's level
+-- S6 med and armor swap
+PASS: S6: the heal intent is sent
+PASS: S6: med start and done once each: [&"med_start", &"med_done"]
+PASS: S6: a cancelled med: [&"med_start", &"med_cancel"]
+PASS: S6: the server starts the armor swap
+PASS: S6: armor swap start and done: [&"med_start", &"med_done"]
+-- S7 attachment swap
+PASS: S7: the server starts removing the suppressor
+PASS: S7: attachment swap start and done: [&"med_start", &"med_done"]
+-- S8 flashlight and hurt
+PASS: S8: one click per toggle: [&"flashlight_click", &"flashlight_click"]
+PASS: S8: one hurt for one hit: [&"player_hurt"]
+-- S11 after the raid result
+PASS: S11: a click on the result screen neither fires nor slashes: []
+-- units: unacked shots
+PASS: U: a shot the server has not acked stays spent (4)
+PASS: U: once acked the server's count wins (5)
+-- units: battery
+PASS: U: a battery running dry clicks and starts the swap: [&"empty_click", &"reload_start"]
+PASS: U: the toggle on an empty battery clicks: [&"empty_click"]
+PASS: U: the swap finishing, once: [&"reload_finish"]
+-- S9 rejoin mid-reload
+PASS: S9: joining replays nothing: []
+-- S9 rejoin mid-med
+PASS: S9: a med in use
+PASS: S9: the med under way is not started again: []
+PASS: S9: and ends at most once: [&"med_done"]
+-- S10 death
+PASS: S10: a med in use
+PASS: S10: one death sound, no hurt, the med cancelled: [&"player_death", &"med_cancel"]
+net own sound tests: 37 checks, 0 failed

@@ -211,6 +211,7 @@ func _ready() -> void:
 	_set_crouch(false)
 	if net_role != NetRole.OFFLINE:
 		set_physics_process(false) # stepped or posed by NetRaid, never by tree order
+	battery.silent = net_role == NetRole.SERVER
 	if net_role == NetRole.SERVER or net_role == NetRole.PUPPET:
 		set_process_input(false)
 		set_process_unhandled_input(false)
