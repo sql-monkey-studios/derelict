@@ -2,8 +2,8 @@
 # Installs the desktop call recorder (claude-hive, game-recorder/) into addons/call_recorder/, which is git-ignored.
 #   bash tools/fetch_call_recorder.sh      (before the first import, and in CI before an export)
 set -euo pipefail
-VER=1.0.0
-SHA=91f05423cb8d765052faca53b11cc1a49fd3551bc3bac25b7e236b423202e2b2
+VER=1.1.0
+SHA=3d7449744be84d5a895a7d16ff9dbdb4390e9602bca2b057dc568f6d015d3d08
 URL="https://github.com/sql-monkey-studios/claude-hive/releases/download/call-recorder-v$VER/call-recorder-v$VER.zip"
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
