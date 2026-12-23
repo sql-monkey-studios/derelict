@@ -60,7 +60,7 @@ var host := "127.0.0.1"
 var max_instances := 4
 var pools := PackedStringArray()
 var min_left := float(RaidInstances.MIN_JOIN_SECONDS)
-var raid_duration := Raid.NORMAL_DURATION
+var raid_duration := Raid.NORMAL_DURATION ## L1 ASSUMED_RAID_SEC: a starting instance's time left
 var seat_ttl := 30.0
 var orphan_sec := 60.0
 var host_lock_port := 24589
@@ -531,7 +531,11 @@ func _restore_locks(inst: Instance, hello: Dictionary) -> void:
 			lock = _lock(state, [inst.id], -1)
 			lock["expires"] = wanted[id][1]
 			_locks[id] = lock
-		elif state != "seat":
+		elif state == "seat":
+			# The instance still holds it: give it L7's margin again from this hello.
+			if lock["state"] in ["seat", "unseating"]:
+				lock["expires"] = maxf(lock["expires"], wanted[id][1])
+		else:
 			if lock["conn"] >= 0:
 				_assign(lock["conn"], inst)
 			lock["state"] = state

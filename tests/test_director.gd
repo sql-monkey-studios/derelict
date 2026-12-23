@@ -435,6 +435,21 @@ func test_capacity_and_retire() -> void:
 	w.close()
 
 
+	w = _world(2)
+	w.play_out(1, "a")
+	w.status(1, {"time_left": 400.0})
+	w.place(2, "b", B)
+	w.msg(2, "joined", "b")
+	w.msg(2, "released", "b")
+	w.status(2, {"live": 0, "connected": 0, "time_left": 300.0})
+	w.req(3, "c")
+	w.advance(10.0)
+	_check(w.count("retire", "", 1) == 1 and w.answer(3) == "", "a 10 s retire moves to the next idle instance")
+	w.advance(10.0)
+	_check(w.answer(3) == "busy", "and then ends busy")
+	w.close()
+
+
 # C1.1d
 func test_lifetime() -> void:
 	var short := World.new(_dir())
@@ -459,6 +474,8 @@ func test_lifetime() -> void:
 	_check(w.answer(1) == "", "still waiting at 57 s")
 	w.advance(3.0)
 	_check(w.answer(1) == "busy", "busy at the deadline")
+	w.req(2, "p")
+	_check(w.answer(2) != "try_again", "the deadline frees the id")
 	w.close()
 
 	w = _world()
@@ -575,6 +592,28 @@ func test_locks() -> void:
 	w.msg(id, "joined", "p")
 	w.req(5, "p")
 	_check(w.answer(5) == "in_raid", "joined while unseating becomes a run")
+	w.close()
+
+	w = _world()
+	id = w.place(1, "other")
+	w.req(2, "p")
+	w.advance(37.0)
+	w.req(3, "p")
+	_check(w.answer(3) == "", "unseating ends with SEAT_HOLD")
+	w.close()
+
+	w = _world()
+	id = w.place(1, "p")
+	w.advance(30.0)
+	w.d.link_closed(id)
+	w.advance(10.0, [id])
+	w.hello(id, {"ready": true, "seats": [{"player_id": "p", "ttl_left": 5.0}]})
+	w.advance(11.0)
+	w.req(2, "p")
+	_check(w.answer(2) == "try_again", "a seat restored by a re-link is held ttl_left + 7 s")
+	w.advance(1.0)
+	w.req(3, "p")
+	_check(w.answer(3) == "", "then freed")
 	w.close()
 
 	w = _world()
@@ -707,11 +746,11 @@ func test_restart() -> void:
 	_check(w.answer(7) == "try_again", "seat held past ttl_left, inside the margin")
 	w.msg(1, "joined", "s")
 	_check(w.count("kick") == 0, "and a joined there is granted")
+	_check(w.fake.asked.is_empty() and w.fake.kills.is_empty(), "never touches a registry pid")
 	w.req(8, "gone")
 	w.up(3)
 	_check(w.count("seat", "gone", 1) == 0 and w.count("seat", "gone", 3) == 1, "played set restored; ids continue")
 	_check(w.fake.launches[-1]["id"] == 3, "instance ids continue after a restart")
-	_check(w.fake.kills.is_empty() and not w.fake.asked.has(101 - 1), "never touches a registry pid")
 	w.close()
 
 	var w2 := World.new(dir)
