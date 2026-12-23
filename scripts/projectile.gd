@@ -5,8 +5,9 @@ extends Node2D
 ## Mob bullets (#6) set hit_mask to world + player, so they pass through mobs.
 ## A ray that starts inside a body hits it (#13), for every shooter; the shooter itself is excluded by RID.
 
-## Emitted once as the bullet goes: `hit` true when it struck something, false when its life ran out (#264: the server
-## sends it out as an N11 hit or despawn event).
+## Emitted once as the bullet goes: `hit` true when it struck something that took the hit (only then can it mark),
+## false when its life ran out or the hit was shrugged off (#775). The server sends it out as an N11 hit or despawn
+## event (#264).
 signal ended(hit: bool)
 
 const HIT_MASK := Layers.WORLD | Layers.ENEMY
@@ -58,16 +59,21 @@ func _physics_process(delta: float) -> void:
 		if normal == Vector2.ZERO:
 			normal = -velocity.normalized() # inside hits report no normal
 		var collider: Object = hit.collider
+		var shrugged := false
 		if collider != null and collider.has_method("take_damage"):
 			var src: Node = shooter if is_instance_valid(shooter) else null # the shooter may have died mid-flight
+			shrugged = collider.has_method("shrugs") and collider.call("shrugs", src)
 			collider.call("take_damage", damage, velocity.normalized(), at, src)
 			var killed := collider.is_queued_for_deletion() or (collider.get("hp") != null and float(collider.get("hp")) <= 0.0)
 			CombatFeedback.on_hit(collider, at, damage, killed, src)
-			Fx.spark(get_parent(), at, normal, Color(1, 0.4, 0.3))
+			if shrugged:
+				Fx.spark(get_parent(), at, normal) # sparks off as from a wall
+			else:
+				Fx.spark(get_parent(), at, normal, Color(1, 0.4, 0.3))
 		else:
 			Fx.spark(get_parent(), at, normal)
 			Sfx.play_at(&"impact_wall", at + normal * 3.0) # judged where the spark is (W3)
-		ended.emit(true)
+		ended.emit(not shrugged)
 		queue_free()
 		return
 	_travelled += global_position.distance_to(to)
