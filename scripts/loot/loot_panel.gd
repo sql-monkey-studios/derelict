@@ -11,6 +11,8 @@ extends Control
 ## session holds when the intent is sent (#267 R1), so a new mirror arriving mid-drag (every OWN or CONTENTS replaces
 ## the grid objects) keeps its cells. Offline the names resolve to the same grids as before.
 
+## The panel's group, so the pause menu can shut it (#778).
+const GROUP := &"loot_panel"
 const CELL := 18 # item rect 16 px: icons draw 1:1 and an "x60" count in the 8 px pixel font fits (#56)
 const GAP := 24
 const PAD := 8
@@ -43,7 +45,16 @@ func setup(p_looting: Looting, p_player: Player) -> void:
 		looting.register_hand(cursor) # the simulation releases it on extraction / death (#179)
 
 
+## Shuts the bag or container (#778: the Dev call page is opening; this panel's _input runs before the text fields and
+## would take E, Tab and Esc from them).
+func dismiss() -> void:
+	if looting != null:
+		looting.close_bag()
+		looting.close()
+
+
 func _ready() -> void:
+	add_to_group(GROUP)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP # only while visible: hidden Controls get no input
 	visible = false

@@ -130,6 +130,10 @@ func test_offline_raid() -> void:
 	link.now_ms_override += 30000
 	sampler.poll()
 	check(link.recorded.size() == 1, "nothing changed: no snapshot")
+	(main.get_node("Raid") as Raid).time_left -= 30.0
+	link.now_ms_override += 30000
+	sampler.poll()
+	check(link.recorded.size() == 1, "only the raid clock ran: no snapshot")
 	main.player.take_damage(10.0)
 	link.now_ms_override += 29000
 	sampler.poll()
@@ -137,6 +141,7 @@ func test_offline_raid() -> void:
 	link.now_ms_override += 1000
 	sampler.poll()
 	check(link.kinds() == ["round_start", "snapshot"] and link.recorded[-1].state.hp == 90, "changed after 30 s: a snapshot")
+	check(link.recorded[-1].state.get("time_left") == ceili((main.get_node("Raid") as Raid).time_left), "which still carries the time left")
 
 	main.player.take_damage(10000.0)
 	var end: Dictionary = link.recorded[-1]

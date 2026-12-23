@@ -126,8 +126,15 @@ func poll() -> void:
 	if now - _snapshot_ms >= SNAPSHOT_MS:
 		_snapshot_ms = now
 		var state := read(scene)
-		if state != _last_state:
+		if _without_clock(state) != _without_clock(_last_state):
 			_queue("snapshot", state, false)
+
+
+## The state minus the raid clock: it runs every tick, so on its own it is no change worth a snapshot.
+static func _without_clock(state: Dictionary) -> Dictionary:
+	var out := state.duplicate()
+	out.erase("time_left")
+	return out
 
 
 func _scene() -> Node:

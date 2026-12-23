@@ -1,6 +1,6 @@
 class_name PauseMenu
 extends CanvasLayer
-## Esc menu (#108): Resume, Settings, Controls, Quit to desktop. Raids are live, so in a raid this does NOT pause
+## Esc menu (#108): Resume, Settings, Controls, Dev call, Quit to desktop. Raids are live, so in a raid this does NOT pause
 ## the tree: the simulation keeps running under the menu and the menu says so. It only opens the panel and releases
 ## the mouse (the Esc that opens it is the same one MouseCapture reacts to). In a debug build a "freeze" toggle
 ## truly pauses. On the stash screen there is no raid and nothing to pause.
@@ -9,6 +9,7 @@ extends CanvasLayer
 ## the clock and the result), so the status says the raid continues, true pause is off, the controls page drops the
 ## "Restart (result)" row, and Esc does nothing while the result screen is up.
 ## "Dev call" (#778): joins a recorded dev call by code, so the game's state lands beside the call notes (CallLink).
+## While that page is open the keys and pad buttons are the page's: nothing typed there reaches the game (NetInput.keys_taken).
 
 const FONT := 8
 ## Controls page rows: [label, action]. Read-only; bindings come from the InputMap.
@@ -107,13 +108,19 @@ func _process(_delta: float) -> void:
 		MouseCapture.release() # a click on the menu must not recapture the mouse underneath it
 
 
+## Dev call page (#778): keys and pad buttons its controls did not use stop here, before any game hotkey
+## (_unhandled_input). The GUI ran first, so typing, Tab / arrows / d-pad, Enter and A work; Esc / B goes on to go back.
+## A raid that ended under the page gets them again: its result screen has no other way to hear them.
+func _shortcut_input(event: InputEvent) -> void:
+	if is_in_group(NetInput.KEYS_TAKEN_GROUP) and not event.is_action("ui_cancel") and not _result_up():
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_action_pressed("ui_cancel"):
 		return
-	if raid != null and raid.is_over():
+	if _result_up():
 		return # the result screen owns the keyboard
-	if net != null and net.summary != null:
-		return # the networked result screen owns it
 	get_viewport().set_input_as_handled()
 	if is_open and _page != "main":
 		_show("main")
@@ -121,6 +128,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		close()
 	else:
 		open()
+
+
+## True while a raid result screen (offline or networked) is up.
+func _result_up() -> bool:
+	return (raid != null and raid.is_over()) or (net != null and net.summary != null)
 
 
 func open() -> void:
@@ -137,6 +149,7 @@ func close() -> void:
 		return
 	is_open = false
 	_panel.visible = false
+	_take_keys(false)
 	set_true_pause(false)
 	if raid != null or net != null:
 		MouseCapture.recapture()
@@ -220,6 +233,7 @@ func _show(page: String) -> void:
 		_body.remove_child(c)
 		c.queue_free()
 	_add_label(status_text() if page == "main" else page.capitalize(), Color(1.0, 0.8, 0.3))
+	_take_keys(page == "dev_call")
 	match page:
 		"settings":
 			_build_settings()
@@ -230,6 +244,15 @@ func _show(page: String) -> void:
 		_:
 			_build_main()
 	_sync_focus()
+
+
+func _take_keys(on: bool) -> void:
+	if not on:
+		if is_in_group(NetInput.KEYS_TAKEN_GROUP):
+			remove_from_group(NetInput.KEYS_TAKEN_GROUP)
+		return
+	add_to_group(NetInput.KEYS_TAKEN_GROUP)
+	get_tree().call_group(LootPanel.GROUP, &"dismiss") # the bag stays shut
 
 
 func _build_main() -> void:
@@ -321,11 +344,12 @@ func _add_slider(text: String, value01: float, cb: Callable) -> void:
 # --- dev call (#778) -------------------------------------------------------------
 
 ## The line under the Dev call page's button: all of what joining sends.
-const CALL_SENDS := "Joining sends your name and game state (build, scene, raid, weapon, ammo, health, load, kills, result, ship speed) to the call. No account, server address or files."
+const CALL_SENDS := "Joining sends your name and game state (build, scene, mode, health, weapon, ammo, load, time left, kills, result, exit, what killed you, item value, ship speed) to the call. No account, server address or files."
 
 var _call_name: LineEdit
 var _call_code: LineEdit
 var _call_button: Button
+var _call_back: Button
 var _call_status: Label
 
 
@@ -346,7 +370,7 @@ func _build_dev_call() -> void:
 	sends.custom_minimum_size.x = 240
 	sends.add_theme_color_override("font_color", Color(0.6, 0.65, 0.7))
 	_body.add_child(sends)
-	_add_button("Back", _show.bind("main"))
+	_call_back = _add_button("Back", _show.bind("main"))
 	if not link.state_changed.is_connected(_refresh_call):
 		link.state_changed.connect(_refresh_call)
 		link.status_changed.connect(_on_call_status)
@@ -393,5 +417,13 @@ func _refresh_call() -> void:
 	if _page != "dev_call" or not is_instance_valid(_call_status):
 		return
 	var link := _link()
-	_call_button.text = "Leave" if link.is_joined() else "Join"
+	var joined := link.is_joined()
+	# A jump key (Space, pad A) also presses the focused button: the focus never rests on Leave by itself.
+	_first_focus = _call_back if joined else _call_button
+	if joined and _call_button.text == "Join" and _call_button.has_focus(): # it just joined by this button
+		if InputDevice.is_pad():
+			_call_back.grab_focus()
+		else:
+			_call_button.release_focus()
+	_call_button.text = "Leave" if joined else "Join"
 	_call_status.text = link.status_line()
