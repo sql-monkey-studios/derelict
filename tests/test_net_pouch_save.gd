@@ -9,6 +9,7 @@ extends SceneTree
 ##   (d) units put from the cursor into the bag leave the file
 ##   (e) the loaner kit parked in B's pouch is not written, whole or split on the cursor
 ##   (f) a pouch loss in the tick B's extract is settled is on file before B banks
+##   (g) lent kit the smuggler fee's own save wrote is rewritten out, even when it is all the pouch holds
 
 const NetHarness := preload("res://tests/net_harness.gd")
 
@@ -39,6 +40,7 @@ func _initialize() -> void:
 			await scenario_held_into_the_bag()
 			await scenario_loaner()
 			await scenario_saved_before_the_bank()
+			await scenario_smuggler_fee()
 	H.cleanup()
 	print("net pouch save tests: %d checks, %d failed" % [H.checks, H.failures])
 	quit(1 if H.failures > 0 else 0)
@@ -227,3 +229,28 @@ func scenario_saved_before_the_bank() -> void:
 	_peer(B.my_id).run.end(Raid.Outcome.EXTRACTED)
 	await H.ticks(3)
 	check(sink.seen == [0], "(f) A's file had lost the medkit when B's result was settled (%s)" % [sink.seen])
+
+
+func scenario_smuggler_fee() -> void:
+	print("-- (g) the smuggler fee, only lent kit in the pouch")
+	var pa := _peer(A.my_id)
+	var lent := _stack(&"bandage")
+	pa.loaner[lent.uid] = true
+	pa.loaned[&"bandage"] = 1
+	check(pa.pouch.items().is_empty() and pa.pouch.auto_place(lent), "(g) fixture: a lent bandage alone in A's pouch")
+	await H.ticks(5)
+	var index := 0
+	while index < S.rules.zones.size() and S.rules.zones[index].kind != "smuggler":
+		index += 1
+	if not check(index < S.rules.zones.size(), "(g) fixture: the level has a smuggler zone"):
+		return
+	var z := S.rules.zones[index]
+	pa.profile.credits = ExtractZone.SMUGGLER_FEE
+	pa.avatar.global_position = z.global_position + z.size / 2.0
+	if not check(await H.wait(func() -> bool: return z.has_player(pa.avatar), "A in the smuggler zone"), "(g) A is in it"):
+		return
+	# Called directly, then the save, with no frame between: the instant exit would otherwise settle A first.
+	var paid := S.server._apply_rule_intent(pa, {"action": RaidIntents.PAY, "zone": index + 1})
+	check(paid == RaidIntents.OK, "(g) fixture: A paid (%s)" % paid)
+	S._save_pouches()
+	check(_filed("t_a", &"bandage") == 0, "(g) the lent bandage is not left in A's file (%d)" % _filed("t_a", &"bandage"))

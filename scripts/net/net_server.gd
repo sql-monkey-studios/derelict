@@ -175,6 +175,8 @@ class Peer:
 	var pre_raid := {}
 	## #806: the pouch as last saved mid-raid (NetRaid._pouch_key of its rows).
 	var saved_pouch := ""
+	## #806: a saved_pouch no pouch can produce ("" is the empty pouch's own key): the file must be rewritten.
+	const POUCH_STALE := "?"
 	var saved_units := 0
 	var kia_tick := -1
 	## The shoulder eye it saw from when it died (its snapshot-tick eye): a bullet that ends on the tick it was killed is
@@ -624,7 +626,7 @@ func _apply_rule_intent(p: Peer, intent: Dictionary) -> StringName:
 		return RaidIntents.NO_ACTOR
 	if not rules.pay_smuggler(z, p.profile):
 		return RaidIntents.FUNDS
-	p.saved_pouch = "" # #806: the fee's save wrote the pouch as it lies (hand, loaner): rewrite it this tick
+	p.saved_pouch = Peer.POUCH_STALE # #806: the fee's save wrote the pouch as it lies (hand, loaner): rewrite it this tick
 	if raid != null:
 		raid.push_profile(p.id)
 	return RaidIntents.OK
