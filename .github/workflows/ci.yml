@@ -45,6 +45,10 @@ jobs:
           chmod +x "$RUNNER_TEMP/godot-bin/godot"
           echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
 
+      # as release.yml does: so the tests run against the real recorder, and the import is checked with its extension (#790)
+      - name: Fetch the call recorder
+        run: bash tools/fetch_call_recorder.sh
+
       - name: Import and boot check
         run: |
           # Godot exits 0 even when scripts are broken, so fail on the output.

@@ -1,0 +1,23 @@
+PASS: the page shows the box, unticked, with the recorder's label
+PASS: in the call with the box unticked: nothing is recorded
+PASS: and no REC badge
+PASS: ticked before Join: recording, REC and Stop showing
+PASS: Stop: recording stops
+PASS: the box unticks and the badge goes
+PASS: the call itself goes on
+PASS: pressing Stop: the frame carries no fire
+PASS: and no shot while it is held
+PASS: the click still stops the recording
+PASS: the next click fires again
+PASS: REC and Stop sit below the timer and the minimap
+PASS: the call ends: recording stops
+PASS: and the box is cleared
+PASS: a finished segment is uploaded for the call
+PASS: HTTP 507, a full hub: recording stops
+PASS: the box unticks
+PASS: and the page says why
+PASS: nothing more is sent
+PASS: ticking it again clears the line
+PASS: the call is full: the box is cleared
+PASS: and the game is never recorded
+call recorder tests: 22 checks, 0 failed

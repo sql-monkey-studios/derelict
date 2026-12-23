@@ -1,0 +1,29 @@
+display=Windows adapter=NVIDIA GeForce GTX 1650 Ti api=3.3.0 NVIDIA 581.95 renderer=gl_compatibility
+window=(1280, 720) viewport=(640.0, 360.0) refresh=60.0Hz vsync_mode=1 max_fps=0 debug_build=true
+child of CallFeed: true, available()=true, hub=http://127.0.0.1:8793
+picture handed to the encoder: 640x360, root texture: (640.0, 360.0)
+
+== A: vsync off, uncapped (frame cost), 25 s runs after 5 s settle ==
+A off #1: n=4018 mean=6.22 median=4.70 p95=10.87 p99=12.64 max=20.2 ms, frames>33.4ms=0 | recording=false pending=0
+first tick of the box (warm-up + start), first 5 s: n=826 mean=6.12 median=4.67 p95=9.59 p99=11.26 max=71.1 ms, frames>33.4ms=2
+A on  #1: n=2920 mean=8.56 median=8.35 p95=14.87 p99=17.39 max=26.1 ms, frames>33.4ms=0 | recording=true captured=449 dropped=0 main_thread=321us/capture capture_fps=15 pending=0
+badge rect in the 640x360 viewport: [P: (506.0, 12.0), S: (122.0, 41.0)]; Stop rect: [P: (568.0, 18.0), S: (54.0, 29.0)]; window scale (2.0, 2.0); MouseCapture.captured=true
+after clicking Stop: recording=false consented=false badge_visible=false
+A off #2: n=3845 mean=6.50 median=4.88 p95=12.00 p99=15.80 max=19.3 ms, frames>33.4ms=0 | recording=false pending=0
+A on  #2: n=3634 mean=6.88 median=6.18 p95=11.98 p99=14.36 max=19.0 ms, frames>33.4ms=0 | recording=true captured=451 dropped=0 main_thread=299us/capture capture_fps=15 pending=0
+A off #3: n=2995 mean=8.35 median=8.17 p95=14.48 p99=16.60 max=20.2 ms, frames>33.4ms=0 | recording=false pending=0
+A on  #3: n=3582 mean=6.98 median=6.61 p95=11.70 p99=12.66 max=16.0 ms, frames>33.4ms=0 | recording=true captured=451 dropped=0 main_thread=292us/capture capture_fps=15 pending=0
+POOLED A off: n=10858 mean=6.91 median=6.10 p95=12.63 p99=15.90 max=20.2 ms, frames>33.4ms=0
+POOLED A on: n=10136 mean=7.40 median=6.90 p95=12.81 p99=15.84 max=26.1 ms, frames>33.4ms=0
+
+== B: the game's default vsync, 30 s runs ==
+B off #1: n=1800 mean=16.68 median=16.66 p95=17.88 p99=20.47 max=31.6 ms, frames>33.4ms=0 | recording=false pending=0
+B on  #1: n=1800 mean=16.67 median=16.68 p95=17.97 p99=20.92 max=31.0 ms, frames>33.4ms=0 | recording=true captured=527 dropped=0 main_thread=419us/capture capture_fps=15 pending=0
+B off #2: n=1800 mean=16.67 median=16.66 p95=17.77 p99=18.56 max=28.9 ms, frames>33.4ms=0 | recording=false pending=0
+B on  #2: n=1800 mean=16.67 median=16.70 p95=18.38 p99=23.83 max=30.5 ms, frames>33.4ms=0 | recording=true captured=527 dropped=0 main_thread=429us/capture capture_fps=15 pending=0
+POOLED B off: n=3600 mean=16.68 median=16.66 p95=17.83 p99=19.16 max=31.6 ms, frames>33.4ms=0
+POOLED B on: n=3600 mean=16.67 median=16.69 p95=18.14 p99=22.66 max=31.0 ms, frames>33.4ms=0
+
+== C: default vsync, one 75 s recording: a segment rotates and uploads while recording ==
+C on: n=4499 mean=16.67 median=16.69 p95=18.08 p99=19.59 max=29.8 ms, frames>33.4ms=0 | recording=true captured=1727 dropped=0 main_thread=425us/capture capture_fps=15 pending=0
+done; pending uploads 0

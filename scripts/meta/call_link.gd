@@ -9,6 +9,11 @@ extends Node
 ## The rules (codes, batching, answers, back-off) are pure statics. The node adds the queue, a 5 s timer and one
 ## HTTPRequest. The transport seam is `_send` (out) and `_deliver` (in): tests/fake_call_link.gd overrides `_send` and
 ## feeds `_deliver` by hand, on the clock in `now_ms_override`.
+##
+## Screen recording (#790) is the shared desktop recorder (claude-hive game-recorder), fetched by
+## tools/fetch_call_recorder.sh and never committed: without it there is no recorder and nothing here changes. The link
+## makes it as its own child (it must live as long as the game), tells it when a call is confirmed and when it ends, and
+## holds its uploads during a raid of an online match. Seam: `adopt_recorder` (tests give it a fake).
 
 ## A change of the status line (status_line()), with its text.
 signal status_changed(text: String)
@@ -34,6 +39,9 @@ const BACKOFF_SECONDS: Array = [5, 10, 20, 40, 60]
 const DEFAULT_RETRY_AFTER_S: int = 10
 const MAX_RETRY_AFTER_S: int = 3600
 const REQUEST_TIMEOUT_S: float = 15.0
+const RECORDER_PATH: String = "res://addons/call_recorder/call_recorder.gd"
+## Where the recorder's REC and Stop start: under the raid timer and the minimap, which the addon's corner would cover.
+const BADGE_TOP: float = 68.0
 
 const TEXT_OFF: String = "Not in a call"
 const TEXT_JOINING: String = "Joining..."
@@ -45,7 +53,15 @@ const TEXT_REFUSED: String = "couldn't join the call (check your device clock)"
 
 ## Test hook: when >= 0 it is the clock (epoch ms) instead of the system time.
 var now_ms_override: int = -1
+## Test hooks: where the recorder's script is, and the DisplayServer's name (unset = the real one).
+var recorder_path: String = RECORDER_PATH
+var display_override: String = ""
+## The screen recorder, a child of this node; null until it is first needed, and always without the addon.
+var recorder: Node = null
+## The recorder's last line for the tester (why the video stopped), "" for none.
+var recorder_note: String = ""
 
+var _told_code: String = ""        # the call the recorder was last told of
 var _joined: bool = false
 var _confirmed: bool = false
 var _code: String = ""
@@ -63,6 +79,15 @@ var _wait_until_ms: int = 0        # no send before this (429 wait or back-off)
 var _backoff_step: int = 0
 var _last_send_ms: int = 0
 var _request: HTTPRequest = null
+
+
+func _init() -> void:
+	state_changed.connect(_tell_recorder) # first: the recorder knows before the menu redraws
+
+
+func _process(_delta: float) -> void:
+	if recorder != null:
+		update_upload_hold(get_tree().current_scene)
 
 
 func _ready() -> void:
@@ -194,6 +219,84 @@ static func retry_after_seconds(headers: PackedStringArray) -> int:
 	return DEFAULT_RETRY_AFTER_S
 
 
+# --- Screen recording (#790) ------------------------------------------------------
+
+## False on a dedicated server and on any headless run: there is no picture there, and a server never records.
+static func records_here(display: String, dedicated_build: bool, args: PackedStringArray) -> bool:
+	return display != "headless" and not dedicated_build and NetLaunch.parse(args).mode != NetLaunch.Mode.SERVER
+
+
+## The recorder, made on first use. Null without the addon, and where nothing records.
+func screen_recorder() -> Node:
+	if recorder != null:
+		return recorder
+	var display: String = DisplayServer.get_name() if display_override.is_empty() else display_override
+	var args: PackedStringArray = OS.get_cmdline_args()
+	args.append_array(OS.get_cmdline_user_args())
+	if not records_here(display, OS.has_feature("dedicated_server"), args) or not ResourceLoader.exists(recorder_path):
+		return null
+	var script := load(recorder_path) as GDScript # never preload: a clone without the addon must still parse
+	if script != null and script.can_instantiate():
+		adopt_recorder(script.new() as Node)
+	return recorder
+
+
+## Takes `node` as the recorder. It is added as a child here, so set its outside parts before.
+func adopt_recorder(node: Node) -> void:
+	recorder = node
+	recorder.name = "CallRecorder"
+	recorder.connect("status_changed", _on_recorder_status)
+	recorder.connect("recording_changed", _on_recording_changed)
+	add_child(recorder)
+	_fit_badge(recorder)
+	if _joined:
+		_tell_recorder()
+
+
+## The addon's badge, moved clear of the HUD; its Stop takes the click, so that pressing it never fires the gun.
+static func _fit_badge(node: Node) -> void:
+	var stop := node.find_child("RecStop", true, false) as Button
+	if stop == null:
+		return # a fake, or an addon without the badge
+	stop.button_down.connect(MouseCapture.take_click)
+	var corner := (node.find_child("RecBadge", true, false) as Control).get_parent() as Control
+	corner.offset_bottom += BADGE_TOP - corner.offset_top
+	corner.offset_top = BADGE_TOP
+
+
+## Uploads wait while this client is in a raid of an online match, so they do not take the line the match is using.
+func update_upload_hold(scene: Node) -> void:
+	if recorder != null:
+		recorder.hold_uploads(CallState.in_online_round(scene))
+
+
+## Joined and confirmed: that call. Not joined: no call. Another code than the one it was told of ends that one first.
+## A join not yet confirmed says nothing, so a box ticked before Join stays ticked.
+func _tell_recorder() -> void:
+	if recorder == null:
+		if _confirmed:
+			screen_recorder() # a new one is told in adopt_recorder
+		return
+	if not _joined or (not _told_code.is_empty() and _told_code != _code):
+		_told_code = ""
+		recorder.call_ended()
+	if _confirmed:
+		_told_code = _code
+		recorder.call_confirmed(_code, _name)
+
+
+func _on_recorder_status(text: String) -> void:
+	recorder_note = text
+	status_changed.emit(status_line())
+
+
+## The box ticked again: the line saying why the last video stopped goes.
+func _on_recording_changed() -> void:
+	if not recorder_note.is_empty() and recorder.consented():
+		recorder_note = ""
+		status_changed.emit(status_line())
+
+
 # --- The session ----------------------------------------------------------------
 
 func now_ms() -> int:
@@ -253,6 +356,7 @@ func join(raw_code: String, player: String, version: String, state: Dictionary) 
 	_name = clean_name(player)
 	_version = version
 	_last_send_ms = now_ms()
+	recorder_note = ""
 	status_changed.emit(TEXT_JOINING)
 	state_changed.emit()
 	queue_event("join", state, true)

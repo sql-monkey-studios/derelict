@@ -234,10 +234,11 @@ static func sample_controls(player: Player) -> NetInput:
 		f.buttons |= JUMP_PRESSED
 	if Input.is_action_just_pressed("move_up"):
 		f.buttons |= UP_PRESSED
-	if Input.is_action_pressed("fire"):
-		f.buttons |= FIRE_HELD
-	if Input.is_action_just_pressed("fire"):
-		f.buttons |= FIRE_PRESSED
+	if not MouseCapture.click_taken(): # a click a HUD button took is not the trigger (#790)
+		if Input.is_action_pressed("fire"):
+			f.buttons |= FIRE_HELD
+		if Input.is_action_just_pressed("fire"):
+			f.buttons |= FIRE_PRESSED
 	if Input.is_action_just_pressed("reload"):
 		f.buttons |= RELOAD_PRESSED
 	if Input.is_action_just_pressed("melee"):

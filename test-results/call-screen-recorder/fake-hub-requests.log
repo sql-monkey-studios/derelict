@@ -1,0 +1,6 @@
+10:02:19 POST /calls/screen seq=0 dur_ms=29871 bytes=697747 ftyp=True file=seg-1798038139046.mp4
+10:03:25 POST /calls/screen seq=0 dur_ms=30003 bytes=728960 ftyp=True file=seg-1798038205269.mp4
+10:04:31 POST /calls/screen seq=0 dur_ms=30002 bytes=681602 ftyp=True file=seg-1798038271040.mp4
+10:05:47 POST /calls/screen seq=0 dur_ms=35066 bytes=702491 ftyp=True file=seg-1798038347037.mp4
+10:07:31 POST /calls/screen seq=0 dur_ms=60007 bytes=1170619 ftyp=True file=seg-1798038451953.mp4
+10:08:26 POST /calls/screen seq=1 dur_ms=55069 bytes=1082756 ftyp=True file=seg-1798038506244.mp4
