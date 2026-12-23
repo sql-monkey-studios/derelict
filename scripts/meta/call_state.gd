@@ -39,6 +39,12 @@ static func build() -> String:
 	return "dev" if v.is_empty() or v.contains("://") else v.left(MAX_BUILD)
 
 
+## True while `scene` is a raid of an online match this client is still in (the server has let it in, no result yet).
+static func in_online_round(scene: Node) -> bool:
+	var net := scene as NetRaid
+	return net != null and net.client != null and net.client.result == null
+
+
 ## The state of `scene` (null = between scenes: the build alone).
 static func read(scene: Node) -> Dictionary:
 	var out := {"build": build()}

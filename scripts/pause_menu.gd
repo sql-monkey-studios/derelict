@@ -10,6 +10,8 @@ extends CanvasLayer
 ## "Restart (result)" row, and Esc does nothing while the result screen is up.
 ## "Dev call" (#778): joins a recorded dev call by code, so the game's state lands beside the call notes (CallLink).
 ## While that page is open the keys and pad buttons are the page's: nothing typed there reaches the game (NetInput.keys_taken).
+## With the screen recorder fetched (#790) the page also has the recorder's own unticked box and its status line, and the
+## call code is hidden while joined: the window is what is recorded.
 ## In space (#777) SpaceMap owns one: the hooks below let its sector map keep Esc and save the ship before a quit, and
 ## `opaque` hides the map's labels behind the panel.
 
@@ -383,6 +385,7 @@ var _call_code: LineEdit
 var _call_button: Button
 var _call_back: Button
 var _call_status: Label
+var _call_note: Label # the recorder's line (#790); null without a recorder
 
 
 func _link() -> CallLink:
@@ -395,8 +398,17 @@ func _build_dev_call() -> void:
 	_call_name = _add_field("Name", "" if link.player_name() == CallLink.DEFAULT_NAME else link.player_name(), CallLink.NAME_MAX)
 	_call_code = _add_field("Call code", link.code(), CallLink.CODE_LENGTH + 2) # room for a pasted space
 	_call_button = _add_button("Join", _toggle_call)
+	_call_note = null
+	var recorder := link.screen_recorder() # null without the addon: the page is then as before (#790)
+	if recorder != null:
+		_add_record_box(recorder)
 	_call_status = _label("")
 	_body.add_child(_call_status)
+	if recorder != null:
+		_call_note = _label("")
+		_call_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_call_note.custom_minimum_size.x = 240
+		_body.add_child(_call_note)
 	var sends := _label(CALL_SENDS)
 	sends.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sends.custom_minimum_size.x = 240
@@ -407,6 +419,17 @@ func _build_dev_call() -> void:
 		link.state_changed.connect(_refresh_call)
 		link.status_changed.connect(_on_call_status)
 	_refresh_call()
+
+
+## The recorder's own box: unticked, never saved, and it follows the recorder. A click lets the focus go again, so a
+## jump key cannot flip it.
+func _add_record_box(recorder: Node) -> void:
+	var box: CheckBox = recorder.make_consent_box()
+	box.add_theme_font_size_override("font_size", FONT)
+	box.toggled.connect(func(_on: bool) -> void:
+		if not InputDevice.is_pad():
+			box.release_focus())
+	_body.add_child(box)
 
 
 func _add_field(text: String, value: String, max_length: int) -> LineEdit:
@@ -462,3 +485,7 @@ func _refresh_call() -> void:
 			else:
 				_call_button.release_focus()
 	_call_status.text = link.status_line()
+	_call_code.secret = link.recorder != null and link.is_joined()
+	if _call_note != null:
+		_call_note.text = link.recorder_note
+		_call_note.visible = not link.recorder_note.is_empty()

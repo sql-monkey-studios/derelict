@@ -4,6 +4,7 @@ extends SceneTree
 ## stash screen, space map and a real client/server raid (tests/net_harness.gd).
 ## Run: godot --headless --path . -s tests/test_call_state.gd
 
+const FakeRecorder := preload("res://tests/fake_call_recorder.gd")
 const FakeLink := preload("res://tests/fake_call_link.gd")
 const NetHarness := preload("res://tests/net_harness.gd")
 const TMP := "user://test_call_state_profile.json"
@@ -303,6 +304,10 @@ func test_networked_raid() -> void:
 	link.pretend_joined()
 	sampler.poll()
 	check(link.recorded.is_empty(), "online, no round until the client exists")
+	var recorder := FakeRecorder.new() # #790: uploads wait while this client is in the online raid
+	link.adopt_recorder(recorder)
+	link.update_upload_hold(lone)
+	check(not recorder.hold, "no upload hold before the server has let us in")
 	if await H.start(NetHarness.SEED, false, false):
 		target[0] = H.A
 		sampler.poll()
@@ -310,6 +315,8 @@ func test_networked_raid() -> void:
 		var s: Dictionary = link.recorded[-1].state if not link.recorded.is_empty() else {}
 		check(s.get("mode") == "net" and s.get("hp") == 100 and s.get("time_left", 0) > 0 and not s.has("result"), "net state (%s)" % str(s))
 		check(s.get("weapon") == String(H.A.client.local.gun.id) if H.A.client.local.gun != null else not s.has("weapon"), "net weapon")
+		link.update_upload_hold(H.A)
+		check(recorder.hold, "in the online raid: uploads held")
 		H.avatar(H.a_id).take_damage(10000.0)
 		await H.wait(func() -> bool: return H.A.client.result != null, "A's result")
 		var end: Dictionary = link.recorded[-1]
@@ -318,6 +325,11 @@ func test_networked_raid() -> void:
 			"the server's result queues round_end (%s)" % str(end))
 		sampler.poll()
 		check(link.kinds().count("round_end") == 1, "once")
+		link.update_upload_hold(H.A)
+		check(not recorder.hold, "my raid is over: uploads released")
+		recorder.hold = true
+		link.update_upload_hold(null)
+		check(not recorder.hold, "no scene, no hold")
 		check(within_hub_limits(link.recorded), "net events are within the hub's limits")
 		var text := JSON.stringify(link.recorded)
 		check(not text.contains("127.0.0.1") and not text.contains("t_a") and not text.contains(str(H.port)),

@@ -4,6 +4,7 @@ extends SceneTree
 ## Run: godot --headless --path . -s tests/test_call_link.gd
 
 const FakeLink := preload("res://tests/fake_call_link.gd")
+const FakeRecorder := preload("res://tests/fake_call_recorder.gd")
 const T0 := 1_000_000_000
 
 var _failures := 0
@@ -23,6 +24,10 @@ func _initialize() -> void:
 	test_old_and_excess_events_are_dropped()
 	test_liveness()
 	test_leave()
+	test_recorder_follows_the_call()
+	test_every_ending_ends_the_recording()
+	test_a_different_code_ends_the_earlier_one_first()
+	test_recorder_is_made_only_with_the_addon_and_a_picture()
 	print("call link tests: %d checks, %d failed" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -221,4 +226,93 @@ func test_leave() -> void:
 	link = joined()
 	link.leave({})
 	check(link.sent.size() == 1, "leaving an unconfirmed call sends nothing")
+	link.free()
+
+
+# --- the screen recorder (#790) --------------------------------------------------
+
+func recording_link() -> FakeLink:
+	var link := make()
+	link.adopt_recorder(FakeRecorder.new())
+	return link
+
+
+func test_recorder_follows_the_call() -> void:
+	var link := recording_link()
+	var rec := link.recorder as FakeRecorder
+	rec.set_consent(true) # ticked before Join
+	link.join("abc234", "Tess", "dev", {})
+	check(rec.consented() and rec.calls.is_empty(), "joining keeps a box ticked before it, and tells the recorder nothing yet")
+	answer(link, 200)
+	check(rec.calls == ["confirmed ABC234 Tess"] and rec.consented(), "the hub's yes: the recorder is told code and name (%s)" % str(rec.calls))
+	link.queue_event("scene", {}, true)
+	answer(link, 200)
+	check(rec.calls.size() == 1, "later batches tell it nothing")
+	link.free()
+
+
+func test_every_ending_ends_the_recording() -> void:
+	# [what, confirmed first, HTTP status ("leave" when 0), accepted]
+	var cases := [["leave", true, 0, 1], ["leave while joining", false, 0, 1], ["call closed", true, 410, 1],
+		["call closed at join", false, 410, 1], ["not found", false, 404, 1], ["call full", false, 200, 0],
+		["join refused", false, 400, 1]]
+	for c in cases:
+		var link := recording_link()
+		var rec := link.recorder as FakeRecorder
+		rec.set_consent(true)
+		link.join("ABC234", "Tess", "dev", {})
+		if c[1]:
+			answer(link, 200)
+			link.queue_event("scene", {}, true)
+		if c[2] == 0:
+			link.leave({})
+		else:
+			answer(link, c[2], c[3])
+		check(rec.calls.back() == "ended" and not rec.consented(), "%s: the recorder is told, the box is cleared (%s)" % [c[0], str(rec.calls)])
+		link.free()
+
+
+func test_a_different_code_ends_the_earlier_one_first() -> void:
+	var link := recording_link()
+	var rec := link.recorder as FakeRecorder
+	link.join("ABC234", "Tess", "dev", {})
+	answer(link, 200)
+	link.join("ABC234", "Tess", "dev", {})
+	check(rec.calls == ["confirmed ABC234 Tess"], "the same code again is the same call")
+	link.join("XYZ789", "Tess", "dev", {})
+	check(rec.calls == ["confirmed ABC234 Tess", "ended"], "another code: the earlier call ends at once (%s)" % str(rec.calls))
+	answer(link, 200)
+	check(rec.calls == ["confirmed ABC234 Tess", "ended", "confirmed XYZ789 Tess"], "then the new one is confirmed (%s)" % str(rec.calls))
+	link.free()
+
+
+func test_recorder_is_made_only_with_the_addon_and_a_picture() -> void:
+	var game := PackedStringArray()
+	check(CallLink.records_here("Windows", false, game) and CallLink.records_here("macOS", false, game), "a desktop game records")
+	check(not CallLink.records_here("headless", false, game), "a headless run never does")
+	check(not CallLink.records_here("Windows", true, game), "a dedicated server build never does")
+	check(not CallLink.records_here("Windows", false, PackedStringArray(["--server"])), "nor a --server run")
+
+	var link := make()
+	link.recorder_path = "res://tests/fake_call_recorder.gd"
+	check(link.screen_recorder() == null and link.get_child_count() == 0, "headless: none is made, though the script is there")
+	link.display_override = "Windows"
+	link.recorder_path = "res://addons/not_fetched/call_recorder.gd"
+	check(link.screen_recorder() == null, "without the addon there is none")
+	link.join("ABC234", "Tess", "dev", {})
+	answer(link, 200)
+	check(link.is_confirmed() and link.recorder == null, "and the call works as before")
+	link.recorder_path = "res://tests/fake_call_recorder.gd"
+	var rec := link.screen_recorder() as FakeRecorder
+	check(rec != null and rec.get_parent() == link and link.screen_recorder() == rec, "made once, as the link's child")
+	check(rec != null and rec.calls == ["confirmed ABC234 Tess"], "one made during a call is told of it")
+	link.free()
+
+	link = make()
+	link.recorder_path = "res://tests/fake_call_recorder.gd"
+	link.display_override = "Windows"
+	link.join("ABC234", "Tess", "dev", {})
+	check(link.recorder == null, "not made before it is needed")
+	answer(link, 200)
+	check(link.recorder != null and (link.recorder as FakeRecorder).calls == ["confirmed ABC234 Tess"], "a confirmed call makes it")
 	link.free()

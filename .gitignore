@@ -6,6 +6,8 @@ build/
 .mono/
 data_*/
 override.cfg
+# The call recorder (#790) is fetched by tools/fetch_call_recorder.sh, never committed
+addons/call_recorder/
 .DS_Store
 
 # atlas-v3:gitignore:start

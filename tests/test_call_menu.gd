@@ -5,6 +5,7 @@ extends SceneTree
 ## Run: godot --headless --path . -s tests/test_call_menu.gd
 
 const FakeLink := preload("res://tests/fake_call_link.gd")
+const FakeRecorder := preload("res://tests/fake_call_recorder.gd")
 const TMP := "user://test_call_menu_profile.json"
 
 var _failures := 0
@@ -25,6 +26,9 @@ func _initialize() -> void:
 	await test_typing_keeps_tutorial_prompts()
 	await test_result_screen_gets_unused_keys()
 	await test_stash_screen()
+	await test_page_without_the_recorder()
+	await test_recording_box_on_every_menu()
+	await test_box_join_and_leave()
 	if FileAccess.file_exists(TMP):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(TMP))
 	print("call menu tests: %d checks, %d failed" % [_checks, _failures])
@@ -348,6 +352,92 @@ func test_stash_screen() -> void:
 	var b: Dictionary = JSON.parse_string(link.sent[0].body) if not link.sent.is_empty() else {}
 	check(b.get("events", [{}])[0].get("state", {}).get("scene") == "stash_screen", "with the stash screen's state")
 	await close_scene(stash)
+	link.free()
+
+
+# --- the screen recorder (#790) --------------------------------------------------
+
+func boxes(m: PauseMenu) -> Array:
+	return m.find_children("*", "CheckBox", true, false)
+
+
+func panel_rect(m: PauseMenu) -> Rect2:
+	return (m.find_children("*", "PanelContainer", true, false)[0] as Control).get_global_rect()
+
+
+func recording_link() -> FakeLink:
+	var link := make_link()
+	link.adopt_recorder(FakeRecorder.new())
+	return link
+
+
+func test_page_without_the_recorder() -> void:
+	fresh_profile()
+	var link := make_link()
+	var main := open_scene("res://scenes/main.tscn")
+	await settle()
+	var m: PauseMenu = await open_dev_call(main, link)
+	(fields(m)[1] as LineEdit).text = "ABC234"
+	click(button(m, "Join"))
+	await settle()
+	check(boxes(m).is_empty() and not (fields(m)[1] as LineEdit).secret, "no addon: no box, the page is as before")
+	await close_scene(main)
+	link.free()
+
+
+## The stash, a raid and the space map: the three scenes of this game that have the pause menu offline (an online raid's
+## is the same PauseMenu, added by NetRaid).
+func test_recording_box_on_every_menu() -> void:
+	for path: String in ["res://scenes/stash_screen.tscn", "res://scenes/main.tscn", "res://scenes/space_map.tscn"]:
+		fresh_profile()
+		var link := recording_link()
+		var scene := open_scene(path)
+		await settle()
+		var m: PauseMenu = await open_dev_call(scene, link)
+		var name := path.get_file().get_basename()
+		var b := boxes(m)
+		check(b.size() == 1 and b[0].text == FakeRecorder.LABEL and not b[0].button_pressed,
+			"%s: the recorder's box, unticked, with its label" % name)
+		(link.recorder as FakeRecorder).status_changed.emit("screen recording stopped: the call's limit was reached")
+		await settle()
+		check(shows(m, "screen recording stopped: the call's limit was reached"), "%s: its line shows on the page" % name)
+		check(Rect2(0, 0, 640, 360).encloses(panel_rect(m)), "%s: the page fits 640x360 (%s)" % [name, str(panel_rect(m))])
+		await close_scene(scene)
+		link.free()
+
+
+func test_box_join_and_leave() -> void:
+	fresh_profile()
+	var link := recording_link()
+	var rec := link.recorder as FakeRecorder
+	var main := open_scene("res://scenes/main.tscn")
+	await settle()
+	var m: PauseMenu = await open_dev_call(main, link)
+	var code := fields(m)[1] as LineEdit
+	code.text = "ABC234"
+	click(boxes(m)[0])
+	await settle()
+	tap(KEY_SPACE, " ")
+	check(rec.consented() and root.gui_get_focus_owner() != boxes(m)[0], "a clicked box is ticked, and Space does not flip it")
+	check(not code.secret, "not joined: the code can be read while typing")
+	click(button(m, "Join"))
+	await settle()
+	check(boxes(m)[0].button_pressed and rec.consented(), "Join keeps the tick")
+	check(code.secret, "joined: the code is hidden, the window is what is recorded")
+	link._deliver(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), '{"ok":true,"accepted":1}'.to_utf8_buffer())
+	await settle()
+	check(rec.calls == ["confirmed ABC234 player"], "confirmed: the recorder is told (%s)" % str(rec.calls))
+	m.close()
+	m.open()
+	await settle()
+	button(m, "Dev call").pressed.emit()
+	await settle()
+	code = fields(m)[1]
+	check(boxes(m)[0].button_pressed and code.secret, "reopened: still ticked, the code still hidden")
+	click(button(m, "Leave"))
+	await settle()
+	check(rec.calls.back() == "ended" and not boxes(m)[0].button_pressed and not code.secret, "Leave: the box clears")
+	await close_scene(main)
 	link.free()
 
 
