@@ -1,6 +1,6 @@
 class_name Boot
 extends Node
-## Main scene. Loads the profile, resolves a raid that was quit mid-way as a death, then routes:
+## Main scene. Opens the title screen (#817) first; its Play comes back here. Then: loads the profile, resolves a raid that was quit mid-way as a death, then routes:
 ## space map (#157) when a saved profile existed and its guided raid is done, the stash screen before that, straight into a raid on a first launch.
 
 const STASH_SCENE := "res://scenes/stash_screen.tscn"
@@ -8,11 +8,16 @@ const RAID_SCENE := "res://scenes/main.tscn"
 const SPACE_SCENE := "res://scenes/space_map.tscn"
 const HEADLESS_PROFILE := "user://profile_headless.json"
 const NET_SCENE := "res://scenes/net_raid.tscn"
+const TITLE_SCENE := "res://scenes/title_screen.tscn"
 
 ## Test seam: where Boot loads the profile from instead of the real one ("" = the usual path).
 static var save_path_override := ""
 ## Headless runs (smoke, agents) skip the abandoned-raid summary so they never wait on UI; tests turn this on.
 static var show_summary_headless := false
+## Headless runs also skip the title screen, which would wait for a button; tests turn this on.
+static var show_title_headless := false
+## One-shot: the title screen's Play sets it so this boot goes on into the game. Every other boot opens the title.
+static var play_requested := false
 
 
 static func route(profile_existed: bool, tutorial_done := true) -> String:
@@ -38,6 +43,13 @@ static func apply_abandoned_notice(profile: Profile) -> void:
 		ShipState.last_notice = Profile.hold_loss_notice(profile.abandoned_hold_loss)
 
 
+## Whether this boot stops at the title screen. Takes `play_requested`.
+static func take_title_due(display_server: String) -> bool:
+	var played := play_requested
+	play_requested = false
+	return not played and (show_title_headless or display_server != "headless")
+
+
 static func profile_path_for(display_server: String) -> String:
 	return HEADLESS_PROFILE if display_server == "headless" else Profile.save_path
 
@@ -56,6 +68,9 @@ func _ready() -> void:
 		get_tree().change_scene_to_file.call_deferred(NET_SCENE)
 		return
 	MouseCapture.release() # non-raid screen: show the OS cursor; the raid HUD recaptures (#55)
+	if take_title_due(DisplayServer.get_name()):
+		get_tree().change_scene_to_file.call_deferred(TITLE_SCENE)
+		return
 	Profile.save_path = save_path_override if save_path_override != "" else profile_path_for(DisplayServer.get_name())
 	var existed := FileAccess.file_exists(Profile.save_path)
 	var profile := Profile.get_current()
