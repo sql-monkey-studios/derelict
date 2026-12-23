@@ -90,6 +90,7 @@ func _initialize() -> void:
 	_split_and_join()
 	_links()
 	await _no_way_to_the_server()
+	_bind_by_name()
 	await _raid()
 	H.check(H.profile_untouched(), "the sentinel Profile.current is unchanged after the server ran")
 	H.cleanup()
@@ -179,6 +180,15 @@ func _links() -> void:
 		"a player silent for the 30 s ENet waits keeps the place")
 	H.check(pump._link_for("10.7.7.7", 1, hello, now + SmallPackets.LINK_IDLE_MSEC) != null,
 		"a remote silent for longer gives its place to a newcomer")
+
+
+## A server told to listen on a name (a host's `fly-global-services`) binds the address it names.
+func _bind_by_name() -> void:
+	var made := SmallPackets.host("localhost", 0, 4)
+	H.check(made[1] == OK and made[0] != null, "a server can be told to listen on a name")
+	if made[0] != null:
+		made[0].close()
+	H.check(SmallPackets.host("no..such..host", 0, 4)[1] != OK, "and fails when the name has no address")
 
 
 ## A branch's worth of client whose host has no address.

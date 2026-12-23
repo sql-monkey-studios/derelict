@@ -41,8 +41,12 @@ var _thread := Thread.new()
 
 ## A server's ENet peer whose public port is `port` on `bind`. Returns [peer (null on failure), Error].
 static func host(bind: String, port: int, max_peers: int) -> Array:
+	# PacketPeerUDP takes no names (a host may be told to listen on one, e.g. Fly's `fly-global-services`)
+	var ip := bind if bind == "*" or bind.is_valid_ip_address() else IP.resolve_hostname(bind)
+	if ip.is_empty():
+		return [null, ERR_CANT_RESOLVE]
 	var pump := Pump.new()
-	var err := pump.outer.bind(port, bind)
+	var err := pump.outer.bind(port, ip)
 	if err != OK:
 		return [null, err]
 	var peer := ENetMultiplayerPeer.new()
