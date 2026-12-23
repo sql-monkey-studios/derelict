@@ -10,8 +10,12 @@ extends CanvasLayer
 ## "Restart (result)" row, and Esc does nothing while the result screen is up.
 ## "Dev call" (#778): joins a recorded dev call by code, so the game's state lands beside the call notes (CallLink).
 ## While that page is open the keys and pad buttons are the page's: nothing typed there reaches the game (NetInput.keys_taken).
+## In space (#777) SpaceMap owns one: the hooks below let its sector map keep Esc and save the ship before a quit, and
+## `opaque` hides the map's labels behind the panel.
 
 const FONT := 8
+## Wide enough to cover the label of the dock the ship undocks beside.
+const OPAQUE_WIDTH := 140.0
 ## Controls page rows: [label, action]. Read-only; bindings come from the InputMap.
 const CONTROL_ACTIONS := [
 	["Move left", &"move_left"], ["Move right", &"move_right"], ["Move up (ladder)", &"move_up"],
@@ -29,7 +33,7 @@ const PAD_SETTINGS := {
 	&"sfx_volume_down": "SFX volume", &"sfx_volume_up": "SFX volume",
 }
 
-## The raid this menu sits in, or null on the stash screen.
+## The raid this menu sits in, or null on the stash screen and in space.
 var raid: Raid
 ## The networked client's NetRaid (#269), or null offline.
 var net: NetRaid
@@ -37,6 +41,14 @@ var settings: Node
 var is_open := false
 ## The call telemetry link (#778); unset = the CallFeed autoload. Tests inject a recording one.
 var call_link: CallLink
+## The host's own overlay owns ui_cancel while this returns true (#777): the closed menu leaves the key for it.
+var cancel_taken := Callable()
+## Runs right before the quit (#777): get_tree().quit() sends no close request, so the host saves here.
+var before_quit := Callable()
+## The quit itself; unset = get_tree().quit(). Tests set it so the run does not exit.
+var quit_call := Callable()
+## A solid dark panel instead of the theme's see-through one (#777); set before add_child.
+var opaque := false
 
 var _page := "main"
 var _panel: PanelContainer
@@ -70,6 +82,12 @@ func _ready() -> void:
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_panel.visible = false
+	if opaque:
+		var back := StyleBoxFlat.new()
+		back.bg_color = StashScreen.BACKGROUND
+		back.set_content_margin_all(6.0)
+		_panel.add_theme_stylebox_override("panel", back)
+		_panel.custom_minimum_size.x = OPAQUE_WIDTH
 	add_child(_panel)
 	_body = VBoxContainer.new()
 	_panel.add_child(_body)
@@ -123,6 +141,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if _result_up():
 		return # the result screen owns the keyboard
+	if not is_open and cancel_taken.is_valid() and cancel_taken.call():
+		return
 	get_viewport().set_input_as_handled()
 	if is_open and _page != "main":
 		_show("main")
@@ -178,7 +198,12 @@ func set_true_pause(on: bool) -> void:
 
 
 func quit_to_desktop() -> void:
-	get_tree().quit()
+	if before_quit.is_valid():
+		before_quit.call()
+	if quit_call.is_valid():
+		quit_call.call()
+	else:
+		get_tree().quit()
 
 
 func set_master_percent(v: float) -> void:

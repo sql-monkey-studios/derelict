@@ -68,6 +68,13 @@ func can_dock() -> bool:
 	return outcome == Outcome.NONE and not ship.hull_state.is_stalled()
 
 
+## Pirates are on the ship (#777: no inventory then): engines stalled, a pirate chasing or closing in, or a pirate shot in
+## flight.
+func engaged() -> bool:
+	return engines_out() or not shots.is_empty() \
+			or pirates.any(func(p: PirateShip) -> bool: return p.state != PirateShip.State.ROAM)
+
+
 ## The player's engines are out (the HUD and the dock rule read this, never the hull's own fields).
 func engines_out() -> bool:
 	return ship != null and ship.hull_state.is_stalled()

@@ -895,8 +895,8 @@ slot (`ItemDef.attach_slot`). Every number lives in one table, `Attachments.DEFS
   player is broke and the cooldown is clear, then sets `scav_ready_at = now + 900 s` (saved as `scav_ready_at`, unix
   seconds; a save without it is ready). Within the cooldown and with no gun the raid starts with what the loadout holds
   (possibly nothing, the `NO GUN` state). The first raid of a new profile (guided raid, tutorial not done) always gets a kit.
-  Broke rule (#419, Q85b): broke = no gun (`GUN_IDS`) in the loadout or the stash AND `credits` below the cheapest gun's trader buy
-  price (`Profile.cheapest_gun_price()`, derived from the buy table, 200 cr today). A player with a stash gun or enough credits
+  Broke rule (#419, Q85b): broke = no gun (`GUN_IDS`) in the loadout or the stash (a gun in the ship's hold does not count, #777) AND `credits` below the cheapest gun's trader buy
+  price (`Profile.cheapest_gun_price()`, derived from the buy table, 200 cr today). A player with a stash gun, or enough credits,
   gets no kit, the cooldown does not start and `free_kit_issued` stays false. The decision lives in `Profile.begin_raid`.
   Fix (#408): `begin_raid` runs only when a raid actually starts (Start Raid / Enter on the stash, docking at a derelict, the
   first-launch raid, and the #269 dev-join raid from the stash button or the space map F7), never when the stash screen
@@ -906,7 +906,7 @@ slot (`ItemDef.attach_slot`). Every number lives in one table, `Attachments.DEFS
   UI (#336, `scripts/meta/scav_ui.gd`, presentation only; every value comes from `Profile`, whose injectable clock tests advance): the stash
   screen shows one 8 px line at (270, 340) beside Start Raid / Undock when the loadout has no gun: "Scav kit ready" (cooldown clear) or
   "Scav kit in m:ss" (rounded up, refreshed at most once a second while the screen is open, and at once when the loadout or stash
-  changes); nothing with a gun in the loadout. It also shows nothing when the player is not broke (a stash gun or credits for a gun,
+  changes); nothing with a gun in the loadout. It also shows nothing when the player is not broke (a stash gun, or credits for a gun,
   #419), since no kit would be issued and "ready" would mislead. With the cooldown clear but no room for the kit it reads "Loadout full:
   no room for a scav kit". "Ready" comes from `Profile.can_issue_scav_kit()`, the same rule `begin_raid` uses, so the screen and the
   issue cannot disagree. Raid start shows one fading HUD line on its own row (y 104, its own `HintFeed`, clear of the objective hint):
@@ -1403,7 +1403,7 @@ Source: grill Q68, Q69, Q73.
   `scene`, `round_start`, `round_end` and, every 30 s if changed, `snapshot` events. Only game state is sent (build,
   scene, mode, health, weapon, ammo, load, time left, kills, result, exit, killer label, item value, ship speed): no
   player id, server address, credential, file path or free text beyond the typed name. It stays joined across scenes;
-  join and leave from the stash screen or a raid (the space map has no pause menu). While the Dev call page is open (or a text
+  join and leave from the stash screen, the space map or a raid. While the Dev call page is open (or a text
   field has the focus) the keys and pad buttons are the page's: the avatar gets neutral input, no game hotkey or tutorial
   prompt sees them and the bag stays shut. A raid can end under the page; the page then closes and the result screen
   gets the focus and the keys. Joining or leaving by the button moves the focus off it, so a jump key cannot undo it.
@@ -1466,7 +1466,7 @@ Source: grill Q68, Q69, Q73.
 One map, 4–8 players, 3 guns, 1 boss, raid → extract → stash → hub end to end. Placeholder or asset-pack art until the
 loop is fun. Movement and shooting feel come first.
 
-- Pause and settings menu (#108): Esc opens a menu (Resume, Settings, Controls, Dev call, Quit to desktop) in a raid and on the stash screen. Raids are live, so the menu does not pause them: the simulation keeps running under it and the menu says "raid continues"; opening it releases the mouse and closing it recaptures it. Esc in a loot panel or bag closes that first. A debug build adds a "Freeze game" toggle that truly pauses. Settings: master, SFX and Ambience volume sliders (the Ambience bus is created in code if missing), fullscreen, integer-scale lock, screen-shake intensity 0-100%, show damage numbers. They are saved to `user://settings.cfg` (the `Settings` autoload) and applied on boot; the SFX slider is the same state as the - / = keys, and F8/F9 still work. The Controls page is a read-only list of the active device's bindings (Heal, Throw and Use item are listed as "hold: pick", #182).
+- Pause and settings menu (#108): Esc opens a menu (Resume, Settings, Controls, Dev call, Quit to desktop) in a raid, on the stash screen and in space (#777; no mouse recapture there). Raids are live, so the menu does not pause them: the simulation keeps running under it and the menu says "raid continues"; opening it releases the mouse and closing it recaptures it. Esc in a loot panel or bag closes that first. A debug build adds a "Freeze game" toggle that truly pauses. Settings: master, SFX and Ambience volume sliders (the Ambience bus is created in code if missing), fullscreen, integer-scale lock, screen-shake intensity 0-100%, show damage numbers. They are saved to `user://settings.cfg` (the `Settings` autoload) and applied on boot; the SFX slider is the same state as the - / = keys, and F8/F9 still work. The Controls page is a read-only list of the active device's bindings (Heal, Throw and Use item are listed as "hold: pick", #182).
 - Discoverable quit (#186): the stash screen (the first screen after boot, so also the title-screen quit) has a **Quit** button at the bottom right and a small dim "Esc: menu" hint above it. Quit saves the profile and then runs the Esc menu's `quit_to_desktop` (the stash screen holds its PauseMenu as `pause_menu`, which tests swap for a spy). The raid HUD shows the same "Esc: menu" hint under the controls hints, gated like them (debug build with the debug gate on). No confirmation dialog and no real title screen.
 - Controls: Esc releases the mouse cursor (shows it, hides the crosshair, no firing; the game does not pause); a left click in the window recaptures it and that click does not fire. Focus loss also releases it. The mouse is also released (OS cursor visible) when a raid ends (extract, death or MIA result screen) and on the boot and stash screens; entering a raid captures it again.
 
@@ -2651,6 +2651,23 @@ server derives the player id; a client never names one.
 - **HUD:** the fuel gauge turns red below 20%. The dry hint reads "Out of fuel: drifting | Distress beacon: B (tow N cr)".
   Credits show under the gauge.
 
+## Overworld inventory and escape menu (#777)
+
+- **Ship inventory:** `inventory` (Tab, pad View) in space opens a full-screen overlay with the ship's hold, the loadout,
+  the secure pouch, worn armor and the gun attachment boxes; the gestures are the stash screen's. The hold takes the
+  stash's place (quick-move, armor taken off, attachments removed, a stack left in hand). The stash, trader, repairs,
+  workbench and raid start stay at the hub. Tab, Esc, B or Close shut it. It does not open over the sector map or the
+  tow screen.
+- **Not under attack:** the inventory pauses combat, so it stays shut while pirates are on the ship (engines stalled, a
+  pirate chasing or closing in, or a pirate shot in flight): no moving cargo out of the hold to dodge its loss. A notice
+  says "Pirates on you: cargo stays shut". The Esc menu still opens.
+- **Kept safe:** an armor swap that would have nowhere in the hold for the old piece is refused with a notice, and closing
+  the window with a held stack that fits no grid saves nothing (the last empty-hand save stays).
+- **Escape menu:** Esc or pad Menu opens the game menu (Resume, Settings, Controls, Dev call, Quit to desktop). With the
+  sector map open, Esc closes only the map. Quit to desktop saves the ship first.
+- While either is open the ship is held still, combat is paused and no game key reaches the ship. A line at the bottom
+  right of the HUD names both keys.
+
 ## Overworld navigation (#203)
 
 - **Edge markers:** every dock (hub and derelicts) that is off screen gets an arrow at the screen edge, on the line from
@@ -2663,7 +2680,7 @@ server derives the player id; a client never names one.
   Esc closes it, and on a pad so do B and Start (both are `ui_cancel`). The ship holds still while it is open, and E and the beacon key (B) do nothing under it. It does not open over
   the tow screen. In a raid M is still the minimap: the two live in different scenes. Later it opens the planet card.
 - **First-undock hint:** the first time the space map opens after the guided raid is done, a short panel names the
-  derelicts to fly to and points at the arrows and M. It sits centred at y 120, in the band no edge marker can reach, and goes away after 12 s on screen. It hides while the sector map or the tow screen is open, and its clock stops with it. The profile
+  derelicts to fly to and points at the arrows and M. It sits centred at y 120, in the band no edge marker can reach, and goes away after 12 s on screen. It hides while the sector map, the tow screen, the ship inventory or the Esc menu is open, and its clock stops with it. The profile
   stores `undock_hint_seen` (saved once it has been on screen for its full 12 s, so it is never lost unread; missing in older saves = unseen, so existing players see it
   once). It is shown only once ever.
 - Every label is 8 px, except the map title (16 px), and is measured against 640x360 in `tests/test_navmap.gd`. The

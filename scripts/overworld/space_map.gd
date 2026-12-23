@@ -2,6 +2,7 @@ class_name SpaceMap
 extends Node2D
 ## Overworld slice 1 (#157): a top-down space map with one sector. W thrusts, A/D turn, E docks. The hub opens the
 ## stash screen (and refuels), a derelict starts a raid; the raid's result screen puts you back beside it.
+## In space (#777) Tab / View opens the ship inventory (ShipInventory) and Esc / Menu the PauseMenu.
 
 const STASH_SCENE := "res://scenes/stash_screen.tscn"
 const RAID_SCENE := "res://scenes/main.tscn"
@@ -32,6 +33,12 @@ const FLAME_LENGTH := 14.0
 const PAD_AIM_DEADZONE := 0.25
 ## #269: the debug-build hint for the F7 dev join (bottom right).
 const DEV_JOIN_HINT := "F7: join dev server (debug)"
+## #777: the HUD line naming the two menu keys, and the ship inventory's layer (above the HUD, below the PauseMenu's 20).
+const KEYS_HINT := "{inventory}: inventory    {menu}: menu"
+const INVENTORY_LAYER := 10
+## #777: the notice when the inventory is refused under pirate attack, and how long it stays.
+const ENGAGED_NOTICE := "Pirates on you: cargo stays shut"
+const NOTICE_SECONDS := 3.0
 
 signal docked(dock_id: StringName)
 
@@ -43,6 +50,11 @@ var scene_changer := Callable()
 ## add_child to pin the release branch. It can only turn the feature off.
 var debug_build := OS.is_debug_build()
 var rng := RandomNumberGenerator.new()
+## The Esc menu (#777).
+var pause_menu: PauseMenu
+## The ship inventory while it is open, else null (#777).
+var inventory: ShipInventory
+var _keys_hint: Label
 ## Pirates and ship combat (#161): the sim lives in SpaceCombat; this scene draws it and reacts to its signals.
 var combat: SpaceCombat
 ## Where the ship was when a boarding began (tests read it; the win puts you back here).
@@ -55,6 +67,8 @@ var _fuel_fill := StyleBoxFlat.new()
 var _hint: Label
 var _credits: Label
 var _notice: Label
+## Seconds until _notice clears; 0 = it stays.
+var _notice_left := 0.0
 var _tow_panel: PanelContainer
 var _tow_text: Label
 var _stars := PackedVector2Array()
@@ -82,6 +96,7 @@ var _ok_button: Button
 ## The tow panel's Continue button follows the active device (#152).
 func _on_device_changed(_device: int) -> void:
 	_refresh_flight_label()
+	_keys_hint.text = InputGlyphs.fill(KEYS_HINT)
 	if _ok_button != null:
 		_ok_button.text = InputGlyphs.fill("Continue ({interact})")
 	if _undock_hint_active and _undock_hint_text != null: # the first-undock prompt re-words while it is on screen
@@ -118,6 +133,11 @@ func _ready() -> void:
 	combat.ship_lost.connect(_on_ship_lost)
 	combat.spawn_pirates(ship.position) # pirates respawn on every map open (D10)
 	_build_hud()
+	pause_menu = PauseMenu.new()
+	pause_menu.cancel_taken = func() -> bool: return _nav_map.visible # Esc closes the sector map only
+	pause_menu.before_quit = persist
+	pause_menu.opaque = true # or the world's dock labels show through the heading
+	add_child(pause_menu)
 	_build_jet_sound()
 	Sfx.loop_start(PAD, PAD_DB, Ambience.BUS) # the space synth pad (#330): this scene only
 	_maybe_show_undock_hint()
@@ -165,13 +185,19 @@ func _center_undock_hint() -> void:
 	_undock_hint.position = Vector2(roundf((640.0 - _undock_hint.get_combined_minimum_size().x) * 0.5), UNDOCK_HINT_Y)
 
 
-## The prompt hides while the sector map or the tow screen covers the HUD, and its clock stops with it. Doing what it
+## True while something covers the map and holds the ship still: the tow screen, the sector map, the ship inventory or
+## the Esc menu (#777).
+func _ship_held() -> bool:
+	return _tow_panel.visible or _nav_map.visible or inventory != null or pause_menu.is_open
+
+
+## The prompt hides while anything that holds the ship (_ship_held) covers the HUD, and its clock stops with it. Doing what it
 ## says (thrust, open the map) ends it early. The sequence is saved as seen only once it has run to its end, so it is
 ## never lost unread.
 func _tick_undock_hint(delta: float) -> void:
 	if not _undock_hint_active:
 		return
-	_undock_hint.visible = not _nav_map.visible and not _tow_panel.visible
+	_undock_hint.visible = not _ship_held()
 	if not _undock_hint.visible:
 		return
 	if FLIGHT_STEPS[_flight_step] == &"fly" and delta > 0.0 and _flight_input_active():
@@ -282,12 +308,20 @@ func _build_hud() -> void:
 		var dev_hint := Label.new()
 		dev_hint.text = DEV_JOIN_HINT
 		dev_hint.position = Vector2(432, 340)
-		dev_hint.size = Vector2(200, 12)
 		dev_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		dev_hint.add_theme_font_size_override("font_size", 8)
 		dev_hint.modulate = Color(1, 1, 1, 0.6)
 		dev_hint.name = "DevJoinHint"
 		layer.add_child(dev_hint)
+		dev_hint.size = Vector2(200, 12) # after add_child, as below: else the 16 px minimum pushes it off the screen
+	_keys_hint = Label.new() # #777: bottom right, a row above the dock hint (which can span the width) and the dev hint
+	_keys_hint.text = InputGlyphs.fill(KEYS_HINT)
+	_keys_hint.add_theme_font_size_override("font_size", 8)
+	_keys_hint.position = Vector2(432, 328)
+	_keys_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_keys_hint.modulate = Color(1, 1, 1, 0.6)
+	layer.add_child(_keys_hint)
+	_keys_hint.size = Vector2(200, 12) # after add_child: before it the minimum size is the 16 px default's
 	_nav_map = NavMap.new() # last: it covers the HUD
 	layer.add_child(_nav_map)
 	_nav_map.waypoint_toggled.connect(_on_waypoint_toggled)
@@ -340,17 +374,28 @@ static func jet_volume_db(power: float, boost: bool) -> float:
 
 
 func _physics_process(delta: float) -> void:
-	if _tow_panel.visible or _nav_map.visible: # the tow screen and the sector map hold the ship still
+	var held := _ship_held()
+	if held:
 		ship.clear_jets()
 	else:
 		_fly(delta)
-	combat.paused = _tow_panel.visible or _nav_map.visible
+	combat.paused = held
 	combat.step(delta)
 	_update_jet_sound()
 	_tick_undock_hint(delta)
+	_tick_notice(delta)
 	camera.position = ship.position
 	_refresh_hud()
 	queue_redraw()
+
+
+func _tick_notice(delta: float) -> void:
+	if _notice_left <= 0.0:
+		return
+	_notice_left -= delta
+	# Only its own message: a later notice (a refuel) stays.
+	if _notice_left <= 0.0 and _notice.text == ENGAGED_NOTICE:
+		_notice.text = ""
 
 
 ## One tick of flight under the ship's own control scheme (ShipData): four jets, or rotate and thrust.
@@ -438,8 +483,11 @@ func dock_hint_text(d: Sector.Dock) -> String:
 
 
 ## Saves the ship (fuel, position, last dock) into the profile and writes it, so quitting in space resumes here.
-## Called on a dock, a tow and a window close, never per frame.
+## Called on a dock, a tow, a quit and a window close, never per frame. A stack held in the ship inventory is in no grid,
+## so it goes back first; with no room for it nothing is written, and the last empty-hand save stays on disk (#777).
 func persist() -> void:
+	if inventory != null and not inventory.release_held():
+		return
 	ship.save_snapshot()
 	var profile := Profile.get_current()
 	profile.ship = ship.to_dict()
@@ -452,6 +500,8 @@ func _notification(what: int) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if pause_menu.is_open or inventory != null: # #777: no game key reaches the ship under them
+		return
 	if OS.is_debug_build() and debug_build and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F7:
 		get_viewport().set_input_as_handled()
 		join_dev_server()
@@ -472,6 +522,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("sector_map") and not _tow_panel.visible:
 		get_viewport().set_input_as_handled()
 		open_sector_map()
+		return
+	if event.is_action_pressed("inventory") and not _tow_panel.visible:
+		get_viewport().set_input_as_handled()
+		open_inventory()
 		return
 	if event.is_action_pressed("flight_assist") and not _tow_panel.visible and ship.scheme == ShipData.SCHEME_FOUR_JET:
 		get_viewport().set_input_as_handled()
@@ -498,6 +552,32 @@ func open_sector_map() -> void:
 	if _undock_hint_active and FLIGHT_STEPS[_flight_step] == &"map":
 		_advance_flight_prompt() # opening the map is what that prompt asks for
 	_tick_undock_hint(0.0) # hides the hint now, not next frame
+
+
+## #777: the hold, loadout, pouch and worn gear, over the map. Refused while pirates are on the ship: the inventory pauses
+## combat, so it would let cargo leave the hold ahead of a boarding.
+func open_inventory() -> void:
+	if inventory != null:
+		return
+	if combat.engaged():
+		_notice.text = ENGAGED_NOTICE
+		_notice_left = NOTICE_SECONDS
+		return
+	var layer := CanvasLayer.new()
+	layer.layer = INVENTORY_LAYER
+	add_child(layer)
+	inventory = ShipInventory.new()
+	inventory.closed.connect(_close_inventory)
+	layer.add_child(inventory)
+	_tick_undock_hint(0.0) # hides the hint now, not next frame
+
+
+func _close_inventory() -> void:
+	var layer := inventory.get_parent() as CanvasLayer
+	layer.visible = false
+	inventory.set_process_input(false) # freed at the end of the frame: no second close from it meanwhile
+	layer.queue_free()
+	inventory = null
 
 
 func _close_tow_panel() -> void:

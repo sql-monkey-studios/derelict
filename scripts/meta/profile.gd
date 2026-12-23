@@ -903,19 +903,26 @@ func take_scav_start_notice() -> bool:
 	return pending
 
 
-## Quick-move for the stash screen. Plain: stash <-> loadout (pouch -> stash). Shift: into the pouch
-## (out of the pouch -> stash). Returns true if the whole stack moved.
-func quick_move(stack: ItemStack, to_pouch := false) -> bool:
+## `home`, or the stash when it is null: the grid beside the loadout (#777).
+func _home(home: Inventory) -> Inventory:
+	return stash if home == null else home
+
+
+## Quick-move for the stash screen and the ship inventory. `home` is the grid beside the loadout: the stash (null), or
+## the hold in space (#777). Plain: home <-> loadout (pouch -> home). Shift: into the pouch (out of the pouch -> home).
+## Returns true if the whole stack moved.
+func quick_move(stack: ItemStack, to_pouch := false, home: Inventory = null) -> bool:
+	var base := _home(home)
 	var src := stack.owner_inventory
 	if not to_pouch and src != pouch and ArmorSet.fits(stack):
-		return wear_armor(stack)
+		return wear_armor(stack, base)
 	var dst: Inventory
 	if src == pouch:
-		dst = stash
+		dst = base
 	elif to_pouch:
 		dst = pouch
 	else:
-		dst = loadout if src == stash else stash
+		dst = loadout if src == base else base
 	if src == null or dst.auto_place(stack):
 		save()
 		return src != null
@@ -1021,7 +1028,7 @@ func buy(item_id: StringName) -> bool:
 # Out of a raid, mounting and removing are instant (the 3 s swap is a raid rule: Player.start_attach). Not networked:
 # like crafting and salvage, a client mirror never calls these (read_only refuses).
 
-## Mounts attachment `att` on `gun` in the slot it is made for. Both must be in this profile's stash, loadout or pouch.
+## Mounts attachment `att` on `gun` in the slot it is made for. Both must be in this profile's stash, hold, loadout or pouch.
 ## An attachment already in that slot comes off into the grid `att` came from (its cell is free now). Saves. False,
 ## with no change, for a slot the gun lacks (a pistol takes no optic), anything outside these grids, or a client mirror.
 func attach(gun: ItemStack, att: ItemStack) -> bool:
@@ -1033,23 +1040,23 @@ func attach(gun: ItemStack, att: ItemStack) -> bool:
 	return true
 
 
-## Removes whatever is in `slot` on `gun` (a stack in the stash, loadout or pouch). It goes to the gun's own grid, else
-## the stash (an extended mag's spare rounds go with it). Saves. False, with no change, for an empty slot, no room in
-## either grid, a gun outside these grids, or a client mirror.
-func detach(gun: ItemStack, slot: StringName) -> bool:
+## Removes whatever is in `slot` on `gun` (a stack in the stash, hold, loadout or pouch). It goes to the gun's own grid,
+## else `home` (null = the stash); an extended mag's spare rounds go with it. Saves. False, with no change, for an empty
+## slot, no room in either grid, a gun outside these grids, or a client mirror.
+func detach(gun: ItemStack, slot: StringName, home: Inventory = null) -> bool:
 	if read_only or gun == null or not _is_mine(gun):
 		return false
-	for dest in [gun.owner_inventory, stash]:
+	for dest in [gun.owner_inventory, _home(home)]:
 		if Attachments.detach(gun, slot, dest) == Attachments.OK:
 			save()
 			return true
 	return false
 
 
-## True when `stack` is in this profile's stash, loadout or pouch.
+## True when `stack` is in this profile's stash, hold, loadout or pouch.
 func _is_mine(stack: ItemStack) -> bool:
 	var inv := stack.owner_inventory
-	return inv != null and (inv == stash or inv == loadout or inv == pouch)
+	return inv != null and (inv == stash or inv == hold or inv == loadout or inv == pouch)
 
 
 ## The raid's inventory becomes the loadout; any previous loadout contents go to the stash first.
@@ -1100,41 +1107,57 @@ static func _read_grid(inv: Inventory, rows) -> bool:
 
 # --- armor (#14) ----------------------------------------------------------
 
-## Wears an armor piece from the stash or loadout in its slot; a piece already there goes to where the new one
-## came from (else the stash). False, with no change, for non-armor, no room for the old piece, or taking off a
-## pockets chest whose bag row holds loot.
-func wear_armor(stack: ItemStack) -> bool:
+## Wears an armor piece from the stash, hold or loadout in its slot; a piece already there goes to where the new one
+## came from (else `home`, null = the stash). False, with no change, for non-armor, no room for the old piece, or taking off a
+## pockets chest whose bag row holds loot. An old piece that would hang into the pocket row being removed needs room in
+## `home`, else the swap is refused (#777).
+func wear_armor(stack: ItemStack, home: Inventory = null) -> bool:
 	if not ArmorSet.fits(stack):
 		return false
 	var slot := stack.def.armor_slot
 	var old := armor.piece(slot)
 	if old != null and not _pocket_row_free_without(old):
 		return false
+	var base := _home(home)
 	var src := stack.owner_inventory
+	var at := stack.pos
+	var turned := stack.rotated
 	if src != null:
 		src.remove(stack)
 	if old != null:
 		armor.take_off(slot)
-		if not ((src != null and src.auto_place(old)) or stash.auto_place(old)):
-			armor.wear(old) # no room for the old piece: undo
-			if src != null:
-				src.auto_place(stack)
-			return false
+		if not ((src != null and src.auto_place(old)) or base.auto_place(old)):
+			return _undo_wear(old, stack, src, at, turned) # no room for the old piece
 	armor.wear(stack)
-	_sync_loadout_rows()
+	# A bag losing its pocket row evicts what hangs into it, and only `home` may take the old piece then.
+	if old != null and old.owner_inventory == loadout and old.pos.y + old.footprint().y > loadout_rows() \
+			and base.find_fit(old).is_empty():
+		return _undo_wear(old, stack, src, at, turned)
+	_sync_loadout_rows(home)
 	save()
 	return true
 
 
-## Takes the piece off `slot` into the stash. False if the slot is empty, the stash is full, or it is a pockets
-## chest whose bag row still holds loot.
-func take_off_armor(slot: StringName) -> bool:
+## A refused swap: `old` is worn again and `stack` is back where it was. Returns false for wear_armor to pass on.
+func _undo_wear(old: ItemStack, stack: ItemStack, src: Inventory, at: Vector2i, turned: bool) -> bool:
+	if old.owner_inventory != null:
+		old.owner_inventory.remove(old)
+	armor.wear(old)
+	if src != null:
+		src.place(stack, at, turned)
+	return false
+
+
+## Takes the piece off `slot` into `home` (null = the stash). False if the slot is empty, that grid is full, or it is a
+## pockets chest whose bag row still holds loot.
+func take_off_armor(slot: StringName, home: Inventory = null) -> bool:
+	var dest := _home(home)
 	var s := armor.piece(slot)
-	if s == null or not _pocket_row_free_without(s) or stash.find_fit(s).is_empty():
+	if s == null or not _pocket_row_free_without(s) or dest.find_fit(s).is_empty():
 		return false
 	armor.take_off(slot)
-	stash.auto_place(s)
-	_sync_loadout_rows()
+	dest.auto_place(s)
+	_sync_loadout_rows(home)
 	save()
 	return true
 
@@ -1154,11 +1177,12 @@ func _pocket_row_free_without(piece: ItemStack) -> bool:
 	return true
 
 
-func _sync_loadout_rows() -> void:
+## A stack the shrinking bag evicts goes to `home` (null = the stash), else the pouch, else the stash.
+func _sync_loadout_rows(home: Inventory = null) -> void:
 	if loadout.height != loadout_rows():
 		for s in loadout.resize(loadout.width, loadout_rows()):
-			if not stash.auto_place(s):
-				pouch.auto_place(s)
+			if not _home(home).auto_place(s) and not pouch.auto_place(s):
+				stash.auto_place(s)
 
 
 static func _write_armor(worn: ArmorSet) -> Dictionary:
