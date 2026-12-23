@@ -2423,6 +2423,11 @@ management** (deciding what each peer may know).
     (`resolve_abandoned_raid`: a death) and marks this one started (`mark_raid_started`, saved); every settled result
     clears the mark (`apply_extract` / `apply_death`). A server crash mid-raid therefore costs the loadout (a death) at
     the player's next join instead of banking the raid bag.
+  - **Pouch saves (#806).** A death keeps the pouch, so the file's pouch must never hold a stack that has left the
+    avatar's: it may since have been banked by another player's extract. At the end of each server tick, before any run
+    is settled, the server saves a raider's profile if what a death would now keep in the pouch has changed (its stacks,
+    plus one the hand took from it, minus loaner kit parked there). A crash therefore leaves the pouch as it was at its
+    last change, not at the join: items put in it during the raid are kept, as at a death.
   - **Vault and the captain's ID.** As offline: the captain's ID is an item in the captain's body, looted with raid
     intents like any stack; a `DOOR` open of the vault door opens it only for an actor carrying the card in its bag or
     pouch (the check runs on the server, in `VaultDoor.interact`); otherwise its actor gets `REFUSED` (#267 D3).

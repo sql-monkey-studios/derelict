@@ -315,7 +315,8 @@ func to_dict() -> Dictionary:
 	}
 
 
-func save() -> bool:
+## `pouch_rows` (#806: NetRaid._save_pouches, a mid-raid save), when given, is written in the pouch's place.
+func save(pouch_rows: Variant = null) -> bool:
 	save_count += 1
 	if read_only:
 		return false # a client mirror never writes (#155)
@@ -327,7 +328,10 @@ func save() -> bool:
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		return false
-	var wrote := f.store_string(JSON.stringify(to_dict()))
+	var data := to_dict()
+	if pouch_rows != null:
+		data["pouch"] = pouch_rows
+	var wrote := f.store_string(JSON.stringify(data))
 	f.flush()
 	wrote = wrote and f.get_error() == OK
 	f.close()
@@ -1075,13 +1079,18 @@ static func _move_all(from: Inventory, to: Inventory) -> void:
 static func _write_grid(inv: Inventory) -> Array:
 	var out := []
 	for s in inv.items():
-		var row := {"id": str(s.def.id), "count": s.count, "x": s.pos.x, "y": s.pos.y, "rot": s.rotated}
-		_write_armor_fields(s, row)
-		_write_attachments(s, row)
-		if s.scav:
-			row["scav"] = true # only when true: older saves load unmarked, no version bump (#420)
-		out.append(row)
+		out.append(write_row(s))
 	return out
+
+
+## One stack as its saved row.
+static func write_row(s: ItemStack) -> Dictionary:
+	var row := {"id": str(s.def.id), "count": s.count, "x": s.pos.x, "y": s.pos.y, "rot": s.rotated}
+	_write_armor_fields(s, row)
+	_write_attachments(s, row)
+	if s.scav:
+		row["scav"] = true # only when true: older saves load unmarked, no version bump (#420)
+	return row
 
 
 static func _read_grid(inv: Inventory, rows) -> bool:
