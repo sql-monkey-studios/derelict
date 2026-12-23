@@ -895,7 +895,7 @@ slot (`ItemDef.attach_slot`). Every number lives in one table, `Attachments.DEFS
   player is broke and the cooldown is clear, then sets `scav_ready_at = now + 900 s` (saved as `scav_ready_at`, unix
   seconds; a save without it is ready). Within the cooldown and with no gun the raid starts with what the loadout holds
   (possibly nothing, the `NO GUN` state). The first raid of a new profile (guided raid, tutorial not done) always gets a kit.
-  Broke rule (#419, Q85b): broke = no gun (`GUN_IDS`) in the loadout, the stash or the ship's hold AND `credits` below the cheapest gun's trader buy
+  Broke rule (#419, Q85b): broke = no gun (`GUN_IDS`) in the loadout or the stash (a gun in the ship's hold does not count, #777) AND `credits` below the cheapest gun's trader buy
   price (`Profile.cheapest_gun_price()`, derived from the buy table, 200 cr today). A player with a stash gun, or enough credits,
   gets no kit, the cooldown does not start and `free_kit_issued` stays false. The decision lives in `Profile.begin_raid`.
   Fix (#408): `begin_raid` runs only when a raid actually starts (Start Raid / Enter on the stash, docking at a derelict, the

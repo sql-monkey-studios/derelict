@@ -1,0 +1,4 @@
+$ godot --headless --path . --quit-after 300  (commit e4662cc)
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+exit 0

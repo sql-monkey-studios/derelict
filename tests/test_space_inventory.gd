@@ -637,6 +637,10 @@ func test_no_inventory_while_pirates_are_on_you() -> void:
 	await frames(int(SpaceMap.NOTICE_SECONDS * Engine.physics_ticks_per_second) + 5)
 	check(m._notice.text == "", "the notice goes away")
 	check(await open_inventory(m) != null, "with the pirates gone Tab opens it again")
+	m._notice.text = "Refuelled: 40 credits"
+	m._notice_left = SpaceMap.NOTICE_SECONDS
+	m._tick_notice(SpaceMap.NOTICE_SECONDS + 1.0)
+	check(m._notice.text == "Refuelled: 40 credits", "the pirate notice's timer leaves a later notice alone")
 	await finish(m)
 
 

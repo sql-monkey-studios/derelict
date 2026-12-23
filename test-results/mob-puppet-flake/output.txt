@@ -1,0 +1,3 @@
+$ bash tests/flake_hunt.sh mob_puppet 200 4  (commit e4662cc, Windows, Godot 4.6.2)
+mob_puppet: 0/200 failed
+exit 0

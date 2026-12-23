@@ -393,7 +393,8 @@ func _tick_notice(delta: float) -> void:
 	if _notice_left <= 0.0:
 		return
 	_notice_left -= delta
-	if _notice_left <= 0.0:
+	# Only its own message: a later notice (a refuel) stays.
+	if _notice_left <= 0.0 and _notice.text == ENGAGED_NOTICE:
 		_notice.text = ""
 
 
