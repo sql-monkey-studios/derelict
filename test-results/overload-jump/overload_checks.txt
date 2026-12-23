@@ -1,0 +1,71 @@
+# from the run above
+=== tests/test_overload.gd ===
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+PASS: weight 0.00 costs 0% of the jump apex (0%)
+PASS: weight 0.50 costs 19% of the jump apex (19%)
+PASS: weight 1.00 costs 36% of the jump apex (36%)
+PASS: weight 1.25 costs 44% of the jump apex (44%)
+PASS: weight 1.50 costs 51% of the jump apex (51%)
+PASS: weight 2.00 costs 51% of the jump apex (51%)
+PASS: at weight 1.5 the take-off speed is the worst case (272.910)
+PASS: weight 1.00 climbs at 36 px/s (36.00)
+PASS: weight 1.00 runs at 110.5 px/s (110.50)
+PASS: weight 1.25 climbs at 36 px/s (36.00)
+PASS: weight 1.25 runs at 110.5 px/s (110.50)
+PASS: weight 1.50 climbs at 36 px/s (36.00)
+PASS: weight 1.50 runs at 110.5 px/s (110.50)
+PASS: weight 2.00 climbs at 36 px/s (36.00)
+PASS: weight 2.00 runs at 110.5 px/s (110.50)
+jump at weight 0.0: max rise 76.9 px (4.80 tiles), full-run gap 99.7 px (6.23 tiles)
+jump at weight 1.0: max rise 48.7 px (3.04 tiles), full-run gap 68.1 px (4.26 tiles)
+jump at weight 1.2: max rise 42.7 px (2.67 tiles), full-run gap 64.5 px (4.03 tiles)
+jump at weight 1.5: max rise 37.0 px (2.31 tiles), full-run gap 60.8 px (3.80 tiles)
+jump at weight 2.0: max rise 37.0 px (2.31 tiles), full-run gap 60.8 px (3.80 tiles)
+PASS: a load at the limit jumps lower than empty hands (48.7 < 76.9 px)
+PASS: the apex keeps shrinking from weight 1.0 to 1.5 (48.7 > 42.7 > 37.0 px)
+PASS: and stays flat past 1.5 (37.0, 37.0 px)
+PASS: protocol 20 or later (#774: client and server must agree on the jump; 20)
+overload tests: 19 checks, 0 failed
+=== tests/test_hud_weight.gd ===
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+PASS: exactly at the limit counts as over
+PASS: just under the limit is not over
+PASS: empty is not over
+PASS: the worst load lists jump, climb and run: 'jump -51%, climb -55%, run -15%'
+PASS: at the limit the jump costs less: 'jump -36%, climb -55%, run -15%'
+PASS: no load, no penalty text
+ERROR: String formatting error: unsupported format character.
+   at: validated_evaluate (core/variant/variant_op.h:829)
+   GDScript backtrace (most recent call first):
+       [0] test_penalty_text (res://tests/test_hud_weight.gd:54)
+       [1] _initialize (res://tests/test_hud_weight.gd:13)
+PASS: a 0% run term is left out: '%s'
+ERROR: String formatting error: unsupported format character.
+   at: validated_evaluate (core/variant/variant_op.h:829)
+   GDScript backtrace (most recent call first):
+       [0] test_penalty_text (res://tests/test_hud_weight.gd:56)
+       [1] _initialize (res://tests/test_hud_weight.gd:13)
+PASS: a 0% climb term is left out too: '%s'
+PASS: all terms 0% gives empty text
+PASS: half load shows all three terms: 'jump -19%, climb -28%, run -7%'
+PASS: just under the 0.5 boundary shows nothing
+PASS: at 0.5 it reads HEAVY with penalty and kg: 'HEAVY  jump -19%, climb -28%, run -7%  0.0/40.0 kg'
+PASS: at the limit it reads OVERLOADED: 'OVERLOADED  jump -36%, climb -55%, run -15%  0.0/40.0 kg'
+PASS: past the limit it shows the deeper jump cost: 'OVERLOADED  jump -51%, climb -55%, run -15%  0.0/40.0 kg'
+PASS: 0.9 is still only HEAVY
+PASS: capacity is 0
+PASS: over the limit with zero capacity
+PASS: zero capacity drops the kg readout: 'OVERLOADED  jump -51%, climb -55%, run -15%'
+PASS: no kg text when capacity is 0
+hud weight tests: 19 checks, 0 failed
+=== reachability and network lines
+tests/test_boss.gd: jump at weight 0.0: max rise 76.9 px (4.80 tiles), full-run gap 99.7 px (6.23 tiles)
+tests/test_boss.gd: jump at weight 1.5: max rise 37.0 px (2.31 tiles), full-run gap 60.8 px (3.80 tiles)
+tests/test_chunks.gd: jump at weight 0.0: max rise 76.9 px (4.80 tiles), full-run gap 99.7 px (6.23 tiles)
+tests/test_chunks.gd: jump at weight 1.5: max rise 37.0 px (2.31 tiles), full-run gap 60.8 px (3.80 tiles)
+tests/test_level.gd: jump at weight 0.0: max rise 76.9 px (4.80 tiles), full-run gap 99.7 px (6.23 tiles)
+tests/test_level.gd: jump at weight 1.5: max rise 37.0 px (2.31 tiles), full-run gap 60.8 px (3.80 tiles)
+tests/test_net_loot.gd: PASS: #774: over capacity B's client matches the server: weight 1.005 / 1.005, jump 342.66 / 342.66 px/s
+tests/test_vault.gd: jump at weight 1.5: max rise 37.0 px (2.31 tiles), full-run gap 60.8 px (3.80 tiles)
