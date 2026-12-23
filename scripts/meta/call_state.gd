@@ -113,6 +113,7 @@ func poll() -> void:
 	if scene == null:
 		return
 	var now := link.now_ms()
+	var new_scene := false
 	if link.session_id() != _session: # just joined: the join event already named this scene
 		_session = link.session_id()
 		_scene_id = scene.get_instance_id()
@@ -121,8 +122,11 @@ func poll() -> void:
 		_snapshot_ms = now
 	elif scene.get_instance_id() != _scene_id:
 		_scene_id = scene.get_instance_id()
+		new_scene = true
 		_queue("scene", read(scene), false)
 	_watch_raid(scene)
+	if new_scene:
+		link.send_now() # the wire contract (TD3): not at the next tick; after the round, so both go in one batch
 	if now - _snapshot_ms >= SNAPSHOT_MS:
 		_snapshot_ms = now
 		var state := read(scene)

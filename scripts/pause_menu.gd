@@ -104,13 +104,15 @@ func _sync_focus() -> void:
 
 
 func _process(_delta: float) -> void:
+	if is_open and _page == "dev_call" and _result_up():
+		_hide_menu() # the raid ended under the page: the result screen gets the focus, the keys and the free mouse
 	if is_open and MouseCapture.captured:
 		MouseCapture.release() # a click on the menu must not recapture the mouse underneath it
 
 
 ## Dev call page (#778): keys and pad buttons its controls did not use stop here, before any game hotkey
 ## (_unhandled_input). The GUI ran first, so typing, Tab / arrows / d-pad, Enter and A work; Esc / B goes on to go back.
-## A raid that ended under the page gets them again: its result screen has no other way to hear them.
+## A raid that ended under the page closes it (_process); its result screen hears them even before that.
 func _shortcut_input(event: InputEvent) -> void:
 	if is_in_group(NetInput.KEYS_TAKEN_GROUP) and not event.is_action("ui_cancel") and not _result_up():
 		get_viewport().set_input_as_handled()
@@ -147,12 +149,17 @@ func open() -> void:
 func close() -> void:
 	if not is_open:
 		return
+	_hide_menu()
+	if raid != null or net != null:
+		MouseCapture.recapture()
+
+
+## Closes without taking the mouse back. Hiding the panel drops its focus.
+func _hide_menu() -> void:
 	is_open = false
 	_panel.visible = false
 	_take_keys(false)
 	set_true_pause(false)
-	if raid != null or net != null:
-		MouseCapture.recapture()
 
 
 func status_text() -> String:
@@ -418,12 +425,15 @@ func _refresh_call() -> void:
 		return
 	var link := _link()
 	var joined := link.is_joined()
-	# A jump key (Space, pad A) also presses the focused button: the focus never rests on Leave by itself.
-	_first_focus = _call_back if joined else _call_button
-	if joined and _call_button.text == "Join" and _call_button.has_focus(): # it just joined by this button
-		if InputDevice.is_pad():
-			_call_back.grab_focus()
-		else:
-			_call_button.release_focus()
-	_call_button.text = "Leave" if joined else "Join"
+	var action := "Leave" if joined else "Join"
+	# A jump key (Space, pad A) also presses the focused button: when it turns into the other one (joined or left), the
+	# focus neither stays on it nor comes back to it by itself.
+	if _call_button.text != action:
+		_call_button.text = action
+		_first_focus = _call_back
+		if _call_button.has_focus():
+			if InputDevice.is_pad():
+				_call_back.grab_focus()
+			else:
+				_call_button.release_focus()
 	_call_status.text = link.status_line()

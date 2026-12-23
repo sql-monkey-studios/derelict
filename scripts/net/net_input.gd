@@ -202,7 +202,8 @@ const KEYS_TAKEN_GROUP := &"keys_taken"
 
 
 ## True while keys and pad buttons are not the game's: a node is in KEYS_TAKEN_GROUP, or a text field has the focus.
-## Everything that polls Input or handles events in _input asks this.
+## Raid gameplay that polls Input, and the tutorial's _input, ask this; _unhandled_input handlers are blocked by
+## PauseMenu._shortcut_input.
 static func keys_taken(node: Node) -> bool:
 	if node == null or not node.is_inside_tree():
 		return false

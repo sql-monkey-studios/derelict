@@ -20,6 +20,7 @@ func _initialize() -> void:
 	test_autoload()
 	test_build_version()
 	await test_offline_raid()
+	await test_scene_changes_are_sent_at_once()
 	await test_tutorial_and_boarding()
 	await test_space_map_speed()
 	await test_sampler_runs_by_itself()
@@ -171,6 +172,7 @@ func test_offline_raid() -> void:
 
 	main = open_scene("res://scenes/main.tscn") as Main
 	sampler.poll()
+	check(link.recorded.size() == 5 and within_hub_limits(link.recorded), "extract and new-raid events are within the hub's limits")
 	link.recorded.clear()
 	link.pretend_joined()
 	sampler.poll()
@@ -180,11 +182,11 @@ func test_offline_raid() -> void:
 	raid.step(0.1)
 	check(link.recorded[-1].kind == "round_end" and link.recorded[-1].state.get("result") == "mia"
 		and link.kinds().count("round_end") == 1, "the clock running out is one round_end, mia")
+	check(within_hub_limits(link.recorded), "rejoin and mia events are within the hub's limits")
 	link.pretend_joined()
 	link.recorded.clear()
 	sampler.poll()
 	check(link.recorded.is_empty(), "joining after the raid ended: no round")
-	check(within_hub_limits(link.recorded), "hub limits")
 	await close_scene(main)
 
 	var stash := open_scene("res://scenes/stash_screen.tscn")
@@ -206,6 +208,35 @@ func test_offline_raid() -> void:
 	await close_scene(main)
 	sampler.free()
 	link.free()
+
+
+## The wire contract (TD3): a scene change does not wait for the 5 s tick, and the new raid's round goes with it.
+func test_scene_changes_are_sent_at_once() -> void:
+	fresh_profile()
+	var link := make_link()
+	var sampler := make_sampler(link)
+	var stash := open_scene("res://scenes/stash_screen.tscn")
+	link.pretend_joined()
+	sampler.poll()
+	check(link.sent.is_empty(), "the scene joined from is in the join event: nothing to send")
+	await close_scene(stash)
+	var main := open_scene("res://scenes/main.tscn")
+	sampler.poll()
+	check(sent_kinds(link) == [["scene", "round_start"]], "a raid appears: scene and round_start in one batch (%s)" % str(sent_kinds(link)))
+	link._deliver(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), '{"ok":true,"accepted":2}'.to_utf8_buffer())
+	await close_scene(main)
+	stash = open_scene("res://scenes/stash_screen.tscn")
+	sampler.poll()
+	check(sent_kinds(link) == [["scene", "round_start"], ["scene"]], "back to the stash: sent at once too (%s)" % str(sent_kinds(link)))
+	await close_scene(stash)
+	sampler.free()
+	link.free()
+
+
+## The event kinds of each batch the link sent.
+func sent_kinds(link: FakeLink) -> Array:
+	return link.sent.map(func(r: Dictionary) -> Array:
+		return (JSON.parse_string(r.body) as Dictionary).events.map(func(e: Dictionary) -> String: return e.kind))
 
 
 func test_tutorial_and_boarding() -> void:

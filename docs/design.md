@@ -1354,8 +1354,8 @@ Source: grill Q68, Q69, Q73.
   player id, server address, credential, file path or free text beyond the typed name. It stays joined across scenes;
   join and leave from the stash screen or a raid (the space map has no pause menu). While the Dev call page is open (or a text
   field has the focus) the keys and pad buttons are the page's: the avatar gets neutral input, no game hotkey or tutorial
-  prompt sees them and the bag stays shut. A raid can end under the page; the result screen then gets the keys the page
-  does not use. Joining by the button moves the focus off it, so a jump key cannot leave the call.
+  prompt sees them and the bag stays shut. A raid can end under the page; the page then closes and the result screen
+  gets the focus and the keys. Joining or leaving by the button moves the focus off it, so a jump key cannot undo it.
 
 ### Onboarding
 

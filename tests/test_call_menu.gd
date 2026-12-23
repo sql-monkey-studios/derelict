@@ -512,6 +512,13 @@ func test_jump_keys_do_not_leave() -> void:
 	click(button(m, "Leave"))
 	await settle()
 	check(not link.is_joined(), "clicking Leave still leaves")
+	tap(KEY_SPACE, " ")
+	tap(KEY_ENTER)
+	check(not link.is_joined(), "Space and Enter after clicking Leave do not rejoin")
+	pad_tap(JOY_BUTTON_GUIDE)
+	await settle()
+	check(root.gui_get_focus_owner() == button(m, "Back"), "and a pad picked up then lands on Back, not Join")
+	tap(KEY_SHIFT)
 	m.close()
 	m.open()
 	await settle()
@@ -532,6 +539,16 @@ func test_jump_keys_do_not_leave() -> void:
 	await settle()
 	pad_tap(JOY_BUTTON_A)
 	check(link.is_joined(), "pad: A on the reopened page does not leave")
+	m.close()
+	m.open()
+	await settle()
+	button(m, "Dev call").pressed.emit()
+	await settle()
+	button(m, "Leave").grab_focus()
+	pad_tap(JOY_BUTTON_A)
+	check(not link.is_joined() and root.gui_get_focus_owner() == button(m, "Back"), "pad: A on Leave leaves, the focus goes to Back")
+	pad_tap(JOY_BUTTON_A)
+	check(not link.is_joined(), "pad: A again does not rejoin")
 	tap(KEY_SHIFT)
 	await close_scene(main)
 	link.free()
@@ -561,27 +578,39 @@ func test_typing_keeps_tutorial_prompts() -> void:
 	link.free()
 
 
-## The raid runs on under the page, so it can end there: the result screen must not be left without its keys.
+## The raid runs on under the page, so it can end there: the result screen must not be left without its keys, whatever
+## had the focus on the page (nothing, Join, or a field).
 func test_result_screen_gets_unused_keys() -> void:
-	for pad: bool in [false, true]:
+	for c: Array in [[false, false], [false, true], [true, false], [true, true]]:
+		var pad: bool = c[0]
+		var in_field: bool = c[1]
+		var what := "%s, %s" % ["pad A" if pad else "Space", "in a field" if in_field else "no field"]
 		var link := make_link()
 		var opened: Array = await raid_on_page(link)
 		var main: Main = opened[0]
+		var m: PauseMenu = opened[1]
 		var raid := main.get_node("Raid") as Raid
+		var code := fields(m)[1] as LineEdit
+		code.text = "ABC234" # a stray press on Join would join
 		if pad:
 			pad_tap(JOY_BUTTON_GUIDE)
+			await settle()
+		if in_field:
+			code.grab_focus()
+			code.edit()
 		main.player.take_damage(10000.0)
 		await settle()
-		for c in raid.summary.continued.get_connections():
-			raid.summary.continued.disconnect(c.callable) # not to the stash: count it here
+		for s in raid.summary.continued.get_connections():
+			raid.summary.continued.disconnect(s.callable) # not to the stash: count it here
 		var continued := [0]
 		raid.summary.continued.connect(func() -> void: continued[0] += 1)
-		root.gui_release_focus()
+		check(not m.is_open and root.gui_get_focus_owner() == null and not MouseCapture.captured,
+			"raid over with the page open (%s): the page is gone, nothing focused, the mouse stays free" % what)
 		if pad:
 			pad_tap(JOY_BUTTON_A)
 		else:
 			tap(KEY_SPACE, " ")
-		check(continued[0] == 1, "raid over with the page open: %s continues" % ("pad A" if pad else "Space"))
+		check(continued[0] == 1 and not link.is_joined() and code.text == "ABC234", "and it continues (%s)" % what)
 		tap(KEY_SHIFT)
 		await close_scene(main)
 		link.free()

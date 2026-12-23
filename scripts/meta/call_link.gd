@@ -268,7 +268,12 @@ func queue_event(kind: String, state: Dictionary, flush: bool) -> void:
 	if _queue.size() > MAX_QUEUE:
 		_queue = _queue.slice(_queue.size() - MAX_QUEUE)
 	if flush:
-		_try_send(false)
+		send_now()
+
+
+## Send what is queued now, not at the next tick (when nothing is in flight and no wait is pending).
+func send_now() -> void:
+	_try_send(false)
 
 
 ## Leave: the session ends at once. If the call was confirmed and no wait is pending, the queued events plus `leave` go
