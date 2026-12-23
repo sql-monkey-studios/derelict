@@ -1635,8 +1635,15 @@ management** (deciding what each peer may know).
   - ENet's packet throttle is off for every client (the server sets its deceleration to 0 on connect, and ENet sends the
     setting to the client): the default throttle lowers itself on round-trip jitter alone, not loss, and then drops that
     share of a peer's unreliable packets at the sender, so a burst of reliable events (a firefight) could starve the
-    peer's snapshots. Snapshots are already small and budgeted (R4 in the #36 plan: one snapshot fits one UDP datagram,
-    at most 1200 bytes; see "Server mobs"), so nothing needs throttling. (#266)
+    peer's snapshots. Snapshots are already small and budgeted (R4 in the #36 plan: at most 1200 bytes; see "Server
+    mobs"), so nothing needs throttling. (#266)
+  - No UDP packet carries more than 500 bytes (#818): the hosted server's network stopped delivering packets of 520
+    bytes and up while 512 still arrived. ENet joins messages into packets of up to about 1400 bytes and Godot has no
+    setting for it, so `SmallPackets` (`scripts/net/small_packets.gd`) sits between ENet and the network on both ends: a
+    packet that fits passes unchanged, a larger one travels as pieces and is joined at the other end. A lost piece
+    loses its whole packet, which ENet treats as any other loss. On the server ENet listens on 127.0.0.1 only and
+    `SmallPackets` owns the public port. `tests/test_net_small_packets.gd` joins real clients through a relay that drops
+    everything over 512 bytes.
 - **N2 Rates.** Server and clients simulate at the 60 Hz physics rate. A client sends one packet per tick holding its
   last 4 unacked input frames (unreliable ordered), so a lost packet costs nothing. The server sends each peer a
   snapshot at 20 Hz (every 3rd tick).
@@ -2348,7 +2355,7 @@ management** (deciding what each peer may know).
     is not replayed, and a reattach (#363) is sent no announcement. The client keeps the line for
     `RaidEvents.ANNOUNCE_TIME`, counted in its own tick, a later line replacing it, and draws it top centre on the net
     HUD as offline does; it decides nothing.
-  - **Snapshot budget (R4, the #36 plan).** One snapshot must fit one UDP datagram without fragmentation: at most
+  - **Snapshot budget (R4, the #36 plan).** One snapshot must fit one ENet packet: at most
     1200 bytes of `var_to_bytes` payload (`NetServer.SNAPSHOT_BUDGET`, under a 1400-byte path MTU less ENet and UDP/IP
     headers); never raised. `NetServer.snapshot_for` measures each snapshot it builds; over the budget it drops mob and
     body entries, farthest from the viewer's avatar first, until it fits (`_cut_to_budget`; avatars and the own state

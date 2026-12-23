@@ -1,0 +1,54 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+PASS: a packet that fits goes out unchanged
+PASS: larger packets go out in small pieces and come back whole
+PASS: a piece is at most 512 bytes
+PASS: a packet needing too many pieces is not sent
+PASS: mixed, out of order and doubled pieces still give both packets
+PASS: a late piece with a used number is not joined to an old packet
+PASS: unfinished packets are capped (16)
+PASS: malformed pieces are dropped and hold nothing
+PASS: a stranger's packets that are not a connection's first make no link
+PASS: a connection keeps its link
+PASS: a flood of first packets is capped and does not push a player out
+PASS: a flood makes few sockets (73 of 1000)
+PASS: a player silent for the 30 s ENet waits keeps the place
+PASS: a remote silent for longer gives its place to a newcomer
+NET: could not start (Can't resolve)
+PASS: a client that cannot even start connecting reports a failed connection
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: server listening on 127.0.0.1:22255 seed 4242
+PASS: server binds 127.0.0.1 on a random port
+PASS: server_relay is off on the server
+PASS: clients start
+NET: login accepted for peer 1760872141 (debug)
+NET: login accepted for peer 1210333170 (debug)
+NET: joined as peer 1760872141 seed 4242
+NET: joined as peer 1210333170 seed 4242
+PASS: the relay listens
+PASS: client 0 starts through the relay
+PASS: client 1 starts through the relay
+PASS: client 2 starts through the relay
+PASS: client 3 starts through the relay
+NET: login accepted for peer 1371377199 (debug)
+NET: login accepted for peer 939754393 (debug)
+NET: login accepted for peer 1956773734 (debug)
+NET: joined as peer 1371377199 seed 4242
+NET: joined as peer 939754393 seed 4242
+NET: login accepted for peer 135529511 (debug)
+NET: joined as peer 1956773734 seed 4242
+NET: joined as peer 135529511 seed 4242
+PASS: every client joined and got its profile
+PASS: every client keeps receiving snapshots for 4 s
+PASS: a large reliable message arrives whole
+INFO: relay passed 1846, dropped 0, largest packet 500 bytes
+PASS: no packet was over 512 bytes (largest 500)
+NET: peer 1371377199 left mid-raid; its avatar stays in the raid
+PASS: a client that leaves tells the server at once
+PASS: a player keeps its snapshots through a flood (180 ticks of 180)
+PASS: and the server keeps getting its controls (180 of 180)
+PASS: and stays connected
+INFO: flood of 39860 packets over 3007 ms
+PASS: the server closes at once in the flood (4 ms)
+PASS: the sentinel Profile.current is unchanged after the server ran
+net small packets tests: 33 checks, 0 failed
+exit 0
