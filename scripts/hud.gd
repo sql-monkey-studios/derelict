@@ -177,7 +177,7 @@ func _update_hint_label() -> void:
 	_label.visible = hint.alpha() > 0.0
 
 
-## True when the player carries as much as they can: only then is weight worth the screen space.
+## True when the player is at or over the carry limit.
 static func over_weight_limit(p: Player) -> bool:
 	return p.weight >= 1.0
 
@@ -189,9 +189,9 @@ const HEAVY_SHOW_WEIGHT := 0.5
 ## What the current weight costs, straight from the Player tunables (#314): "jump -51%, climb -55%, run -15%".
 ## Jump is the apex height (the velocity factor squared); each term is dropped when it rounds to 0%.
 static func weight_penalty_text(p: Player) -> String:
-	var jump := 1.0 - pow(lerpf(1.0, p.heavy_jump_factor, p.weight), 2.0)
-	var climb := 1.0 - lerpf(1.0, p.heavy_climb_factor, p.weight)
-	var run := 1.0 - lerpf(1.0, p.heavy_run_factor, p.weight)
+	var jump := 1.0 - pow(p.jump_factor(), 2.0)
+	var climb := 1.0 - p.climb_factor()
+	var run := 1.0 - p.run_factor()
 	var parts: PackedStringArray = []
 	for pair in [["jump", jump], ["climb", climb], ["run", run]]:
 		if roundi(pair[1] * 100.0) > 0:
@@ -199,7 +199,8 @@ static func weight_penalty_text(p: Player) -> String:
 	return ", ".join(parts)
 
 
-## "OVERLOADED  jump -51%, climb -55%, run -15%  41.0/40.0 kg" at the limit; "HEAVY  jump -20% ..." from half load; else "".
+## "OVERLOADED  jump -36%, climb -55%, run -15%  40.0/40.0 kg" at the limit (jump -51% at the worst load);
+## "HEAVY  jump -19% ..." from half load; else "".
 static func weight_label_text(p: Player) -> String:
 	if p.weight < HEAVY_SHOW_WEIGHT:
 		return ""
@@ -234,7 +235,7 @@ func _update_debug_label(p: Player) -> void:
 		return
 	var armor := "  ARMOR %d%%" % roundi(p.armor.soak() * 100.0) if p.armor != null and not p.armor.pieces().is_empty() else ""
 	_debug_label.text = InputGlyphs.fill("HP %d/%d  WEIGHT %.2f%s  (jump x%.2f, climb x%.2f)\n{move} run  {climb} ladder  {move_down} crouch  {jump} jump  wheel/1-3 gun  {fire} fire  {melee} melee  {reload} reload  [ ] weight  {interact} use  {use_med} heal  {throw_grenade} throw  {use_item} item (none yet)\ndebug: K hurt 10  T timer->30s  Y next event") % [
-		p.hp, p.max_hp, p.weight, armor, lerpf(1.0, p.heavy_jump_factor, p.weight), lerpf(1.0, p.heavy_climb_factor, p.weight)]
+		p.hp, p.max_hp, p.weight, armor, p.jump_factor(), p.climb_factor()]
 
 
 ## A raid event line, top centre of `panel`, `width` wide (#107); the networked client's HUD draws it the same (#493).

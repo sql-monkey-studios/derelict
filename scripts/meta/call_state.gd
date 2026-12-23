@@ -92,7 +92,8 @@ static func _read_avatar(player: Player, out: Dictionary) -> void:
 	if player.gun != null:
 		out["weapon"] = String(player.gun.id)
 		out["ammo"] = player.ammo
-	out["weight"] = snappedf(player.weight, 0.01) # 0..1 of carry capacity: the client has this, not the kilograms
+	# Carried / capacity (1 = at the limit, up to Player.OVERLOAD_WEIGHT): the client has this, not the kilograms.
+	out["weight"] = snappedf(player.weight, 0.01)
 
 
 static func _read_result(stats: RaidStats, out: Dictionary) -> void:

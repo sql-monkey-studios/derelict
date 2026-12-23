@@ -769,6 +769,25 @@ func scenario_parity() -> void:
 	check(n <= PARITY_BOUND, "F3: walking while healing needed %d reconciliation corrections (at most %d)" % [n, PARITY_BOUND])
 	await H.ticks(10)
 
+	# #774: over the carry limit the client must run the server's weight and jump, not a clamped one.
+	var loads: Array[ItemStack] = []
+	while bv.carried_kg() <= bv.carry_capacity() * 1.1: # clearly over, whatever B looted before
+		var alloy := ItemStack.new(ItemRegistry.get_def(&"alien_alloy")) # a fixture change on the server, as above
+		if not bv.inventory.auto_place(alloy):
+			break
+		loads.append(alloy)
+	check(bv.weight > 1.1 and bv.weight < Player.OVERLOAD_WEIGHT,
+		"fixture: B's server avatar is over capacity, short of the worst load (weight %.3f)" % bv.weight)
+	await H.wait(func() -> bool: return is_equal_approx(B.client.local.weight, bv.weight), "B's predicted weight over capacity")
+	await H.ticks(10)
+	check(is_equal_approx(B.client.local.weight, bv.weight)
+		and is_equal_approx(B.client.local.jump_velocity(), bv.jump_velocity()),
+		"#774: over capacity B's client matches the server: weight %.3f / %.3f, jump %.2f / %.2f px/s"
+		% [B.client.local.weight, bv.weight, B.client.local.jump_velocity(), bv.jump_velocity()])
+	for alloy: ItemStack in loads:
+		bv.inventory.remove(alloy)
+	await H.wait(func() -> bool: return is_equal_approx(B.client.local.weight, bv.weight), "B's predicted weight back down")
+
 
 ## Px B's own body can walk from feet `at` towards `dir` before it meets the world (at most 600): its real collision shape
 ## swept along the floor, so low steps, ledges and doors count as the walls they are.

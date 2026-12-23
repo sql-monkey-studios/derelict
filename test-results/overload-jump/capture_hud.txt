@@ -1,0 +1,8 @@
+$ godot --path . -s tests/capture_hud.gd    (exit 0; hud-overload-max.png and hud-at-limit.png are its hud-overload-max and hud-overloaded captures)
+PASS: saved test-results/hud-full/screenshot.png (640x360)
+PASS: saved test-results/hud-damaged/screenshot.png (640x360)
+PASS: saved test-results/hud-heal/screenshot.png (640x360)
+PASS: saved test-results/hud-overloaded/screenshot.png (640x360)
+PASS: the bag is loaded to the worst weight (1.50)
+PASS: saved test-results/hud-overload-max/screenshot.png (640x360)
+capture_hud: 0 failed
