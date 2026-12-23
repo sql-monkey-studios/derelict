@@ -131,8 +131,8 @@ func _enter_bag() -> void:
 	bag_opened.emit()
 
 
-## Applied by RaidIntents (a BAG intent, and after a started WEAR or WEAR_HELD, #434) and by the tick, which closes the
-## bag of a dead player.
+## Applied by RaidIntents (a BAG intent) and by the tick, which closes the bag of a dead player. A started swap leaves
+## the bag open (#773), and closing it does not cancel the swap.
 func _leave_bag() -> void:
 	if not bag_open:
 		return
@@ -210,7 +210,7 @@ func drop(stack: ItemStack) -> LootContainer:
 
 
 ## Shift-click on armor in the bag (#180, #309): start wearing an armor piece from the bag or pouch. False when refused.
-## A started swap closes the bag (`RaidIntents.apply`, #434); a networked client gets true when the intent is sent.
+## The bag stays open during the swap (#773); a networked client gets true when the intent is sent.
 func wear(stack: ItemStack) -> bool:
 	return stack != null and _intent(_item_intent(RaidIntents.WEAR, stack))
 
@@ -218,7 +218,7 @@ func wear(stack: ItemStack) -> bool:
 ## Drop the cursor's armor piece onto its armor slot in the open bag (#309): it goes back to its grid (bag or pouch)
 ## and the timed swap starts from there (the same path as `wear`, #409). False when the hand holds no armor for
 ## `slot` or the swap is refused.
-## A started swap closes the bag (`RaidIntents.apply`, #434); a networked client gets true when the intent is sent.
+## The bag stays open during the swap (#773); a networked client gets true when the intent is sent.
 func wear_held(cursor: StackCursor, slot: StringName) -> bool:
 	if not _is_hand(cursor) or not cursor.is_holding():
 		return false

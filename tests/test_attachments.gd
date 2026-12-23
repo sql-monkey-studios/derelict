@@ -733,12 +733,10 @@ func test_attach_intent() -> void:
 	var bad := {"action": RaidIntents.ATTACH, "gun": smg.uid, "item": scope.uid, "slot": "optic"}
 	check(not RaidIntents.apply(looting, bad) and looting.last_rejection == RaidIntents.MALFORMED, "a slot sent as a String is MALFORMED")
 	check(looting.attach(smg, sup, Attachments.MUZZLE) and p.attaching, "a suppressor from the pouch: the swap starts")
-	looting.open_bag() # a started swap closes the bag (#444); reopen so the next refusal is the busy guard, not a closed bag
-	check(looting.bag_open and p.attaching, "the bag reopens while the swap runs")
+	check(looting.bag_open and p.attaching, "the bag stays open while the swap runs (#773)")
 	check(not looting.attach(smg, scope, Attachments.OPTIC) and looting.last_rejection == RaidIntents.STATE, "a busy actor is STATE")
 	tick(p, 3.0)
 	check(Attachments.mounted(smg, Attachments.MUZZLE) == def(&"suppressor") and looting.pouch.items().is_empty(), "applied by the swap")
-	looting.open_bag() # a started swap closes the bag (#444)
 	check(looting.attach(smg, null, Attachments.MUZZLE) and p.attaching, "a removal intent (item 0) starts a swap")
 	tick(p, 3.0)
 	check(smg.attachments.is_empty() and p.inventory.count_of(&"suppressor") == 1, "the suppressor is back in the bag")
@@ -964,25 +962,26 @@ func test_bag_gestures_start_the_raid_swap() -> void:
 	check(not p.attaching and Attachments.mounted(pistol, Attachments.OPTIC) == null, "shift-click a scope with the pistol in focus: refused, nothing starts (it goes to the pouch)")
 	hover_at(cell_center(panel, rifle))
 	click_at(cell_center(panel, scope), true)
-	check(p.attaching and not lt.bag_open, "shift-click a scope with the rifle in focus starts the 3 s swap and closes the bag")
+	check(p.attaching and lt.bag_open,
+			"shift-click a scope with the rifle in focus starts the 3 s swap; the bag stays open")
+	click_at(cell_center(panel, scope), true)
+	check(p.attaching and scope.owner_inventory == p.inventory,
+			"a repeat shift-click leaves the scope being mounted in the bag")
 	tick(p, 3.0)
 	check(Attachments.mounted(rifle, Attachments.OPTIC) == def(&"scope") and scope.owner_inventory == null, "the swap mounts it on the rifle")
 	# Dropping a held attachment: wrong box refused, its own box mounts.
-	lt.open_bag()
-	await process_frame
 	click_at(cell_center(panel, ext))
 	check(panel.cursor.held == ext, "a plain click holds the extended mag")
 	click_at(box_center(panel, Attachments.MUZZLE))
 	check(not p.attaching and panel.cursor.held == ext and lt.bag_open, "dropping it on the MUZ box is refused; the hand keeps it")
 	click_at(cell_center(panel, rifle))
-	check(p.attaching and not lt.bag_open and panel.cursor.held == null and ext.owner_inventory == p.inventory,
-			"dropping it on the rifle's cell starts the swap, closes the bag and puts the stack back in the bag until it ends")
+	check(p.attaching and lt.bag_open and panel.cursor.held == null and ext.owner_inventory == p.inventory,
+			"dropping it on the rifle's cell starts the swap and puts the stack back in the open bag until it ends")
 	tick(p, 3.0)
 	check(Attachments.mounted(rifle, Attachments.MAG) == def(&"ext_mag"), "the swap mounts the mag")
 	# A held scope dropped on the pistol is refused (no optic slot); its own box is the OPT box.
 	var scope2 := stack(&"scope")
 	p.inventory.auto_place(scope2)
-	lt.open_bag()
 	await process_frame
 	click_at(cell_center(panel, scope2))
 	click_at(cell_center(panel, pistol))
@@ -993,15 +992,12 @@ func test_bag_gestures_start_the_raid_swap() -> void:
 			"with the rifle hovered again, the OPT box takes a scope: a replacement swap starts")
 	tick(p, 3.0)
 	check(p.inventory.count_of(&"scope") == 1 and world_count(&"scope", [p.inventory]) == 2, "the replaced scope went to the bag; none lost or copied")
-	# Clicking a filled box with an empty hand removes it (timed, bag closes).
-	lt.open_bag()
-	await process_frame
+	# Clicking a filled box with an empty hand removes it (timed, bag stays open).
 	click_at(box_center(panel, Attachments.MAG))
-	check(p.attaching and not lt.bag_open, "click a filled MAG box with an empty hand: the removal swap starts and the bag closes")
+	check(p.attaching and lt.bag_open,
+			"click a filled MAG box with an empty hand: the removal swap starts, the bag stays open")
 	tick(p, 3.0)
 	check(Attachments.mounted(rifle, Attachments.MAG) == null and p.inventory.count_of(&"ext_mag") == 1, "the extended mag is back in the bag")
-	lt.open_bag()
-	await process_frame
 	click_at(box_center(panel, Attachments.MAG))
 	check(not p.attaching and lt.bag_open, "clicking an empty box does nothing")
 	await teardown(w)

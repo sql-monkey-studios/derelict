@@ -602,11 +602,15 @@ func test_pad_a_mounts_an_attachment_on_the_gun_in_focus() -> void:
 	check(panel.focus_gun() == rifle, "the pad cursor resting on a gun puts it in focus")
 	panel.pad_cursor = scope.pos
 	pad_tap(JOY_BUTTON_A)
-	check(p.attaching and not lt.bag_open, "A on a scope starts the mount swap and closes the bag")
+	check(p.attaching and lt.bag_open, "A on a scope starts the mount swap; the bag stays open")
 	check(panel.focus_gun() == rifle and scope.owner_inventory == p.inventory, "the scope stays in the bag until the swap ends")
 	for i in 3: # the A tap also reads as just_pressed(jump) on the next physics frame: it must not cancel the swap
 		await physics_frame
 	check(p.attaching, "the swap survives the physics frames after the pad A that started it")
+	panel.pad_cursor = scope.pos
+	pad_tap(JOY_BUTTON_A)
+	await frames(2)
+	check(p.attaching and scope.owner_inventory == p.inventory, "a repeat A leaves the scope being mounted in the bag")
 	await teardown(w)
 
 
@@ -647,7 +651,7 @@ func test_bag_pad_reaches_the_attachment_boxes() -> void:
 	pad_tap(JOY_BUTTON_DPAD_DOWN)
 	check(panel.pad_att == 1 and panel.focus_gun() == rifle, "Down walks to the OPT box, the rifle still in focus")
 	pad_tap(JOY_BUTTON_A)
-	check(p.attaching and not lt.bag_open, "A on the filled OPT box starts the removal swap and closes the bag")
+	check(p.attaching and lt.bag_open, "A on the filled OPT box starts the removal swap; the bag stays open")
 	for i in 3: # the A tap also reads as just_pressed(jump) on the next physics frame: it must not cancel the swap
 		await physics_frame
 	check(p.attaching and Attachments.key(rifle) == "scope", "the swap survives the physics frames after that A; nothing moved yet")
@@ -751,7 +755,7 @@ func test_pad_a_wears_bag_armor() -> void:
 	var y0 := p.global_position.y
 	pad_a()
 	check(p.equipping, "pad A on bag-grid armor starts the equip")
-	check(not lt.bag_open, "pad A on bag-grid armor closes the bag")
+	check(lt.bag_open, "pad A on bag-grid armor leaves the bag open (#773)")
 	await frames(3)
 	check(p.equipping, "the equip survives the next physics frames (the same A press is also jump)")
 	check(p.global_position.y >= y0 - 0.5 and p.velocity.y >= 0.0, "the starting A press does not make the player hop")
@@ -818,7 +822,8 @@ func test_pad_bag_hint_mentions_wearing_armor() -> void:
 
 
 ## Pad A wearing armor on a ladder does not throw the player off it. The bag used that A, so its jump edge is
-## stripped from the input frame and no ladder jump is buffered once the bag closes (#394).
+## stripped from the input frame and no ladder jump is buffered once the bag closes (#394). The bag stays open until the
+## player closes it (#773), here right after the A.
 func test_pad_a_wear_on_a_ladder_keeps_the_player_on_it() -> void:
 	var w := await armor_bag_world()
 	var p: Player = w.player
@@ -835,7 +840,8 @@ func test_pad_a_wear_on_a_ladder_keeps_the_player_on_it() -> void:
 	check(p.inventory.place(plate, Vector2i.ZERO), "precondition: plate in the bag")
 	await open_bag_with_pad(w)
 	pad_a()
-	check(p.equipping and not lt.bag_open, "pad A on bag armor starts the equip on the ladder and closes the bag")
+	check(p.equipping and lt.bag_open, "pad A on bag armor starts the equip on the ladder; the bag stays open")
+	lt.close_bag()
 	var thrown := false
 	for i in 6:
 		await frames(1)
@@ -846,7 +852,8 @@ func test_pad_a_wear_on_a_ladder_keeps_the_player_on_it() -> void:
 
 
 ## A jump pressed after the wear started is the player's own: only the physics tick that saw the bag's A loses it, so a
-## pad A or a Space press on a later tick still cancels the swap (#394).
+## Space press on a later tick still cancels the swap (#394), and so does a pad A once the bag is closed. In the open
+## bag another A is the panel's: it neither cancels nor moves the piece (#773).
 func test_a_later_jump_still_cancels_the_wear() -> void:
 	for keyboard: bool in [false, true]:
 		var what := "Space" if keyboard else "pad A"
@@ -861,6 +868,10 @@ func test_a_later_jump_still_cancels_the_wear() -> void:
 		if keyboard:
 			key_tap(KEY_SPACE)
 		else:
+			pad_a()
+			await frames(2)
+			check(p.equipping and plate.owner_inventory == p.inventory, "another A in the open bag changes nothing")
+			w.looting.close_bag()
 			pad_a()
 		await frames(2)
 		check(not p.equipping, "a later %s press cancels the wear" % what)

@@ -395,12 +395,11 @@ func scenario_pouch_mount() -> void:
 	var pa := _peer(a_id)
 	var smg := _stack(av.inventory, &"smg")
 	var scope := _stack(av.inventory, &"scope")
-	await _bag(A, a_id, true) # a started swap closes the bag (#444)
+	await _bag(A, a_id, true)
 	A.send_raid_intent({"action": RaidIntents.BAG_MOVE, "item": scope.uid, "from": RaidIntents.GRID_BAG})
 	if not await H.wait(func() -> bool: return (pa.pouch.with_uid(scope.uid).size() == 1 and A.client.pouch != null
 			and A.client.pouch.with_uid(scope.uid).size() == 1), "the scope in A's pouch (server and mirror)"):
 		return
-	await _bag(A, a_id, true) # a started swap closes the bag (#444)
 	A.send_raid_intent({"action": RaidIntents.ATTACH, "gun": smg.uid, "item": scope.uid, "slot": Attachments.OPTIC})
 	if not await H.wait(func() -> bool: return av.attaching, "the server to start the mount from the pouch"):
 		return
@@ -423,7 +422,7 @@ func scenario_ext_mag_spare_rounds() -> void:
 	var av := H.avatar(a_id)
 	var smg := _stack(av.inventory, &"smg")
 	var ext := _stack(av.inventory, &"ext_mag")
-	await _bag(A, a_id, true) # a started swap closes the bag (#444)
+	await _bag(A, a_id, true)
 	A.send_raid_intent({"action": RaidIntents.ATTACH, "gun": smg.uid, "item": ext.uid, "slot": Attachments.MAG})
 	if not await H.wait(func() -> bool: return av.attaching, "the server to start the extended mag mount"):
 		return
@@ -435,7 +434,6 @@ func scenario_ext_mag_spare_rounds() -> void:
 		"fixture: A's server SMG holds 45 of 45 with the extended mag (a known count, %d)" % smg.mag)
 	var ammo0 := av.inventory.count_of(&"ammo")
 	await H.wait(func() -> bool: return A.client.bag.count_of(&"ammo") == ammo0, "A's mirror of its ammo")
-	await _bag(A, a_id, true) # a started swap closes the bag (#444)
 	A.send_raid_intent({"action": RaidIntents.ATTACH, "gun": smg.uid, "item": 0, "slot": Attachments.MAG})
 	if not await H.wait(func() -> bool: return av.attaching, "the server to start the extended mag removal"):
 		return
@@ -523,7 +521,8 @@ func _rejected(id: int, why: StringName) -> int:
 
 ## Open or close `r`'s bag through the intent, and wait for the server and the client to say so.
 func _bag(r: NetRaid, id: int, open: bool) -> void:
-	r.send_raid_intent({"action": RaidIntents.BAG, "open": open})
+	if _peer(id).looting.bag_open != open: # a swap leaves the bag as it was (#773): a repeat would be rejected
+		r.send_raid_intent({"action": RaidIntents.BAG, "open": open})
 	await H.wait(func() -> bool: return _peer(id).looting.bag_open == open and r.client.bag_open == open,
 		"the bag %s" % ("open" if open else "closed"))
 

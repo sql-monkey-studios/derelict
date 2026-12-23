@@ -1182,7 +1182,8 @@ func _step_cosmetics(delta: float) -> void:
 func _predict_shot(f: NetInput, delta: float) -> void:
 	_pred_cd = maxf(_pred_cd - delta, 0.0)
 	if local.attaching:
-		if not (f.fire_pressed() or f.jump_pressed() or f.up_pressed()):
+		var fired := f.fire_pressed() and not local.looting # #773: in the open bag it is a click, and cancels nothing
+		if not (fired or f.jump_pressed() or f.up_pressed()):
 			return # #380 (BUSY_ATTACH): the server's swap fires nothing, held fire included
 		local.attaching = false # this frame cancels the server's swap (Player._update_attach), and the server fires; its OWN confirms
 	var g := local.gun
