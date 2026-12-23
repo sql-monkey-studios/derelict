@@ -1,0 +1,30 @@
+bash tests/run_all.sh -j 4   (at 2412ff9)
+192 files passed, 5 failed (timeouts under four-way load):
+FAIL tests/test_net_capacity.gd (28s)
+FAIL tests/test_net_mobs.gd (681s)
+FAIL tests/test_net_processes.gd (657s)
+FAIL tests/test_net_profile.gd (653s)
+FAIL tests/test_net_raid_client.gd (649s)
+
+Those five and the swap test, rerun one at a time after merging main (1ef11c9):
+PASS tests/test_net_attachment_swap.gd (18s)
+PASS tests/test_net_capacity.gd (15s)
+PASS tests/test_net_mobs.gd (51s)
+PASS tests/test_net_processes.gd (19s)
+PASS tests/test_net_profile.gd (9s)
+PASS tests/test_net_raid_client.gd (8s)
+
+Swap test, scenario (j):
+PASS: (j) fixture: A holds a loaded automatic gun, ready to fire
+PASS: (j) the swap starts
+PASS: (j) fixture: those frames are inside the grace (4 of 9)
+PASS: (j) the server is still swapping
+PASS: (j) and so is A's prediction
+PASS: (j) A predicted no shot (0), the server fired none (0)
+PASS: (j) a jump after the grace: A predicts the cancel and the shot
+PASS: (j) and it cancels the server's swap
+PASS: (j) the scope is still mounted
+PASS: (j) a repeat before the mirror restarts no grace
+net attachment swap tests: 74 checks, 0 failed
+
+Checked red without each half of the fix: grace disabled -> 2 (j) checks fail; repeat guard removed -> the repeat check fails.
