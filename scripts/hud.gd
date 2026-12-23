@@ -93,6 +93,11 @@ func _ready() -> void:
 	sfx_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sfx_toast.visible = false
 	add_child(sfx_toast)
+	if _player != null:
+		var low_health := LowHealth.new() # the low-health cue (#776), shared with NetRaidHud
+		low_health.player = _player
+		low_health.is_over = func() -> bool: return _raid != null and _raid.is_over()
+		add_child(low_health)
 
 
 func _unhandled_input(event: InputEvent) -> void:

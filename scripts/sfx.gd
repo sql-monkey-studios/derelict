@@ -8,6 +8,8 @@ extends Node
 ## sight while an enabled fog is live they still play, quieter and low-passed
 ## (the muffled bus). Player, UI and raid sounds: play(). Boss fight sounds (#34) pass map_wide: still positional
 ## and fog-muffled, but never culled by the player's hearing range.
+## Loud combat sounds play COMBAT_TRIM_DB quieter and the SFX bus has a compressor, so players can talk over a
+## fight (#776): voice chat runs outside the game, which therefore cannot duck it.
 ## Buses come from res://default_bus_layout.tres. The SFX volume (the - / = keys,
 ## 3 dB steps from 0 dB down to mute) persists in settings_path.
 
@@ -21,6 +23,13 @@ const MAX_DISTANCE := 900.0
 ## Max distance of a map-wide (boss fight) sound: far past any map, so range never culls it.
 const MAP_WIDE_DISTANCE := 100000.0
 const DIR := "res://assets/sfx/"
+## How much quieter the loud combat sounds play (#776). Added where the voice is played, so callers and the sink keep
+## the volume they asked for.
+const COMBAT_TRIM_DB := -8.0
+## The trimmed sounds. crawler_skitter is left out on purpose: it is already quiet (peak -9 dBFS) and is the stealth cue.
+const COMBAT_SOUNDS: Array[StringName] = [&"shot", &"explosion", &"impact_wall", &"hit_dummy", &"dummy_death",
+		&"player_hurt", &"player_death", &"crawler_screech", &"boss_step", &"boss_growl", &"boss_roar", &"boss_swipe",
+		&"boss_charge", &"boss_spit"]
 
 ## name -> [voices, pitch jitter (+/- fraction)]
 const SOUNDS := {
@@ -37,6 +46,7 @@ const SOUNDS := {
 	&"dummy_death": [2, 0.0],
 	&"player_hurt": [2, 0.05],
 	&"player_death": [1, 0.0],
+	&"low_health": [1, 0.0], # repeated by LowHealth (#776)
 	&"jump": [2, 0.05],
 	&"land": [2, 0.05],
 	&"step": [3, 0.08],
@@ -101,6 +111,11 @@ var _pools := {} # "name:2d" / "name" -> {players: Array, next: int}
 static func stream(sound: StringName) -> AudioStream:
 	var path := DIR + String(sound) + ".wav"
 	return load(path) if SOUNDS.has(sound) and ResourceLoader.exists(path) else null
+
+
+## The volume a voice plays `sound` at, when `volume_db` was asked for (#776).
+static func voice_db(sound: StringName, volume_db: float) -> float:
+	return volume_db + (COMBAT_TRIM_DB if sound in COMBAT_SOUNDS else 0.0)
 
 
 ## Non-positional sound (player, UI, raid).
@@ -342,7 +357,7 @@ func _play(sound: StringName, positional: bool, pos: Vector2, bus: StringName, v
 	var jitter: float = SOUNDS[sound][1]
 	p.set("stream", s)
 	p.set("bus", bus)
-	p.set("volume_db", volume_db)
+	p.set("volume_db", voice_db(sound, volume_db))
 	p.set("pitch_scale", pitch * (_rng.randf_range(1.0 - jitter, 1.0 + jitter) if jitter > 0.0 else 1.0))
 	if positional:
 		(p as AudioStreamPlayer2D).global_position = pos

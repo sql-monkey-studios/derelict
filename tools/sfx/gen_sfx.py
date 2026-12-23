@@ -252,6 +252,14 @@ SOUNDS = {
         (0.0, voice("saw", 440, 40, sustain=0.15, decay=0.75, punch=0.3, vib_depth=0.1, vib_freq=12, lpf=0.5, seed=91)),
         (0.0, voice("noise", 600, 60, sustain=0.05, decay=0.5, vol=0.4, seed=92)),
     ], 0.85),
+    # --- low health (#776) ---
+    # A heartbeat double thump, then a soft two-partial tone that still carries on small speakers.
+    "low_health": lambda: mix([
+        (0.0, voice("sine", 130, 55, attack=0.004, sustain=0.03, decay=0.11, punch=0.5, seed=391)),
+        (0.19, voice("sine", 110, 48, attack=0.004, sustain=0.03, decay=0.13, punch=0.4, vol=0.8, seed=392)),
+        (0.4, voice("sine", 660, attack=0.03, sustain=0.07, decay=0.2, vol=0.3, seed=393)),
+        (0.4, voice("sine", 990, attack=0.03, sustain=0.07, decay=0.14, vol=0.1, seed=394)),
+    ], 0.75),
     "jump": lambda: mix([
         (0.0, voice("square", 240, 620, sustain=0.03, decay=0.1, duty=0.25, seed=101)),
     ], 0.45),

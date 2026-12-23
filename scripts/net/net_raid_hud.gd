@@ -17,6 +17,16 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
+## The low-health cue (#776) on this client's own avatar, from the HP the server says; gone with its result.
+func _ready() -> void:
+	if client == null:
+		return
+	var low_health := LowHealth.new()
+	low_health.player = client.local
+	low_health.is_over = func() -> bool: return client.result != null
+	add_child(low_health)
+
+
 ## True while the clock is on screen.
 func clock_shown() -> bool:
 	return client != null and client.time_left >= 0.0 and client.result == null
