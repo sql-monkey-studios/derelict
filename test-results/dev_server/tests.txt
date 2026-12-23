@@ -1,0 +1,94 @@
+PASS tests/test_dev_server.gd (23s)
+PASS tests/test_dev_server_processes.gd (68s)
+ALL PASSED (188 test files)
+PASS: AC-2: with a server up on 127.0.0.1, no second one is started
+PASS: AC-2: with a server up on *, no second one is started
+PASS: AC-2: a server that answers only after a second is still found: none is started
+PASS: AC-3: a client freed while it was still probing starts no server
+PASS: AC-3: nor does one taken out of the tree
+PASS: a join that started no server stops none
+dev server tests: 24 checks, 0 failed
+PASS: AC-1: with no server running, a dev join logs in and gets into the raid
+PASS: AC-3: which exits once its client leaves the raid
+PASS: AC-1: with no server running, a later dev join logs in and gets into the raid
+PASS: AC-3: which exits once its client leaves the raid
+PASS: AC-3: and that server exits after the game quits
+PASS: AC-3: after the game is killed, its server exits (7.4 s)
+PASS: AC-2: a second window joins the server the first one started, starting none
+PASS: AC-2: a dev join gets into its raid and starts no server
+PASS: AC-2: and it is still running after that client leaves
+PASS: AC-3: a client that leaves without ever connecting stops the server it started
+PASS: AC-3: and exits when nobody connects (the probes do not count)
+dev server process tests: 25 checks, 0 failed
+PASS: AC8: A's ATTACH reached the server and started a timed swap there; nothing has moved yet
+PASS: AC8: the server applied the scope 179 ticks after the swap started (ATTACH_TIME is 180 ticks)
+PASS: AC8: A's client got BUSY_ATTACH from OWN, and while it was set its mirror showed the SMG bare and the scope in the bag
+PASS: AC8: A's own-bag mirror showed the scope only after the server applied it, from an OWN built then (applied 238, mirrored 238, OWN tick 238)
+PASS: AC8 forged: a second ATTACH while a swap runs (a busy actor) is rejected (state), counted, and changes nothing
+PASS: AC8: fire held for 177 ticks of the swap, bag closed: the server fired 0 and A's client predicted 0 (none)
+PASS: AC8 forged: an ATTACH naming B's pistol is rejected (not_owned), counted, and changes nothing
+PASS: AC8 forged: an extended mag into the optic slot is rejected (not_attachable), counted, and changes nothing
+PASS: AC8 forged: a slot the gun does not have is rejected (not_attachable), counted, and changes nothing
+PASS: AC8 forged: ammo (not an attachment) into the mag slot is rejected (not_attachable), counted, and changes nothing
+PASS: AC8 forged: a removal from the empty mag slot is rejected (state), counted, and changes nothing
+PASS: AC8 forged: an ATTACH with the bag closed is rejected (state), counted, and changes nothing
+PASS: AC8: A's removal ATTACH (item 0) reached the server and started a timed swap; the scope is still on the SMG
+PASS: AC8: the server took the scope off 179 ticks after the removal started (ATTACH_TIME is 180 ticks)
+PASS: AC8: A's own-bag mirror showed the scope off only after the server applied it, from an OWN built then (applied 670, mirrored 670, OWN tick 670)
+PASS: AC8: the mount from A's own pouch started on the server; the scope is still in the pouch
+PASS: AC8: the server mounted the pouch's scope, and A's mirrors (bag and pouch) followed only after (applied 855, mirrored 855)
+PASS: AC8: the server took the extended mag off into A's bag with the 15 spare rounds (60 -> 75 ammo), the SMG at 30 of 30 (30)
+PASS: AC8: a dead actor's ATTACH (remove the scope) is ignored, never queued, and changes nothing
+PASS: AC3: the body's CONTENTS to B carry the SMG's suppressor and scope
+PASS: AC3: B took the SMG with its attachments: on B's server bag and in B's own-bag mirror, gone from the body
+PASS: AC4: a forged input frame with an extra field is rejected and the server charge stays 0.9 (0.9000)
+PASS: AC5: the client's local charge (and the gauge) equals the server's after a snapshot
+PASS: AC3: an empty battery with a spare swaps in on the server with no client action
+PASS: AC5: mid-swap the client's swap progress (0.53) follows the server's (0.55) and the gauge shows it
+PASS: AC5: the client's charge is the server's after the swap
+PASS: AC3: with the spare gone mid-swap nothing refills (charge 0.000) and no spare is used
+PASS: AC1: the server's breached zone (2) is breached and shut at the start (raid clock 0.27 s)
+PASS: AC1: exactly one zone is breached
+PASS: AC2: A's client zone 2 reports BREACHED and is the server's zone (SHUTTLE DOCK)
+PASS: AC2: the client's breached index (2) equals the server's (2), on both clients
+PASS: AC2: no client zone is drawn but the breached one, and that one only when it is not hidden (conditional)
+PASS: AC2: the client's minimap draws the breached zone (SHUTTLE DOCK) shut
+PASS: AC2: building the client zones twice leaves 3 zones
+PASS: AC1: fixture: an unbreached zone like it (conditional) would be open
+PASS: AC1: fixture: the server flips the power switch (the POWER intent's own call)
+PASS: AC1: the breach is what refuses the opening of the breached zone (conditional)
+PASS: AC1: B, in another open zone, extracted
+PASS: AC1: A stood in the breached zone for more than the 8 s extract time and was not extracted
+PASS: AC1: the server's breached zone (1) is breached and shut at the start (raid clock 0.30 s)
+PASS: AC1: exactly one zone is breached
+PASS: AC2: A's client zone 1 reports BREACHED and is the server's zone (LOADING DOCK)
+PASS: AC2: the client's breached index (1) equals the server's (1), on both clients
+PASS: AC2: no client zone is drawn but the breached one, and that one only when it is not hidden (smuggler)
+PASS: AC2: the client's minimap draws the breached zone (LOADING DOCK) shut
+PASS: AC2: building the client zones twice leaves 3 zones
+PASS: AC1: the server's breached zone (2) is breached and shut at the start (raid clock 0.30 s)
+PASS: AC1: exactly one zone is breached
+PASS: AC2: A's client zone 2 reports BREACHED and is the server's zone (LOADING DOCK)
+PASS: AC2: the client's breached index (2) equals the server's (2), on both clients
+PASS: AC2: no client zone is drawn but the breached one, and that one only when it is not hidden (conditional)
+PASS: AC2: the client's minimap draws the breached zone (LOADING DOCK) shut
+PASS: AC2: building the client zones twice leaves 4 zones
+PASS: AC2: a seed with no event breaches no zone, on the server or the client
+PASS: AC3: no supply crate at the start (10 crates, the level's own)
+PASS: AC4: fixture: moving B before the drop changes neither the drop origin nor the drop spot
+PASS: AC3: no supply crate just before the trigger time (raid 24.02 s of 25.00 s)
+PASS: AC3: the crate appeared at or after the trigger time (raid 25.02 s, trigger 25.00 s)
+PASS: AC3: exactly one more crate exists after the trigger time (10 -> 11)
+PASS: AC3: the crate stands at RaidEvents.supply_spot for the drop-time origin ((1320.0, 416.0), 471 px away)
+PASS: AC3: the crate holds the vault table's contents for its seed
+PASS: AC3: an OPEN of the supply crate out of reach is rejected and counted
+PASS: AC3: an OPEN of a wrong container id is rejected and counted
+PASS: AC3: a TRANSFER from the supply crate, out of reach with it not open, is rejected and counted; the crate is unchanged
+PASS: AC3: a TRANSFER of a stack uid the open supply crate does not hold is rejected and counted; the crate is unchanged
+PASS: AC3: A, in reach, took the plate from the supply crate by intent
+PASS: AC3: the legitimate open and take were not rejected
+PASS: AC4: truth: B never saw the supply crate (no entry, no open contents)
+PASS: AC4: no entry for the supply crate in B's outbox from the drop tick ([])
+PASS: AC4: no entry for the supply crate in B's received record from the drop tick ([])
+PASS: AC4: no stack of the supply crate in B's outbox from the drop tick
+PASS: AC4: no stack of the supply crate in B's received record from the drop tick
