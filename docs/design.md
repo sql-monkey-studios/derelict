@@ -831,8 +831,9 @@ slot (`ItemDef.attach_slot`). Every number lives in one table, `Attachments.DEFS
   (`scripts/hud/hint_feed.gd`: shown 6 s, fades over 1 s, reappears only when the text changes), weight line
   from half load (#314): pale `HEAVY` while filling, amber `OVERLOADED` at the limit, each spelling out what it costs
   (`jump -36%, climb -55%, run -15%` at the limit, `jump -51%, ...` at 1.5x it; jump is apex height, the velocity
-  factor squared, all read from `Player.jump_factor`, `climb_factor` and `run_factor`) plus carried/capacity kg, and dev text (controls, jump/climb multipliers) only when `OS.is_debug_build()` and the
-  debug gate are both on. The raid timer is compact (10 px) top-right above the minimap. Ammo (`AMMO n`, `DUR`, `JAMMED`,
+  factor squared, all read from `Player.jump_factor`, `climb_factor` and `run_factor`) plus carried/capacity kg, and
+  dev text (controls, jump/climb multipliers) only when `OS.is_debug_build()` and the debug gate are both on. The raid
+  timer is compact (10 px) top-right above the minimap. Ammo (`AMMO n`, `DUR`, `JAMMED`,
   `RELOADING`, `NO GUN`) is a line centred just above the weapon bar. Tests: `tests/test_hud.gd`; captures:
   `tests/capture_hud.gd` -> `test-results/hud-*`.
 - **Debug gate off by default (#119)**: the `Debug` autoload starts disabled even in debug builds, so a playtest run with `godot --path .` shows the real HUD and rules (no controls text, no infinite reserve). Start with `godot --path . -- --dev` or press F3 (debug builds only) to toggle it. Headless `-s` tests have no autoload and still fall back to the build flavour.
