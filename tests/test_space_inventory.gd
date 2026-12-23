@@ -32,7 +32,6 @@ func _initialize() -> void:
 	await test_window_close_with_no_room_keeps_the_last_save()
 	await test_refused_pockets_swap_changes_nothing()
 	test_refused_pockets_swap_at_the_hub()
-	test_a_gun_in_the_hold_earns_no_scav_kit()
 	await test_engaged_means_pirates_are_on_you()
 	await test_no_inventory_while_pirates_are_on_you()
 	await test_menu_panel_is_opaque_over_the_map_only()
@@ -592,15 +591,6 @@ func test_refused_pockets_swap_at_the_hub() -> void:
 	p = Profile.new()
 	worn = pockets_setup(p)
 	check(p.quick_move(worn[1]) and p.armor.piece(&"chest") == worn[1] and worn[0].owner_inventory == p.stash, "hub, stash free: the old piece goes to the stash")
-
-
-func test_a_gun_in_the_hold_earns_no_scav_kit() -> void:
-	var p := Profile.new()
-	p.credits = 0
-	check(p.can_issue_scav_kit(), "fixture: broke with no gun anywhere")
-	put(p.hold, &"pistol")
-	check(not p.is_broke() and not p.can_issue_scav_kit(), "a gun in the hold: not broke, no kit on offer")
-	check(not p.begin_raid(1) and p.loadout.items().is_empty(), "and a raid start issues none")
 
 
 func test_engaged_means_pirates_are_on_you() -> void:

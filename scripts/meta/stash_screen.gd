@@ -7,6 +7,7 @@ extends Control
 ## is active.
 
 const CELL := 20
+const BACKGROUND := Color(0.06, 0.07, 0.09)
 ## The stash grid shows at most this many rows; a taller one (upgraded, #688) scrolls (mouse wheel, pad cursor), so the
 ## armor, buttons and level line below it keep their places inside 640x360 at the 10x14 top tier.
 const STASH_VIEW_ROWS := 8
@@ -79,7 +80,7 @@ func home_name() -> String:
 
 func _add_background() -> void:
 	var bg := ColorRect.new()
-	bg.color = Color(0.06, 0.07, 0.09)
+	bg.color = BACKGROUND
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)

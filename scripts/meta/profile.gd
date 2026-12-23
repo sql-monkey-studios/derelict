@@ -829,7 +829,7 @@ static func cheapest_gun_price() -> int:
 	return best
 
 
-## True when no gun is in the loadout, stash or hold and credits are under the cheapest gun (#419, Q85b): a "truly broke" player.
+## True when no gun is in the loadout or stash and credits are under the cheapest gun (#419, Q85b): a "truly broke" player.
 func is_broke() -> bool:
 	return not _holds_gun() and credits < cheapest_gun_price()
 
@@ -843,7 +843,7 @@ func loadout_has_gun() -> bool:
 
 
 func _holds_gun() -> bool:
-	for inv in [loadout, stash, hold]: # the hold's gun is the player's too (#777)
+	for inv in [loadout, stash]:
 		for s in inv.items():
 			if GUN_IDS.has(s.def.id):
 				return true
@@ -903,11 +903,16 @@ func take_scav_start_notice() -> bool:
 	return pending
 
 
+## `home`, or the stash when it is null: the grid beside the loadout (#777).
+func _home(home: Inventory) -> Inventory:
+	return stash if home == null else home
+
+
 ## Quick-move for the stash screen and the ship inventory. `home` is the grid beside the loadout: the stash (null), or
 ## the hold in space (#777). Plain: home <-> loadout (pouch -> home). Shift: into the pouch (out of the pouch -> home).
 ## Returns true if the whole stack moved.
 func quick_move(stack: ItemStack, to_pouch := false, home: Inventory = null) -> bool:
-	var base := stash if home == null else home
+	var base := _home(home)
 	var src := stack.owner_inventory
 	if not to_pouch and src != pouch and ArmorSet.fits(stack):
 		return wear_armor(stack, base)
@@ -1041,7 +1046,7 @@ func attach(gun: ItemStack, att: ItemStack) -> bool:
 func detach(gun: ItemStack, slot: StringName, home: Inventory = null) -> bool:
 	if read_only or gun == null or not _is_mine(gun):
 		return false
-	for dest in [gun.owner_inventory, stash if home == null else home]:
+	for dest in [gun.owner_inventory, _home(home)]:
 		if Attachments.detach(gun, slot, dest) == Attachments.OK:
 			save()
 			return true
@@ -1113,7 +1118,7 @@ func wear_armor(stack: ItemStack, home: Inventory = null) -> bool:
 	var old := armor.piece(slot)
 	if old != null and not _pocket_row_free_without(old):
 		return false
-	var base := stash if home == null else home
+	var base := _home(home)
 	var src := stack.owner_inventory
 	var at := stack.pos
 	var turned := stack.rotated
@@ -1146,13 +1151,13 @@ func _undo_wear(old: ItemStack, stack: ItemStack, src: Inventory, at: Vector2i, 
 ## Takes the piece off `slot` into `home` (null = the stash). False if the slot is empty, that grid is full, or it is a
 ## pockets chest whose bag row still holds loot.
 func take_off_armor(slot: StringName, home: Inventory = null) -> bool:
-	var dest := stash if home == null else home
+	var dest := _home(home)
 	var s := armor.piece(slot)
 	if s == null or not _pocket_row_free_without(s) or dest.find_fit(s).is_empty():
 		return false
 	armor.take_off(slot)
 	dest.auto_place(s)
-	_sync_loadout_rows()
+	_sync_loadout_rows(home)
 	save()
 	return true
 
@@ -1176,7 +1181,7 @@ func _pocket_row_free_without(piece: ItemStack) -> bool:
 func _sync_loadout_rows(home: Inventory = null) -> void:
 	if loadout.height != loadout_rows():
 		for s in loadout.resize(loadout.width, loadout_rows()):
-			if not (stash if home == null else home).auto_place(s) and not pouch.auto_place(s):
+			if not _home(home).auto_place(s) and not pouch.auto_place(s):
 				stash.auto_place(s)
 
 

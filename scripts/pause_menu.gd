@@ -14,6 +14,8 @@ extends CanvasLayer
 ## `opaque` hides the map's labels behind the panel.
 
 const FONT := 8
+## Wide enough to cover the label of the dock the ship undocks beside.
+const OPAQUE_WIDTH := 140.0
 ## Controls page rows: [label, action]. Read-only; bindings come from the InputMap.
 const CONTROL_ACTIONS := [
 	["Move left", &"move_left"], ["Move right", &"move_right"], ["Move up (ladder)", &"move_up"],
@@ -31,7 +33,7 @@ const PAD_SETTINGS := {
 	&"sfx_volume_down": "SFX volume", &"sfx_volume_up": "SFX volume",
 }
 
-## The raid this menu sits in, or null on the stash screen.
+## The raid this menu sits in, or null on the stash screen and in space.
 var raid: Raid
 ## The networked client's NetRaid (#269), or null offline.
 var net: NetRaid
@@ -82,9 +84,10 @@ func _ready() -> void:
 	_panel.visible = false
 	if opaque:
 		var back := StyleBoxFlat.new()
-		back.bg_color = Color(0.06, 0.07, 0.09) # the stash screen's background
+		back.bg_color = StashScreen.BACKGROUND
 		back.set_content_margin_all(6.0)
 		_panel.add_theme_stylebox_override("panel", back)
+		_panel.custom_minimum_size.x = OPAQUE_WIDTH
 	add_child(_panel)
 	_body = VBoxContainer.new()
 	_panel.add_child(_body)
