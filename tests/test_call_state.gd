@@ -158,6 +158,7 @@ func test_offline_raid() -> void:
 	sampler.poll()
 	check(link.kinds() == ["scene", "round_start"], "a new raid is a scene change and a new round (%s)" % str(link.kinds()))
 	var raid := main.get_node("Raid") as Raid
+	raid.events = null # a seeded hull breach (#107) can shut the exit this test stands in
 	var zone: ExtractZone
 	for z in raid.zones:
 		if z.is_open:
