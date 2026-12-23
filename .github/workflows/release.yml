@@ -77,6 +77,10 @@ jobs:
           perl -pi -e 's|^config/name=|config/version="$ENV{V}"\nconfig/name=|' project.godot
           grep -qx "config/version=\"$V\"" project.godot
 
+      # the recorded dev call's screen recorder (#790): not committed, so a build without this step ships without it
+      - name: Fetch the call recorder
+        run: bash tools/fetch_call_recorder.sh
+
       - name: Import and boot check
         run: |
           # Godot exits 0 even when scripts are broken, so fail on the output.
