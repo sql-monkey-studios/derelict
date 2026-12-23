@@ -35,6 +35,8 @@ const SWARM_COLOR := Color(0.8, 0.72, 0.2) # yellower than the big ones
 @export var lunge_time := 0.25
 @export var lunge_damage := 15.0
 @export var lunge_cooldown := 0.8
+## Its bite reaches this far above or below its own height.
+@export var bite_margin := 8.0
 
 var _lunge_left := 0.0
 var _lunge_hit := false
@@ -143,6 +145,24 @@ func _die() -> void:
 	_alert_pack()
 
 
+func melee_reach() -> float:
+	return body_size.y + bite_margin
+
+
+func _busy() -> bool:
+	return _lunge_left > 0.0
+
+
+## Walking home (#775) it hops 1-tile steps and drops down 1-tile ledges, as when rushing.
+func _step_home(dir: float) -> bool:
+	if is_on_floor() and _blocked(global_position.x, dir) and not _can_step_down(dir):
+		if not _can_step_up(dir):
+			return false
+		velocity.y = -step_jump_speed
+	velocity.x = dir * patrol_speed
+	return true
+
+
 func _enter_fight() -> void:
 	super()
 	if not _pack_alerted:
@@ -154,7 +174,7 @@ func _fight(delta: float) -> void:
 	_lunge_cd = maxf(_lunge_cd - delta, 0.0)
 	if _lunge_left > 0.0:
 		_lunge_left -= delta
-		if not _lunge_hit and _target_alive() and _overlaps_target():
+		if not _lunge_hit and _target_alive() and (_overlaps_target() or _bites_camper()):
 			_lunge_hit = true # once per lunge
 			target.take_damage(lunge_damage, Vector2(facing, 0.0), centre_global(), self)
 		return # the hop carries it
@@ -173,7 +193,7 @@ func _fight(delta: float) -> void:
 			state = State.PATROL
 			return
 	var d := target.global_position - global_position
-	var close := absf(d.x) <= lunge_range and absf(d.y) < body_size.y + 8.0
+	var close := absf(d.x) <= lunge_range and absf(d.y) < melee_reach()
 	if close and is_on_floor():
 		if _lunge_cd <= 0.0:
 			_lunge()
@@ -232,6 +252,13 @@ func _overlaps_target() -> bool:
 		if hit.collider == target:
 			return true
 	return false
+
+
+## A lunge bites a ladder camper anywhere inside its reach (#775): the hop alone tops out a little short of it.
+func _bites_camper() -> bool:
+	var d := target.global_position - global_position
+	return target.is_ladder_camper() and absf(d.y) < melee_reach() \
+			and absf(d.x) <= (body_size.x + Player.STAND_SIZE.x) / 2.0
 
 
 ## A swarm member drops the body only when it is among the pack's first SWARM_LOOT_BODIES (spawn order); others drop none.

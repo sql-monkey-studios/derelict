@@ -232,7 +232,7 @@ func _walk_to(x: float, speed: float) -> bool:
 
 func _shoot() -> void:
 	var origin := global_position + SHOULDER
-	var aim := (target.global_position + Vector2(0, -14) - origin).angle()
+	var aim := (_aim_point(origin) - origin).angle()
 	var dir := Vector2.from_angle(aim + deg_to_rad(randf_range(-spread_deg, spread_deg)))
 	var muzzle := origin + dir * MUZZLE_DISTANCE
 	var b := Projectile.new() # the player's projectile, aimed at the player
