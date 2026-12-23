@@ -21,8 +21,21 @@ godot --headless --path . --export-release "Linux" build/derelict.x86_64
 ```
 
 The presets hold no secrets: the Steam app id, signing identity and notarization fields are blank for the owner to fill
-in. The macOS preset is universal, so `project.godot` enables Import ETC2 ASTC (Rendering > Textures > VRAM Compression). The bundle
-id `com.derelict.game` is a placeholder; replace it. Unsigned macOS builds need signing and notarizing before they run on other Macs.
+in. The macOS preset is universal, so `project.godot` enables Import ETC2 ASTC (Rendering > Textures > VRAM Compression). macOS
+builds are ad-hoc signed, not notarized.
+
+## Releases
+
+Derelict is on itch at <https://pookman4.itch.io/derelict>. Every push to `main` that changes the game tags the next patch
+version (`auto-release.yml`), and `release.yml` builds that tag for Windows, macOS and Linux and pushes it to itch. Nobody tags
+or uploads by hand. For a new minor or major version, push the tag yourself (`git tag v0.2.0 && git push origin v0.2.0`);
+later releases count up from it.
+
+The itch push needs the repo secret `BUTLER_API_KEY`. Without it the builds are only kept on the workflow run.
+
+To play, install the game with the [itch app](https://itch.io/app), which keeps it up to date. A copy downloaded in the
+browser does not update itself. The builds are not notarized or signed by a known publisher, so a browser copy warns on
+first start: on macOS, allow it in System Settings > Privacy & Security; on Windows, choose More info > Run anyway.
 
 <!-- atlas-v3:readme:start -->
 ## Atlas

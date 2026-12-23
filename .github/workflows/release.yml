@@ -1,0 +1,130 @@
+# Builds Derelict for Windows, macOS and Linux and pushes the builds to itch.io (#782). auto-release.yml starts it on each
+# new version tag; to run it by hand, pick a v* tag. The itch push needs the secret BUTLER_API_KEY.
+name: release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+# one release at a time, so an older build never lands on itch after a newer one
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: 4.6.2-stable
+  GODOT_DIR: /home/runner/godot-bin
+  ITCH_TARGET: pookman4/derelict
+
+defaults:
+  run:
+    shell: bash # with pipefail, so a crash before `| tee` fails the step
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check the version tag
+        run: |
+          if ! [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::run this on a version tag such as v0.1.0, not $GITHUB_REF_NAME"; exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.GODOT_DIR }}
+          key: godot-${{ env.GODOT_VERSION }}-linux-x86_64
+
+      - name: Install Godot
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$GODOT_DIR"
+          curl -fsSL -o /tmp/godot.zip \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d "$GODOT_DIR"
+          mv "$GODOT_DIR/Godot_v${GODOT_VERSION}_linux.x86_64" "$GODOT_DIR/godot"
+          chmod +x "$GODOT_DIR/godot"
+
+      - name: Cache export templates
+        id: tpl-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/godot/export_templates
+          key: godot-templates-${{ env.GODOT_VERSION }}
+
+      - name: Install export templates
+        if: steps.tpl-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o /tmp/templates.tpz \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          dir="$HOME/.local/share/godot/export_templates/${GODOT_VERSION%-stable}.stable"
+          mkdir -p "$dir"
+          unzip -q /tmp/templates.tpz -d /tmp/tpl
+          mv /tmp/tpl/templates/* "$dir/"
+
+      - name: Stamp the build version
+        run: |
+          export V="${GITHUB_REF_NAME#v}"
+          perl -pi -e 's|^config/name=|config/version="$ENV{V}"\nconfig/name=|' project.godot
+          grep -qx "config/version=\"$V\"" project.godot
+
+      - name: Import and boot check
+        run: |
+          # Godot exits 0 even when scripts are broken, so fail on the output.
+          "$GODOT_DIR/godot" --headless --path . --import --quit
+          "$GODOT_DIR/godot" --headless --path . --quit-after 300 2>&1 | tee boot.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' boot.log; then
+            echo "::error::the game has script errors; not exporting"; exit 1
+          fi
+
+      - name: Export builds
+        run: |
+          mkdir -p build/windows build/macos build/linux dist
+          "$GODOT_DIR/godot" --headless --path . --export-release "Windows Desktop" build/windows/Derelict.exe
+          "$GODOT_DIR/godot" --headless --path . --export-release "macOS" build/macos/Derelict.zip
+          "$GODOT_DIR/godot" --headless --path . --export-release "Linux" build/linux/derelict.x86_64
+          chmod +x build/linux/derelict.x86_64
+          (cd build/windows && zip -qry ../../dist/derelict-windows.zip .)
+          # Godot exports macOS as a zip; unpack it so itch installs Derelict.app, not a zip inside a zip
+          unzip -q build/macos/Derelict.zip -d build/macos/app
+          test -d build/macos/app/Derelict.app
+          (cd build/macos/app && zip -qry ../../../dist/derelict-mac.zip .)
+          (cd build/linux && zip -qry ../../dist/derelict-linux.zip .)
+          ls -l dist
+
+      - name: Start the exported Linux build
+        run: |
+          build/linux/derelict.x86_64 --headless --quit-after 300 2>&1 | tee run.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load' run.log; then
+            echo "::error::the exported build has errors; not publishing"; exit 1
+          fi
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: derelict-builds
+          path: dist/*.zip
+
+      - name: Push to itch.io
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          if [ -z "$BUTLER_API_KEY" ]; then
+            echo "::warning::BUTLER_API_KEY is not set; built $GITHUB_REF_NAME but did not push it to itch."
+            exit 0
+          fi
+          curl -fsSL -o /tmp/butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q /tmp/butler.zip -d /tmp/butler
+          chmod +x /tmp/butler/butler
+          for os in windows mac linux; do
+            /tmp/butler/butler push "dist/derelict-$os.zip" "$ITCH_TARGET:$os" --userversion "${GITHUB_REF_NAME#v}"
+          done
