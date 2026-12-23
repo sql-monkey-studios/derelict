@@ -11,6 +11,8 @@ const ORIGIN := Vector2(6, 6)
 const FLASH_TIME := 0.25
 const TICK_TIME := 0.5
 const GHOST_DRAIN := 0.6 # fraction of max HP per second the ghost shrinks
+## At this fraction of max HP or less the bar is red (and the low-health cue starts, #776).
+const LOW_RATIO := 0.25
 
 var player: Player
 
@@ -74,7 +76,7 @@ func step(delta: float) -> void:
 func _fill_color(ratio: float) -> Color:
 	if ratio > 0.5:
 		return Color(0.35, 0.85, 0.4)
-	if ratio > 0.25:
+	if ratio > LOW_RATIO:
 		return Color(0.95, 0.75, 0.25)
 	return Color(0.95, 0.3, 0.25)
 

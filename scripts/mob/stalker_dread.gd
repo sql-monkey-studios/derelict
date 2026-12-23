@@ -11,7 +11,7 @@ const SOUND := &"stalker_breath"
 ## Beyond this distance (px) the cue is silent.
 const RANGE := 560.0
 const FAR_DB := -30.0
-const NEAR_DB := -2.0
+const NEAR_DB := -10.0 # trimmed with the combat sounds, so voice chat carries over it (#776)
 const SILENT_DB := -80.0
 ## Lights within this distance of the stalker flicker.
 const FLICKER_RADIUS := 192.0

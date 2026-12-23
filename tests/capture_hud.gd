@@ -1,8 +1,9 @@
 extends SceneTree
 ## Windowed captures of the HUD (#119). Needs a display:
 ##   godot --path . -s tests/capture_hud.gd
-## Saves test-results/hud-full/, hud-damaged/ (mid damage flash), hud-heal/ (heal tick), hud-overloaded/ (at the
-## limit) and hud-overload-max/ (the worst load, Player.OVERLOAD_WEIGHT) screenshot.png.
+## Saves test-results/hud-full/, low-health/ (the low-health cue, #776), hud-damaged/ (mid damage flash), hud-heal/
+## (heal tick), hud-overloaded/ (at the limit) and hud-overload-max/ (the worst load, Player.OVERLOAD_WEIGHT)
+## screenshot.png.
 
 const MAIN_SCENE := preload("res://scenes/main.tscn")
 
@@ -43,6 +44,11 @@ func capture() -> void:
 	var p: Player = main.get_node("Player")
 	await settle(20)
 	save("hud-full")
+	p.hp = p.max_hp * 0.2
+	await settle(100) # past the health bar's flash and ghost
+	save("low-health")
+	p.hp = p.max_hp
+	await settle(60)
 	p.take_damage(35.0)
 	await settle(3)
 	save("hud-damaged")

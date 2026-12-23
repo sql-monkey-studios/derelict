@@ -1,5 +1,13 @@
 [gd_resource type="AudioBusLayout" format=3 uid="uid://cuywx36xtq6h2"]
 
+[sub_resource type="AudioEffectCompressor" id="AudioEffectCompressor_combat"]
+resource_name = "Compressor"
+threshold = -12.0
+ratio = 1.9
+gain = 0.0
+attack_us = 100.0
+release_ms = 250.0
+
 [sub_resource type="AudioEffectLowPassFilter" id="AudioEffectLowPassFilter_muffled"]
 resource_name = "LowPassFilter"
 cutoff_hz = 900.0
@@ -25,3 +33,11 @@ bus/3/mute = false
 bus/3/bypass_fx = false
 bus/3/volume_db = -6.0
 bus/3/send = &"SFX"
+bus/4/name = &"Combat"
+bus/4/solo = false
+bus/4/mute = false
+bus/4/bypass_fx = false
+bus/4/volume_db = 0.0
+bus/4/send = &"SFX"
+bus/4/effect/0/effect = SubResource("AudioEffectCompressor_combat")
+bus/4/effect/0/enabled = true
