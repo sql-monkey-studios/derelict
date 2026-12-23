@@ -7,7 +7,7 @@ SHA=91f05423cb8d765052faca53b11cc1a49fd3551bc3bac25b7e236b423202e2b2
 URL="https://github.com/sql-monkey-studios/claude-hive/releases/download/call-recorder-v$VER/call-recorder-v$VER.zip"
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-curl -fsSL -o "$tmp/recorder.zip" "$URL"
+curl -fsSL --retry 3 -o "$tmp/recorder.zip" "$URL"
 if command -v sha256sum >/dev/null; then sum=$(sha256sum "$tmp/recorder.zip"); else sum=$(shasum -a 256 "$tmp/recorder.zip"); fi
 [ "${sum%% *}" = "$SHA" ] || { echo "the call recorder's sha256 does not match" >&2; exit 1; }
 rm -rf addons/call_recorder

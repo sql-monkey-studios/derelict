@@ -6,7 +6,10 @@ extends SceneTree
 ## exist too. Paths built at runtime are invisible to it; only whole literals are checked.
 
 ## Literals that are legitimately not a resolvable file. Add "res://path" here with a comment saying why.
-const REF_EXEMPT: Array[String] = []
+const REF_EXEMPT: Array[String] = [
+	# the call recorder's script (#790): fetched by tools/fetch_call_recorder.sh, never committed, so a clone has none
+	"res://addons/call_recorder/call_recorder.gd",
+]
 
 var _failures := 0
 var _checks := 0
