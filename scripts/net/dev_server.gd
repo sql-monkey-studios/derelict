@@ -26,6 +26,7 @@ static var pid := -1
 ## that asked, was freed or left the tree during the probe.
 static func ensure(tree: SceneTree, port: int, owner: Node) -> void:
 	if await answers(tree, port, FIRST_PROBE_SEC):
+		print("DevServer: joining the server already running on port %d" % port) # it may be running older code
 		return
 	if not is_instance_valid(owner) or not owner.is_inside_tree():
 		return
@@ -61,10 +62,12 @@ static func answers(tree: SceneTree, port: int, wait := PROBE_SEC) -> bool:
 	var found := false
 	if probe.connect_to_host(HOST, port) != null:
 		var until := Time.get_ticks_msec() + int(wait * 1000.0)
-		while not found and Time.get_ticks_msec() < until:
+		while not found:
+			# Read before looking at the clock: one long frame must not hide a reply already waiting.
 			found = probe.service(0)[0] == ENetConnection.EVENT_CONNECT
-			if not found:
-				await tree.process_frame
+			if found or Time.get_ticks_msec() >= until:
+				break
+			await tree.process_frame
 	if found:
 		probe.flush() # the server's side of the handshake completes, so it drops the probe now
 	probe.destroy()

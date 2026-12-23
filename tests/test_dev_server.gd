@@ -23,6 +23,7 @@ func _initialize() -> void:
 	await test_dev_join_with_a_server_up_starts_none()
 	await test_a_server_slow_to_answer_is_waited_for()
 	await test_a_client_gone_during_the_probe_starts_none()
+	await test_a_window_never_stops_a_server_it_did_not_start()
 	await test_connect_flags_start_none()
 	NetLaunch.pending = {}
 	DevServer.spawner = Callable() # a lambda still held by a static var crashes the engine at exit
@@ -162,6 +163,19 @@ func test_a_client_gone_during_the_probe_starts_none() -> void:
 	await wait(PAST_PROBE_SEC)
 	check(_spawned.is_empty(), "AC-3: nor does one taken out of the tree")
 	raid.free()
+
+
+## A server started by an earlier join (another window may be in it) is not this join's to stop.
+func test_a_window_never_stops_a_server_it_did_not_start() -> void:
+	var earlier := OS.create_process(OS.get_executable_path(), ["--headless", "--path",
+		ProjectSettings.globalize_path("res://"), "--max-fps", "30", "--quit-after", "600"]) # stands in for that server
+	DevServer.pid = earlier
+	var raid := start_client(dev_config(free_port()))
+	await wait(0.5)
+	raid.free()
+	await wait(0.5)
+	check(OS.is_process_running(earlier), "a join that started no server stops none")
+	DevServer.stop()
 
 
 func test_connect_flags_start_none() -> void:
