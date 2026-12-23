@@ -1634,8 +1634,15 @@ management** (deciding what each peer may know).
   - ENet's packet throttle is off for every client (the server sets its deceleration to 0 on connect, and ENet sends the
     setting to the client): the default throttle lowers itself on round-trip jitter alone, not loss, and then drops that
     share of a peer's unreliable packets at the sender, so a burst of reliable events (a firefight) could starve the
-    peer's snapshots. Snapshots are already small and budgeted (R4 in the #36 plan: one snapshot fits one UDP datagram,
-    at most 1200 bytes; see "Server mobs"), so nothing needs throttling. (#266)
+    peer's snapshots. Snapshots are already small and budgeted (R4 in the #36 plan: at most 1200 bytes; see "Server
+    mobs"), so nothing needs throttling. (#266)
+  - No UDP packet carries more than 500 bytes (#818): the hosted server's network stopped delivering packets of 520
+    bytes and up while 512 still arrived. ENet joins messages into packets of up to about 1400 bytes and Godot has no
+    setting for it, so `SmallPackets` (`scripts/net/small_packets.gd`) sits between ENet and the network on both ends: a
+    packet that fits passes unchanged, a larger one travels as pieces and is joined at the other end. A lost piece
+    loses its whole packet, which ENet treats as any other loss. On the server ENet listens on 127.0.0.1 only and
+    `SmallPackets` owns the public port. `tests/test_net_small_packets.gd` joins real clients through a relay that drops
+    everything over 512 bytes.
 - **N2 Rates.** Server and clients simulate at the 60 Hz physics rate. A client sends one packet per tick holding its
   last 4 unacked input frames (unreliable ordered), so a lost packet costs nothing. The server sends each peer a
   snapshot at 20 Hz (every 3rd tick).
@@ -1919,7 +1926,7 @@ management** (deciding what each peer may know).
   wire shape is unchanged (no protocol bump).
 - **Snapshot (protocol 5, #264).** `[server tick, ack seq, own movement state, puppet entries, own combat state]`; the
   combat own-state is `Player.combat_state()`: `[hp, ammo in the magazine, reloading, reload progress, slot, flashlight
-  on, battery charge, battery swap progress, gun in hand jammed]` (the ninth from protocol 21, #814: the mirrored stacks
+  on, battery charge, battery swap progress, gun in hand jammed]` (the ninth from protocol 23, #814: the mirrored stacks
   carry no durability; the sixth from protocol 13, the last two from protocol 14: the server's
   battery charge 0..1 and the swap progress 0..1, 0 when idle; the client shows them and never ticks its own battery. A
   puppet entry stays a binary light flag, no charge: N7a). The client type-checks it with the rest
@@ -1956,14 +1963,15 @@ management** (deciding what each peer may know).
   bump refuses it at the hello; 19 (#494) the `BEACON` event (`[kind, tick, at, sound]`) and the `SCREECH` map-wide
   cue: shapes a protocol-18 peer would refuse as malformed mid-raid, so the bump refuses it at the hello; 20 (#774) the
   movement state's weight runs past 1 (to 1.5) and the jump penalty is spread over that range: no new field, but a
-  protocol-19 client would predict another jump from the same snapshot, so the bump refuses it at the hello; 21 (#814)
-  the combat own-state's ninth field (the gun in hand is jammed): a protocol-20 peer would refuse the own-state, so the
+  protocol-19 client would predict another jump from the same snapshot, so the bump refuses it at the hello; 23 (#814)
+  the combat own-state's ninth field (the gun in hand is jammed): a protocol-22 peer would refuse the own-state, so the
   bump refuses it at the hello.
 - **Own-avatar sounds (#814).** Only the server steps an avatar's combat, so it plays none of that avatar's sounds and
   the client plays them itself (`NetClient`). Predicted with the input, at once: the shot (the gun's pitch, a
   suppressor's volume; the server's spawn of it then plays nothing, and an own spawn nothing predicted is heard then),
   the empty click and the melee slash. From the server's word: reload, flashlight and battery sounds (combat own-state
-  changes), med, armor and attachment swap sounds (`OWN`'s busy bits), hurt (`DAMAGE`) and death (`DEATH`). The first
+  changes), med, armor and attachment swap sounds (`OWN`'s busy bits), hurt (`DAMAGE`) and death (`DEATH`). As offline,
+  a melee that cancels a reload plays no finish, and a med that left the bag ends silently when its time runs out. The first
   state after a join or rejoin plays nothing. Movement sounds are the predicted movement step's own.
 - **Client presentation (#269, #36 S7; protocol 13).** A networked client with a display gets the rest of the single-player
   look through one idempotent `NetRaid.build_presentation()` (called from `_on_raid_info` beside `build_hud`, `build_fog`
@@ -1973,7 +1981,7 @@ management** (deciding what each peer may know).
     `ShadowBudget` on those lights, and a `Flashlight` on the local predicted avatar.
   - **Other players' flashlights.** Each puppet carries a `Flashlight` whose cone follows the entry's ninth field,
     `flashlight on` (`Player.puppet_entry`, `PUPPET_FIELDS` 9). The local avatar's follows the combat own-state's sixth
-    field (`COMBAT_STATE_FIELDS` 8, the last two being the battery charge and swap progress, #326;
+    field (`COMBAT_STATE_FIELDS` 9: after it the battery charge and swap progress, #326, and the gun jammed, #814;
     `NetClient._apply_own_combat`). There is no local prediction of the toggle: the server handles the frame's
     flashlight bit (V) and its state is the truth, so the cone changes a round trip after the press. A puppet's battery
     never ticks on a client, so it neither drains nor flickers. Only avatars in sight are puppets, so the new field
@@ -2356,7 +2364,7 @@ management** (deciding what each peer may know).
     is not replayed, and a reattach (#363) is sent no announcement. The client keeps the line for
     `RaidEvents.ANNOUNCE_TIME`, counted in its own tick, a later line replacing it, and draws it top centre on the net
     HUD as offline does; it decides nothing.
-  - **Snapshot budget (R4, the #36 plan).** One snapshot must fit one UDP datagram without fragmentation: at most
+  - **Snapshot budget (R4, the #36 plan).** One snapshot must fit one ENet packet: at most
     1200 bytes of `var_to_bytes` payload (`NetServer.SNAPSHOT_BUDGET`, under a 1400-byte path MTU less ENet and UDP/IP
     headers); never raised. `NetServer.snapshot_for` measures each snapshot it builds; over the budget it drops mob and
     body entries, farthest from the viewer's avatar first, until it fits (`_cut_to_budget`; avatars and the own state
@@ -2432,6 +2440,11 @@ management** (deciding what each peer may know).
     (`resolve_abandoned_raid`: a death) and marks this one started (`mark_raid_started`, saved); every settled result
     clears the mark (`apply_extract` / `apply_death`). A server crash mid-raid therefore costs the loadout (a death) at
     the player's next join instead of banking the raid bag.
+  - **Pouch saves (#806).** A death keeps the pouch, so the file's pouch must never hold a stack that has left the
+    avatar's: it may since have been banked by another player's extract. At the end of each server tick, before any run
+    is settled, the server saves a raider's profile if what a death would now keep in the pouch has changed (its stacks,
+    plus one the hand took from it, minus loaner kit parked there). A crash therefore leaves the pouch as it was at its
+    last change, not at the join: items put in it during the raid are kept, as at a death.
   - **Vault and the captain's ID.** As offline: the captain's ID is an item in the captain's body, looted with raid
     intents like any stack; a `DOOR` open of the vault door opens it only for an actor carrying the card in its bag or
     pouch (the check runs on the server, in `VaultDoor.interact`); otherwise its actor gets `REFUSED` (#267 D3).

@@ -56,9 +56,8 @@ const SIGHT_GROW := FogOfWar.VIEW_GROW + LOOK_AHEAD
 const MUZZLE_MARGIN := 2.0
 ## Snapshots go out every SNAPSHOT_EVERY ticks (60 Hz / 3 = 20 Hz).
 const SNAPSHOT_EVERY := 3
-## R4 (the #36 plan): one snapshot must fit one UDP datagram without fragmentation, so at most this many bytes of
-## var_to_bytes payload (a 1400-byte path MTU less ENet and UDP/IP headers). Never raised: an over-budget snapshot is
-## cut.
+## R4 (the #36 plan): one snapshot must fit one ENet packet, so at most this many bytes of var_to_bytes payload (ENet's
+## 1400-byte MTU less its headers; SmallPackets splits it for the network). Never raised: an over-budget snapshot is cut.
 const SNAPSHOT_BUDGET := 1200
 ## S4.5 size record (debug builds): a snapshot of up to SIZE_BUCKETS bytes has its own histogram bucket; a larger one
 ## counts in the last.
@@ -173,6 +172,11 @@ class Peer:
 	var loaned := {}
 	## #268 F2 (T2): item id -> units the pouch held at the join (the player's own, set only with a loan): never stripped.
 	var pre_raid := {}
+	## #806: the pouch as last saved mid-raid (NetRaid._pouch_key of its rows).
+	var saved_pouch := ""
+	## #806: a saved_pouch no pouch can produce ("" is the empty pouch's own key): the file must be rewritten.
+	const POUCH_STALE := "?"
+	var saved_units := 0
 	var kia_tick := -1
 	## The shoulder eye it saw from when it died (its snapshot-tick eye): a bullet that ends on the tick it was killed is
 	## judged from here (_on_bullet_ended). Vector2.INF while alive.
@@ -621,6 +625,7 @@ func _apply_rule_intent(p: Peer, intent: Dictionary) -> StringName:
 		return RaidIntents.NO_ACTOR
 	if not rules.pay_smuggler(z, p.profile):
 		return RaidIntents.FUNDS
+	p.saved_pouch = Peer.POUCH_STALE # #806: the fee's save wrote the pouch as it lies (hand, loaner): rewrite it this tick
 	if raid != null:
 		raid.push_profile(p.id)
 	return RaidIntents.OK

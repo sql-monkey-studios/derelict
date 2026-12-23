@@ -1,0 +1,13 @@
+bash tests/run_all.sh -j 2   (at c174dfd)
+199 files passed, 0 failed
+
+After merging main (e744ccb):
+PASS tests/test_net_attachment_swap.gd (16s)
+PASS tests/test_net_loot.gd (15s)
+PASS tests/test_net_loot_ui.gd (21s)
+PASS tests/test_net_pouch_save.gd (5s)
+PASS tests/test_net_profile.gd (9s)
+PASS tests/test_net_raid_rules.gd (83s)
+PASS tests/test_net_reconnect.gd (5s)
+
+Checked red: with the save disabled the hand-over and cursor checks fail; with the save moved after the raid settle the save-before-bank check fails.

@@ -865,7 +865,8 @@ everything listed out of the epic in §2.
   profiles carried by re-link hellos (L6), and the lock holding, save gate, adoption window and fail-closed registry
   (L7). Tested by C1.1f, C1.3, C1.3b, C1.4, C1.4b, C2.1-C2.1c, C2.5-C2.7c and C5.2. No save-format change, so no
   migration.
-  - *Known and not closed: a pouch item handed over just before a crash.* A player drops a stack from their pouch,
+  - *Closed since, by #806 (design.md "Pouch saves"; what follows is the plan as written, and C2 records no gap): a
+    pouch item handed over just before a crash.* A player drops a stack from their pouch,
     another player picks it up and extracts (saved), and then the instance dies unsaved. The first player's file still
     holds the stack and a death keeps the pouch, so it exists twice. Any single server crash can do this today; the
     orphan end adds one more way. C2 records it in design.md; closing it means saving a profile whenever its pouch
