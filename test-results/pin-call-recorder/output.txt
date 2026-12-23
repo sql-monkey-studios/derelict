@@ -17,3 +17,6 @@ call recorder tests: 22 checks, 0 failed
 files passed: 200, failed: 0
 
 fresh clone, godot --headless --path . --import --quit: exit 0, 0 SCRIPT ERROR or Parse Error lines
+
+After merging main: bash tests/run_all.sh -j 4 gave 200 files passed, 1 failed (tests/test_net_auth.gd, "the duplicate is refused (in_use) and gets no profile").
+bash tests/run_all.sh test_net_auth, on its own, then passed. The recorder test files passed in both runs.
