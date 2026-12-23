@@ -557,8 +557,9 @@ others can loot them (`RaidRun._strip_armor_into`). No set bonuses.
   On a pad, A on bag-grid armor does the same (#394). **The bag stays open during the swap** (#773, changed after the
   playtest; before it a started swap closed the bag, #434), offline and networked, and the player closes it with Tab /
   Esc / B as usual; closing it does not cancel the swap. A click in the open bag is a click, not a shot, so it does not
-  cancel the swap either, nor does that press still held as the bag closes. A repeated shift-click or pad A on the item
-  during the swap changes nothing; taking the item out of its grid another way still cancels the swap at completion.
+  cancel the swap either, nor does that press still held as the bag closes. While a swap runs, shift-click and pad A
+  do nothing on armor or attachments (bag or pouch), so a repeat cannot cancel it;
+  taking the item out of its grid another way still cancels the swap at completion.
   Armor on the wrong slot does nothing, and a worn piece cannot be dragged out of a slot mid-raid (swapping in a
   replacement is how it comes off). The swap stays timed (`Player.start_equip`, the same simulation path as meds). It takes `Player.EQUIP_TIME` = 2.5 s at 50% move speed.
   Taking damage, jumping, firing (a new press with no panel open, #773) or a melee swing cancels it and keeps both

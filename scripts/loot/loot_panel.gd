@@ -161,7 +161,7 @@ func _gui_input(event: InputEvent) -> void:
 				return
 			# #309: shift-click armor swaps it into its slot (2.5 s, a hit cancels); the bag grid only, pouch armor moves out
 			if ArmorSet.fits(s) and hit.grid == RaidIntents.GRID_BAG:
-				looting.wear(s) # refused while a swap runs, so a repeat does nothing
+				looting.wear(s)
 			else:
 				looting.bag_move(s)
 		else:
@@ -241,14 +241,11 @@ func _mount_on_focus(att: ItemStack) -> bool:
 	return looting.attach(gun, att, att.def.attach_slot)
 
 
-## #773: the bag stays open during a swap, so a shift-click or pad A can name an attachment again, maybe the one being
-## mounted. While any swap runs, one that fits the gun in focus stays where it is: the mount is refused while busy, and
-## the quick-move it would fall back to would take the attachment away and cancel the swap.
+## #773: the bag stays open during a swap, so a shift-click or pad A can name an item again, maybe the one being worn or
+## mounted. While any swap runs, armor and attachments stay where they are: a new swap is refused while busy, and the
+## quick-move it would fall back to could take the item away and cancel the running one.
 func _held_for_swap(s: ItemStack) -> bool:
-	if player == null or not (player.attaching or player.equipping) or not s.def.is_attachment():
-		return false
-	var gun := focus_gun()
-	return gun != null and Attachments.fits(gun, s.def, s.def.attach_slot)
+	return player != null and (player.attaching or player.equipping) and (ArmorSet.fits(s) or s.def.is_attachment())
 
 
 # --- stack splitting (#179) -----------------------------------------------

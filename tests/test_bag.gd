@@ -434,4 +434,11 @@ func test_a_repeat_shift_click_during_an_armor_swap_moves_nothing() -> void:
 	p._equip_timer = 0.0
 	p._update_equip(0.1)
 	check(p.armor.piece(&"chest") == vest, "the armor swap completes")
+	var helmet := ItemStack.new(ItemRegistry.get_def(&"helmet"))
+	lt.pouch.place(helmet, Vector2i.ZERO)
+	await frames(1)
+	check(lt.wear(helmet), "a pouch helmet's swap starts")
+	click_at(panel.get_global_rect().position + panel.grid_origin(1) + Vector2(0.5, 0.5) * LootPanel.CELL)
+	check(p.equipping and helmet.owner_inventory == lt.pouch,
+			"a repeat shift-click leaves the pouch helmet being worn in the pouch")
 	await teardown(w)

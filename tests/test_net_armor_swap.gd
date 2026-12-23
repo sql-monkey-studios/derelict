@@ -51,8 +51,10 @@ func check(ok: bool, what: String) -> bool:
 	return ok
 
 
-## A's profile fixture: a vest in the bag, then 1x1 cards until nothing more fits.
+## A's profile fixture: an SMG (#773, (f) needs an automatic gun) and a vest in the bag, then 1x1 cards until nothing
+## more fits.
 func _fixture_a(p: Profile) -> void:
+	p.loadout.auto_place(ItemStack.new(ItemRegistry.get_def(&"smg")))
 	p.loadout.auto_place(ItemStack.new(ItemRegistry.get_def(&"vest")))
 	while p.loadout.auto_place(ItemStack.new(ItemRegistry.get_def(&"captain_id"))):
 		pass
@@ -301,9 +303,16 @@ func scenario_fire_in_the_open_bag() -> void:
 	await H.ticks(6)
 	check(av.equipping, "(f) fire with the bag open does not cancel the server's swap")
 	check(A.client.local.equipping, "(f) nor does A see it cancelled")
+	check(A.client.local.gun != null and A.client.local.gun.auto, "(f) fixture: A holds an automatic gun")
+	A.client.local._switch_timer = 0.0 # nothing ticks it here: a client still "switching" would predict no shot anyway
+	var shots := [0]
+	var count := func(_dir: Vector2) -> void: shots[0] += 1
+	A.client.local.shot_fired.connect(count)
 	await _close_bag()
 	await H.ticks(6)
 	check(av.equipping, "(f) the press still held as the bag closed does not cancel it either")
+	check(shots[0] == 0, "(f) nor does A draw shots the server does not fire (%d)" % shots[0])
+	A.client.local.shot_fired.disconnect(count)
 	A.client.input_override.buttons = 0
 	await H.ticks(6)
 	A.client.input_override.buttons = NetInput.FIRE_HELD | NetInput.FIRE_PRESSED

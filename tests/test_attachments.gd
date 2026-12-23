@@ -967,6 +967,11 @@ func test_bag_gestures_start_the_raid_swap() -> void:
 	click_at(cell_center(panel, scope), true)
 	check(p.attaching and scope.owner_inventory == p.inventory,
 			"a repeat shift-click leaves the scope being mounted in the bag")
+	hover_at(cell_center(panel, pistol))
+	click_at(cell_center(panel, scope), true)
+	check(p.attaching and scope.owner_inventory == p.inventory,
+			"and still does with the focus moved to a gun with no optic slot")
+	hover_at(cell_center(panel, rifle))
 	tick(p, 3.0)
 	check(Attachments.mounted(rifle, Attachments.OPTIC) == def(&"scope") and scope.owner_inventory == null, "the swap mounts it on the rifle")
 	# Dropping a held attachment: wrong box refused, its own box mounts.
