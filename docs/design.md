@@ -1037,7 +1037,8 @@ it without asking the owner. Tone: gritty, scary raids and scrappy, funny towns.
   not. The time is the design's 8-15 min for every derelict (a placeholder until per-planet values, #1). Danger,
   faction, ships in orbit, contracts and notes are not built yet.
 - **Live instances:** about 6 players each. You join one with room and at least 8 min left, otherwise a new one starts.
-  Late joiners land in a picked-over map with stirred-up mobs. Needs the server (#36).
+  Late joiners land in a picked-over map with stirred-up mobs. Needs the server (#36). The server holds 8 per
+  instance and fills the busiest first (decided, D16; "Raid instance director" under Networking).
 - **Extract kinds:** always-open, conditional, paid smuggler, and a shared one-shot. Some stay hidden until found.
 - **Bosses:** phases, telegraphed attacks, unique drops. Each spawns only a few times per day.
 - **Events:** rotating per-planet modifiers (solar storm, power surge, infestation), shown on the planet card. Not every
@@ -1624,7 +1625,16 @@ Terms: **dedicated server** (a headless process that runs one raid and owns ever
 player's body in a networked raid), **input frame** (one tick of a player's controls), **snapshot** (the server's
 per-peer view of the raid), **prediction** (a client runs its own avatar ahead of the server), **reconciliation**
 (correcting that prediction from a snapshot), **puppet** (a remote avatar a client draws from snapshots), **interest
-management** (deciding what each peer may know).
+management** (deciding what each peer may know), **raid instance** (one dedicated server process running one raid of
+one derelict), **director** (the server process that places players in instances and launches and reaps them),
+**seat** (the director's short-lived grant of one slot in one instance to one player id), **session lock** (the
+director's record that a player id has a request being placed, a seat, a live run or an open server profile; at most
+one per id), **held run** (a run whose player dropped; its avatar stands in the raid, #363), **played set** (the player
+ids that have had a run in an instance), **orphan end** (an instance that lost its director link for too long quitting
+without saving), **starting instance** (launched, not yet `ready`; it takes reservations), **reservation** (a room slot
+the director holds on a starting instance for a waiting request), **retire** (the director asking an idle instance to
+finish normally to free a capacity slot), **idle instance** (linked, no live run, no open profile, no seat or
+reservation), **unlinked server** (a `--server` started without `--director-link`, as every server is today).
 
 - **N1 Transport.** Godot high-level multiplayer: `SceneMultiplayer` over `ENetMultiplayerPeer` (UDP). The server is
   peer 1 and the authority of every gameplay node. `server_relay` is off on every peer: clients never talk to each
@@ -2673,6 +2683,39 @@ server derives the player id; a client never names one.
   without connecting. A headless client just exits non-zero.
 - **Secrets.** No Steam app id, key or ticket is committed or logged. The server logs only `NET: login accepted for peer N
   (steam|debug)`, never the id, ticket or key.
+
+### Raid instance director (#799, plan 81 C1)
+
+Decided with `docs/plans/81-live-raid-instances.md` (L1-L5, L7). **Built:** the director's logic only
+(`scripts/net/director/`, `tests/test_director.gd`), with link and front-door messages as method calls. **Planned:**
+the instance link and director-mode admission (C2), the `--director` front door and client join (C3), late-joiner mobs
+(C4). Nothing a player runs uses the director yet.
+
+- **Process model.** One raid per process (N8). The director launches `--server` children on its own host through
+  `InstanceLauncher` (`LocalProcessLauncher` today; one server for now, D20). Ports 24601-24640, at most 4 instances
+  *(default)*. Instance ids never repeat on a host. It refuses to start when a raid is shorter than a fresh instance
+  needs to be seated (532 s with the defaults), or when another director holds the host lock (127.0.0.1:24589).
+- **Pools and allocation.** Instances are pooled by derelict dock id. `RaidInstances` picks the busiest joinable one
+  (live runs + seats), then most time left, then oldest; 8 players (D16). Joinable also means a free connection slot,
+  at least 8 min left plus the seat time and status slack (512 s), and the player not in its played set. Otherwise a
+  new instance starts; at the host's limit the idle instance with the least time left is retired first; with none idle
+  the request is refused `busy`, in one place (`_refuse_full`, #768).
+- **Waiting.** Requests for a starting instance reserve slots, so many at once cause one launch. No `ready` in 20 s:
+  `busy`, and the child is killed. A child that exits before `ready` is tried once more. A request ends after 60 s.
+- **Session lock.** Taken as soon as the login yields a player id, so one id never gets two seats; released only when
+  the instance reports `released` (never on `settled` alone) or the director forgets the instance. A locked id is
+  refused `in_raid` (a run) or `try_again`, except a reconnect: the same derelict, while the run is held, returns the
+  player to that instance. A join the director did not grant locks the id or is kicked.
+- **Seats.** `seat` then `seated` then the client's answer. A seat lasts 30 s; the director holds slot and lock for
+  37 s from sending. No ack in 2 s: the client gets `busy` and the seat is unseated.
+- **Frame order.** Buffered link events, then timers, then requests. All timing is monotonic.
+- **Link loss and crashes.** A link is lost on a close or 3 s of silence; its locks are kept until it re-links or 70 s
+  after it was last heard, then the instance is dropped. The director only checks or kills processes it launched
+  itself: one that never became ready, or one still running after 70 s of silence.
+- **Registry and restart.** `user://director/instances.json` is written before a launch, atomically. A restarted
+  director refuses `busy` (reconnects excepted) until every registered instance re-linked or 70 s passed; an
+  unreadable registry, or a missing one beside `link_secret`, holds the whole window. The link secret is 32 random
+  bytes in `link_secret`, never logged, never on a command line, never sent to a client.
 
 ## Overworld slice 2 (#160)
 
