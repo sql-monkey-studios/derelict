@@ -104,8 +104,8 @@ func _fight(delta: float) -> void:
 		_cooldown = spit_cooldown if spit() != null else RECHECK
 
 
-## Lobs one glob from its mouth at the target's body, or at its shoulder when no arc to the body is clear (#775). It picks the highest lob whose arc is clear of the world,
-## else a flatter, faster shot (low ceilings); with no clear arc it does not spit and returns null (as it does with
+## Lobs one glob from its mouth at the target's body, or at its shoulder when no arc to the body is clear (#775).
+## It picks the highest lob whose arc is clear of the world, else a flatter, faster shot (low ceilings); with no clear arc it does not spit and returns null (as it does with
 ## no live target). The clearance check is the same stepped physics the glob flies, so a clear arc is not clipped.
 func spit() -> AcidSpit:
 	if not _target_alive():

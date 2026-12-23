@@ -21,6 +21,8 @@ const MASK_WORLD := Layers.WORLD
 const MASK_FLOOR := Layers.WORLD | Layers.PLATFORM
 const BULLET_MASK := Layers.WORLD | Layers.PLAYER
 const COVER_STEP := 8.0
+## A walk home that gets no closer for this long is given up (#775): a door that will not open, a hop that fails.
+const HOME_STALL_TIME := 2.0
 ## How long a heard sound keeps a mob in ALERT with nothing in sight.
 const HEARD_TIME := 4.0
 ## Flashlight notice rule (#61), see notice_range_for.
@@ -43,9 +45,6 @@ const DARK_NOTICE_MULT := 0.6
 @export var fall_gravity_mult := 1.6
 @export var max_fall_speed := 540.0
 
-## A melee mob gives a target it cannot reach (out_of_reach) this long before it walks back to its start (#775).
-@export var unreached_time := 1.0
-
 @export_group("Senses")
 @export var notice_range := 220.0
 @export var reaction_time := 0.4
@@ -53,6 +52,8 @@ const DARK_NOTICE_MULT := 0.6
 @export var fight_range := 300.0
 ## Gives up and patrols again after this long without sight of the player.
 @export var lose_sight_time := 4.0
+## A melee mob gives a target it cannot reach (out_of_reach) this long before it walks back to its start (#775).
+@export var unreached_time := 1.0
 ## Opens a closed door that blocks its patrol (#45). Crawlers can't.
 @export var can_open_doors := true
 
@@ -99,6 +100,8 @@ var _shake := 0.0
 var _blast_soak_now := -1.0 # >= 0 only inside take_blast_damage
 var _home := Vector2.INF # its starting spot: where it first stood (INF until then)
 var _returning := false # walking back to _home in PATROL, deaf to sounds (#775)
+var _home_closest := INF # nearest the walk home has come
+var _home_stalled := 0.0 # seconds since it last came closer
 var _unreached := 0.0 # seconds its target has been out of reach in FIGHT
 ## Whatever dealt the last hit (a player, a grenade...); on death it names the killer (#266, see killer()).
 var last_damage_source: Node = null
@@ -137,10 +140,11 @@ func shrugs(source: Node) -> bool:
 	return is_instance_valid(who) and who is Player and out_of_reach(who)
 
 
-## A shrugged hit: it thuds like a wall (no flash, no fight), and a mob that was not fighting heads home.
+## A shrugged hit: it thuds like a wall (no flash, no fight), and a mob that was not fighting heads home, unless it
+## notices a player it can get at: shooting from a ladder must not keep it off a teammate.
 func _shrug() -> void:
 	Sfx.play_at(&"impact_wall", centre_global())
-	if state == State.PATROL or state == State.ALERT:
+	if (state == State.PATROL or state == State.ALERT) and _nearest_noticed() == null:
 		_head_home()
 
 
@@ -148,6 +152,8 @@ func _shrug() -> void:
 func _head_home() -> void:
 	state = State.PATROL
 	_returning = _home != Vector2.INF
+	_home_closest = INF
+	_home_stalled = 0.0
 	_alert = 0.0
 	_heard = 0.0
 
@@ -237,7 +243,7 @@ func _physics_process(delta: float) -> void:
 		State.PATROL:
 			_listen_footsteps()
 			if _returning:
-				_walk_home()
+				_walk_home(delta)
 			else:
 				_patrol()
 			if _notice_target():
@@ -340,9 +346,14 @@ func _busy() -> bool:
 
 
 ## One tick of the walk back to its starting spot; it patrols from there, or from wherever something stops it.
-func _walk_home() -> void:
+func _walk_home(delta: float) -> void:
 	var dx := _home.x - global_position.x
-	if absf(dx) < 2.0:
+	if absf(dx) <= _home_closest - 1.0:
+		_home_closest = absf(dx)
+		_home_stalled = 0.0
+	else:
+		_home_stalled += delta
+	if absf(dx) < 2.0 or _home_stalled >= HOME_STALL_TIME:
 		velocity.x = 0.0
 		_returning = false
 		return

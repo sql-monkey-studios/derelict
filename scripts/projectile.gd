@@ -5,8 +5,9 @@ extends Node2D
 ## Mob bullets (#6) set hit_mask to world + player, so they pass through mobs.
 ## A ray that starts inside a body hits it (#13), for every shooter; the shooter itself is excluded by RID.
 
-## Emitted once as the bullet goes: `hit` true when it struck something, false when its life ran out or the hit was
-## shrugged off (#775) (#264: the server sends it out as an N11 hit or despawn event; only a hit can mark).
+## Emitted once as the bullet goes: `hit` true when it struck something that took the hit (only then can it mark),
+## false when its life ran out or the hit was shrugged off (#775). The server sends it out as an N11 hit or despawn
+## event (#264).
 signal ended(hit: bool)
 
 const HIT_MASK := Layers.WORLD | Layers.ENEMY

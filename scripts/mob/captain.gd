@@ -256,7 +256,10 @@ func _fight(delta: float) -> void:
 			state = State.PATROL
 			return
 	var d := target.global_position - global_position
-	var attack := choose_attack(phase, d.length()) if seen and _attack_cd <= 0.0 else Attack.NONE
+	var reach := d.length()
+	if target.on_ladder and absf(d.x) <= SWIPE_RANGE and absf(d.y) < body_size.y:
+		reach = minf(reach, SWIPE_RANGE) # the swipe lands there, so it swipes: a low ladder is no safe spot (#775)
+	var attack := choose_attack(phase, reach) if seen and _attack_cd <= 0.0 else Attack.NONE
 	match attack:
 		Attack.SWIPE:
 			velocity.x = 0.0

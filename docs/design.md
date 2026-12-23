@@ -352,8 +352,9 @@ ends and keep everything) or **die** (lose everything except the secure pouch) â
     (`impact_wall`), no hit marker or damage number, and it does not turn to fight.
   - A fighting mob whose target stays out of reach for 1 s (`Mob.unreached_time`; an attack under way finishes first)
     turns to another player it notices, else walks back to its **starting spot** (where it first stood) and patrols from
-    there, so you have to come to it. A shrugged hit sends a mob that was not fighting home too. On the way it ignores
-    sounds, though seeing a reachable player ends the walk; a wall or ledge it cannot pass makes it patrol where it is.
+    there, so you have to come to it. A shrugged hit sends a mob that was not fighting home too, unless it notices a
+    player it can reach (one camper cannot shield a teammate). On the way it ignores sounds, though seeing a reachable
+    player ends the walk; a wall or ledge it cannot pass, or 2 s without getting closer, makes it patrol where it is.
   - Noticing skips out-of-reach players.
   - Gunners, scavengers and spitters aim at the body centre, or at the shoulder when the world hides the centre (a head
     showing through a hatch).

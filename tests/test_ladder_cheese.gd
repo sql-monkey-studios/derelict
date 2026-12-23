@@ -25,10 +25,17 @@ func _initialize() -> void:
 		await test_shrugs_a_ladder_player_out_of_reach(kind[0], kind[1])
 		await test_hurt_from_the_ground_and_from_within_reach(kind[0], kind[1])
 		await test_walks_back_to_its_start(kind[0], kind[1])
+	for kind: Array in [["crawler", CRAWLER_SCENE], ["brute", BRUTE_SCENE], ["captain", CAPTAIN_SCENE]]:
+		await test_no_safe_height_within_reach(kind[0], kind[1])
 	await test_targets_a_second_grounded_player(CRAWLER_SCENE)
+	for kind: Array in [["brute", BRUTE_SCENE], ["captain", CAPTAIN_SCENE]]:
+		await test_shrugged_hits_do_not_shield_a_teammate(kind[0], kind[1])
+	await test_a_thrown_grenade_from_a_ladder_is_shrugged()
 	await test_a_shrugged_hit_sends_a_patrolling_mob_home()
 	await test_crawler_hops_a_step_on_the_way_home()
 	await test_gives_up_when_it_cannot_get_home()
+	await test_gives_up_a_walk_home_that_gets_nowhere()
+	await test_brute_does_not_charge_what_it_cannot_hit()
 	await test_no_marker_for_a_shrugged_hit()
 	await test_ranged_mobs_are_unaffected()
 	for kind: Array in [["gunner", MOB_SCENE], ["scavenger", SCAV_SCENE], ["spitter", SPITTER_SCENE]]:
@@ -259,6 +266,109 @@ func test_gives_up_when_it_cannot_get_home() -> void:
 	check(m.state == Mob.State.PATROL and m.global_position.x < 104 * TILE, "walled off from home, it patrols where it is")
 	m.hear(p.global_position)
 	check(m.state == Mob.State.ALERT, "and hears again, having given up")
+	await teardown(w)
+
+
+## Home is straight above a 1-tile step it may not hop (no speed to clear it): it must not hop there for ever.
+func test_gives_up_a_walk_home_that_gets_nowhere() -> void:
+	var w := make_world()
+	var p := add_player(w, feet_on(LADDER))
+	await frames(5)
+	await climb(p, HIGH)
+	add_solid(w, Rect2(104 * TILE, (GROUND - 1) * TILE, 6 * TILE, TILE))
+	var home := feet_on(107, GROUND - 1)
+	var m := await fighting_away_from_home(w, CRAWLER_SCENE, home, feet_on(100), p) as Crawler
+	m.step_jump_speed = 0.0
+	await frames(600)
+	check(m.state == Mob.State.PATROL and m.global_position.x < 104 * TILE, "stuck on the way, it patrols where it is")
+	m.hear(p.global_position)
+	check(m.state == Mob.State.ALERT, "and hears again after a stalled walk home")
+	await teardown(w)
+
+
+## A player on a ladder a brute's height up: near enough to count as its floor, too high for the charge to connect.
+func test_brute_does_not_charge_what_it_cannot_hit() -> void:
+	var w := make_world()
+	var p := add_player(w, feet_on(LADDER))
+	await frames(5)
+	await climb(p, 35.0)
+	var m := spawn_mob(w, BRUTE_SCENE, feet_on(102)) as Brute
+	await frames(5)
+	m.add_target(p)
+	m.state = Mob.State.FIGHT
+	var charged := false
+	for i in 45:
+		await frames(1)
+		charged = charged or m.action != Brute.Action.IDLE
+	check(p.on_ladder and not charged, "a brute does not wind up at a ladder player it cannot hit")
+	await teardown(w)
+
+
+## Every ladder height at which a player's hits count is one at which the mob can hit them back.
+func test_no_safe_height_within_reach(kind: String, scene: PackedScene) -> void:
+	for part: float in [0.3, 0.65, 0.95]:
+		var w := make_world()
+		var p := add_player(w, feet_on(LADDER))
+		await frames(5)
+		var m := spawn_mob(w, scene, feet_on(101))
+		await frames(5)
+		var up := floorf(m.melee_reach() * part)
+		await climb(p, up)
+		m.add_target(p)
+		m.state = Mob.State.FIGHT
+		for i in 600:
+			await frames(1)
+			if p.hp < p.max_hp:
+				break
+		check(p.on_ladder and p.hp < p.max_hp, "%s hits a ladder player %.0f px up (reach %.0f)" % [kind, up, m.melee_reach()])
+		await teardown(w)
+
+
+## Player A keeps shooting from the ladder while B stands in view: the mob must still go for B.
+func test_shrugged_hits_do_not_shield_a_teammate(kind: String, scene: PackedScene) -> void:
+	var w := make_world()
+	var a := add_player(w, feet_on(LADDER))
+	await frames(5)
+	await climb(a, HIGH)
+	var m := spawn_mob(w, scene, feet_on(101))
+	await frames(5)
+	var b := add_player(w, feet_on(106))
+	await frames(2)
+	m.add_target(a)
+	m.add_target(b)
+	var fought := false
+	for i in 300:
+		if i % 10 == 0:
+			m.take_damage(5.0, Vector2.RIGHT, m.damage_center(), a)
+		await frames(1)
+		fought = fought or (m.state == Mob.State.FIGHT and m.target == b)
+		if fought:
+			break
+	check(fought, "%s fights the grounded teammate despite the ladder player's shots (%s)" % [kind, Mob.State.keys()[m.state]])
+	await teardown(w)
+
+
+## The real throw: Player.throw_grenade names itself the thrower, so a ladder camper's grenade does nothing.
+func test_a_thrown_grenade_from_a_ladder_is_shrugged() -> void:
+	var w := make_world()
+	var p := add_player(w, feet_on(LADDER))
+	await frames(5)
+	p.inventory = Inventory.new(6, 6)
+	p.inventory.auto_place(ItemStack.new(ItemRegistry.get_def(&"frag"), 1))
+	await climb(p, HIGH)
+	var m := spawn_mob(w, BRUTE_SCENE, feet_on(101))
+	m.patrol_speed = 0.0
+	await frames(5)
+	p.aim_angle = 0.0
+	var g := p.throw_grenade()
+	check(g != null, "fixture: a grenade is thrown from the ladder")
+	if g != null:
+		var hp := m.hp
+		g.set_physics_process(false)
+		g.global_position = m.damage_center()
+		Grenade.explode(w.root, m.damage_center(), null, g)
+		check(m.hp == hp, "a brute takes nothing from a ladder camper's thrown grenade (hp %.1f of %.1f)" % [m.hp, hp])
+		g.queue_free()
 	await teardown(w)
 
 

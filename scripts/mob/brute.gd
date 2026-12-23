@@ -169,7 +169,7 @@ func _fight(delta: float) -> void:
 		velocity.x = 0.0
 		return
 	var d := target.global_position - global_position
-	var same_floor := absf(d.y) < body_size.y + 8.0
+	var same_floor := absf(d.y) < body_size.y + 8.0 and not out_of_reach(target) # never charges at what it cannot hit (#775)
 	if seen and same_floor and absf(d.x) <= charge_trigger and _cd <= 0.0:
 		start_charge()
 		return

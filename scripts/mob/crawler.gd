@@ -35,6 +35,8 @@ const SWARM_COLOR := Color(0.8, 0.72, 0.2) # yellower than the big ones
 @export var lunge_time := 0.25
 @export var lunge_damage := 15.0
 @export var lunge_cooldown := 0.8
+## Its bite reaches this far above or below its own height.
+@export var bite_margin := 8.0
 
 var _lunge_left := 0.0
 var _lunge_hit := false
@@ -144,7 +146,7 @@ func _die() -> void:
 
 
 func melee_reach() -> float:
-	return body_size.y + 8.0
+	return body_size.y + bite_margin
 
 
 func _busy() -> bool:
@@ -191,7 +193,7 @@ func _fight(delta: float) -> void:
 			state = State.PATROL
 			return
 	var d := target.global_position - global_position
-	var close := absf(d.x) <= lunge_range and absf(d.y) < body_size.y + 8.0
+	var close := absf(d.x) <= lunge_range and absf(d.y) < melee_reach()
 	if close and is_on_floor():
 		if _lunge_cd <= 0.0:
 			_lunge()
