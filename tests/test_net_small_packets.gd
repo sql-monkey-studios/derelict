@@ -3,7 +3,9 @@ extends SceneTree
 ## Run: godot --headless --path . -s tests/test_net_small_packets.gd
 ## Part 1: SmallPackets' split and join on their own (lost, doubled, late, out of order and forged pieces), and the
 ## server's table of remotes. Part 2: real clients over real ENet through a relay that drops every packet over 512 bytes
-## both ways: they join, get their profile, keep receiving snapshots and are told goodbye.
+## both ways: they join, get their profile, keep receiving snapshots and are told goodbye. Part 3: a flood of first
+## packets from many ports does not cut off the players or hold up the server's exit. Part 4: a client with no way to
+## the server says so, as before.
 
 const NetHarness := preload("res://tests/net_harness.gd")
 const LIMIT := 512
@@ -52,12 +54,42 @@ class Relay:
 		return true
 
 
+## Sends the start of an ENet connection again and again from more ports than the server keeps remotes.
+class Flood:
+	const PORTS := 130
+	const PER_MSEC := 10
+	var port := 0
+	var stop := false
+	var sent := 0
+
+	func run() -> void:
+		var socks: Array[PacketPeerUDP] = []
+		for _i in PORTS:
+			var u := PacketPeerUDP.new()
+			u.connect_to_host("127.0.0.1", port)
+			socks.append(u)
+		var t0 := Time.get_ticks_msec()
+		while not stop:
+			while sent < (Time.get_ticks_msec() - t0) * PER_MSEC:
+				socks[sent % PORTS].put_packet(PackedByteArray([0x8F, 0xFF]))
+				sent += 1
+			OS.delay_usec(1000)
+
+
+class LostClient extends NetRaid:
+	var told := 0
+
+	func _connection_failed() -> void:
+		told += 1
+
+
 func _initialize() -> void:
 	H = NetHarness.new(self)
 	H.arm_watchdog(NetHarness.WATCHDOG_SEC + 30.0)
 	await process_frame
 	_split_and_join()
 	_links()
+	await _no_way_to_the_server()
 	await _raid()
 	H.check(H.profile_untouched(), "the sentinel Profile.current is unchanged after the server ran")
 	H.cleanup()
@@ -131,17 +163,37 @@ func _links() -> void:
 		and pump.links.is_empty(), "a stranger's packets that are not a connection's first make no link")
 	var player := pump._link_for("10.0.0.1", 1, hello, 0)
 	H.check(player != null and pump._link_for("10.0.0.1", 1, play, 1) == player, "a connection keeps its link")
-	for i in 500:
-		pump._link_for("10.9.9.9", 1000 + i, hello, 2 + i)
-	H.check(pump.links.size() == SmallPackets.MAX_LINKS and pump._link_for("10.0.0.1", 1, play, 600) == player,
+	var made := 0
+	for i in 1000: # 10 a millisecond
+		if pump._link_for("10.9.9.9", 1000 + i, hello, 100 + i / 10) != null:
+			made += 1
+	H.check(pump.links.size() == SmallPackets.MAX_LINKS and pump._link_for("10.0.0.1", 1, play, 200) == player,
 		"a flood of first packets is capped and does not push a player out")
+	H.check(made <= SmallPackets.MAX_LINKS + 100 / SmallPackets.EVICT_MSEC, "a flood makes few sockets (%d of 1000)" % made)
+	var now := 1000
 	for i in SmallPackets.MAX_LINKS * 2:
-		pump._link_for("10.8.8.8", 1000 + i, hello, 700)
-		pump._link_for("10.8.8.8", 1000 + i, play, 700)
-	H.check(pump.links.size() == SmallPackets.MAX_LINKS and pump._link_for("10.7.7.7", 1, hello, 800) == null,
-		"with every place held by a live remote a newcomer is refused")
-	H.check(pump._link_for("10.7.7.7", 1, hello, 700 + SmallPackets.LINK_IDLE_MSEC) != null,
-		"a silent remote gives its place to a newcomer")
+		now += SmallPackets.EVICT_MSEC
+		pump._link_for("10.8.8.8", 1000 + i, hello, now)
+		pump._link_for("10.8.8.8", 1000 + i, play, now)
+	H.check(pump.links.size() == SmallPackets.MAX_LINKS and pump._link_for("10.7.7.7", 1, hello, now + 30000) == null,
+		"a player silent for the 30 s ENet waits keeps the place")
+	H.check(pump._link_for("10.7.7.7", 1, hello, now + SmallPackets.LINK_IDLE_MSEC) != null,
+		"a remote silent for longer gives its place to a newcomer")
+
+
+## A branch's worth of client whose host has no address.
+func _no_way_to_the_server() -> void:
+	var c := LostClient.new()
+	c.standalone = false
+	c.config = NetLaunch.parse(PackedStringArray(), false)
+	c.config.mode = NetLaunch.Mode.CLIENT
+	c.config.host = "no..such..host"
+	c.config["dev_login"] = "t_lost"
+	root.add_child(c)
+	await process_frame
+	await process_frame
+	H.check(c.told == 1, "a client that cannot even start connecting reports a failed connection")
+	c.free()
 
 
 func _raid() -> void:
@@ -188,3 +240,31 @@ func _raid() -> void:
 		H.check(await H.wait(func() -> bool: return not H.S.multiplayer.get_peers().has(id), "the server to hear a goodbye", 2.0),
 			"a client that leaves tells the server at once")
 	process_frame.disconnect(relay.poll)
+	await _flood()
+
+
+func _flood() -> void:
+	var flood := Flood.new()
+	flood.port = H.port
+	var thread := Thread.new()
+	thread.start(flood.run)
+	await H.ticks(60)
+	var tick := H.A.client.newest_tick
+	var seq: int = H.S.server.peers[H.a_id].current_seq
+	var t0 := Time.get_ticks_msec()
+	await H.ticks(180)
+	var got := H.A.client.newest_tick - tick
+	H.check(got > 150, "a player keeps its snapshots through a flood (%d ticks of 180)" % got)
+	var inputs: int = H.S.server.peers[H.a_id].current_seq - seq if H.S.server.peers.has(H.a_id) else 0
+	H.check(inputs > 150, "and the server keeps getting its controls (%d of 180)" % inputs)
+	H.check(H.S.multiplayer.get_peers().has(H.a_id) and H.S.multiplayer.get_peers().has(H.b_id), "and stays connected")
+	print("INFO: flood of %d packets over %d ms" % [flood.sent, Time.get_ticks_msec() - t0])
+	t0 = Time.get_ticks_msec()
+	H.S.set_physics_process(false)
+	H.S.set_process(false)
+	H.S.multiplayer.multiplayer_peer.close()
+	H.S.multiplayer.multiplayer_peer = null
+	var took := Time.get_ticks_msec() - t0
+	H.check(took < 1000, "the server closes at once in the flood (%d ms)" % took)
+	flood.stop = true
+	thread.wait_to_finish()

@@ -238,7 +238,10 @@ func _ready() -> void:
 	if err != OK:
 		if login_error.is_empty(): # a missing login credential is reported (and handled) by _login_failed instead
 			print("NET: could not start (%s)" % error_string(err))
-			_quit(1)
+			if mode == NetLaunch.Mode.CLIENT:
+				_connection_failed.call_deferred() # no network, or no such host: say so and go back to the title
+			else:
+				_quit(1)
 
 
 func _mp() -> SceneMultiplayer:

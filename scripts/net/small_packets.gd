@@ -23,11 +23,13 @@ const MAX_PIECES := 8
 ## Unfinished packets kept per remote, and how long: what a flood of forged pieces can hold is MAX_WAITING * 8 pieces.
 const MAX_WAITING := 16
 const WAIT_MSEC := 1000
-## Server: remotes kept at once, how long a silent one is kept (ENet itself gives up after 30 s), and how long one must
-## have been silent to lose its place to a newcomer when all are taken (a live client pings every 0.5 s).
+## Server: remotes kept at once, how long a silent one is kept, how long one must have been silent to lose its place to
+## a newcomer when all are taken (longer than the 30 s ENet itself waits for a player in an outage), and how often a
+## newcomer may take a place that way (each one costs a new socket, so a flood of them would starve the players).
 const MAX_LINKS := 64
 const LINK_MSEC := 60000
-const LINK_IDLE_MSEC := 5000
+const LINK_IDLE_MSEC := 35000
+const EVICT_MSEC := 10
 ## Packets read from one socket before the others get a turn.
 const BURST := 256
 const LOOPBACK := "127.0.0.1"
@@ -156,7 +158,7 @@ class Link:
 	var ip := ""
 	var port := 0
 	var heard := 0 # msec
-	var known := false # it has sent more than a first packet, which a forged address cannot
+	var known := false # it has sent more than a first packet
 	var _number := 0
 
 	func pieces(packet: PackedByteArray) -> Array[PackedByteArray]:
@@ -172,17 +174,21 @@ class Pump:
 	var links := {} # server: "ip:port" -> Link
 	var enet_port := 0 # ENet's own loopback port
 	var stopping := false
+	var _evict_at := 0 # msec; see EVICT_MSEC
 
+	## Until `stopping`, then once more outward only: ENet has closed, and its goodbye is already in the sockets. (On
+	## Linux a packet sent on to the closed ENet would make that socket report an error instead of the goodbye.)
 	func run() -> void:
-		while true:
-			var last := stopping # one more round after it is set: ENet's goodbye is already in the sockets
-			var moved := _client_round() if client != null else _server_round(Time.get_ticks_msec())
-			if last:
-				return
-			if not moved:
+		while not stopping:
+			var moved := _client_in() if client != null else _server_in(Time.get_ticks_msec())
+			if not (_client_out() if client != null else _server_out(Time.get_ticks_msec())) and not moved:
 				OS.delay_usec(1000)
+		if client != null:
+			_client_out()
+		else:
+			_server_out(Time.get_ticks_msec())
 
-	func _client_round() -> bool:
+	func _client_out() -> bool:
 		var moved := false
 		for _i in BURST:
 			if client.inner.get_available_packet_count() <= 0:
@@ -195,6 +201,10 @@ class Pump:
 			moved = true
 			for piece in client.pieces(packet):
 				outer.put_packet(piece)
+		return moved
+
+	func _client_in() -> bool:
+		var moved := false
 		for _i in BURST:
 			if outer.get_available_packet_count() <= 0:
 				break
@@ -207,7 +217,7 @@ class Pump:
 				client.inner.put_packet(packet)
 		return moved
 
-	func _server_round(now: int) -> bool:
+	func _server_in(now: int) -> bool:
 		var moved := false
 		for _i in BURST:
 			if outer.get_available_packet_count() <= 0:
@@ -221,6 +231,10 @@ class Pump:
 				packet = link.joiner.add(packet, now)
 			if not packet.is_empty():
 				link.inner.put_packet(packet)
+		return moved
+
+	func _server_out(now: int) -> bool:
+		var moved := false
 		for key: String in links.keys():
 			var link: Link = links[key]
 			for _i in BURST:
@@ -254,10 +268,13 @@ class Pump:
 		return link
 
 	## True when there is a place for a new remote. With all taken, the longest silent one goes: first one that never got
-	## past its first packet, else one silent for LINK_IDLE_MSEC. A client in the raid is never pushed out by a flood.
+	## past its first packet, else one silent for LINK_IDLE_MSEC. A flood can keep newcomers out, but not push a player out.
 	func _make_room(now: int) -> bool:
 		if links.size() < MAX_LINKS:
 			return true
+		if now < _evict_at:
+			return false
+		_evict_at = now + EVICT_MSEC
 		var worst := ""
 		for key: String in links:
 			var link: Link = links[key]

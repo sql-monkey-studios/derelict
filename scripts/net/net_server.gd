@@ -56,8 +56,8 @@ const SIGHT_GROW := FogOfWar.VIEW_GROW + LOOK_AHEAD
 const MUZZLE_MARGIN := 2.0
 ## Snapshots go out every SNAPSHOT_EVERY ticks (60 Hz / 3 = 20 Hz).
 const SNAPSHOT_EVERY := 3
-## R4 (the #36 plan): one snapshot must fit one UDP datagram without fragmentation, so at most this many bytes of
-## var_to_bytes payload (a 1400-byte path MTU less ENet and UDP/IP headers). Never raised: an over-budget snapshot is
+## R4 (the #36 plan): one snapshot must fit one ENet packet (SmallPackets splits it for the network), so at most this
+## many bytes of var_to_bytes payload (a 1400-byte path MTU less ENet and UDP/IP headers). Never raised: an over-budget snapshot is
 ## cut.
 const SNAPSHOT_BUDGET := 1200
 ## S4.5 size record (debug builds): a snapshot of up to SIZE_BUCKETS bytes has its own histogram bucket; a larger one
