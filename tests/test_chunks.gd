@@ -406,7 +406,7 @@ func test_the_fixed_debug_layout_is_still_available() -> void:
 
 func test_reachability_on_assembled_maps() -> void:
 	var empty := await Reach.measure_jump(self, 0.0)
-	var full := await Reach.measure_jump(self, 1.0)
+	var full := await Reach.measure_jump(self, Player.OVERLOAD_WEIGHT)
 	for seed in SEEDS:
 		var lv := _level(1000 + seed)
 		var model := Reach.new(lv)

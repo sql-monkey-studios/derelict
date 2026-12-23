@@ -181,10 +181,16 @@ func test_player_weight() -> void:
 	check(is_equal_approx(p.weight, 0.4), "8/20 kg -> weight 0.4 (got %s)" % p.weight)
 	inv.auto_place(item(&"alien_alloy"))
 	inv.auto_place(item(&"alien_alloy"))
-	check(is_equal_approx(p.weight, 1.0), "over max carry clamps to 1")
+	check(is_equal_approx(p.weight, 1.2), "24/20 kg -> weight 1.2, over the limit (got %s)" % p.weight)
+	var armor := ArmorSet.new()
+	p.armor = armor
+	armor.wear(item(&"plate")) # 8 kg worn: 32/20 kg
+	check(is_equal_approx(p.weight, 1.5), "bag plus armor far over max carry caps at 1.5 (got %s)" % p.weight)
+	armor.take_off(&"chest")
+	check(is_equal_approx(p.weight, 1.2), "taking the armor off comes back to 1.2 (got %s)" % p.weight)
 	p.inventory = null
 	inv.auto_place(item(&"ammo"))
-	check(is_equal_approx(p.weight, 1.0), "detached inventory no longer drives weight")
+	check(is_equal_approx(p.weight, 1.2), "detached inventory no longer drives weight")
 	p.free()
 
 
@@ -318,7 +324,7 @@ func test_zero_max_carry() -> void:
 		check(is_equal_approx(p.weight, 0.0), "cap %s: empty -> weight 0" % cap)
 		var pistol := item(&"pistol")
 		inv.auto_place(pistol)
-		check(is_equal_approx(p.weight, 1.0), "cap %s: carrying -> weight 1" % cap)
+		check(is_equal_approx(p.weight, 1.5), "cap %s: carrying -> the worst weight, 1.5" % cap)
 		inv.remove(pistol)
 		check(is_equal_approx(p.weight, 0.0), "cap %s: emptied -> weight 0" % cap)
 		p.free()

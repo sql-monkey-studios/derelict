@@ -17,6 +17,8 @@ signal items_used(item_id: StringName, units: int)
 const STAND_SIZE := Vector2(10, 28)
 const CROUCH_SIZE := Vector2(10, 14)
 const MAX_SLOTS := 3
+## Carried / capacity at which the jump is at its worst (#774): heavier loads cost nothing more.
+const OVERLOAD_WEIGHT := 1.5
 ## Mouse wheel / trackpad switching (#59): at most one step per this many ms; a pan gesture steps once its accumulated
 ## vertical delta reaches PAN_STEP.
 const WHEEL_REPEAT_MSEC := 80
@@ -56,13 +58,13 @@ const PAD_AIM_RADIUS := 80.0
 @export var ladder_snap_speed := 240.0
 
 @export_group("Weight")
-## 0 = empty-handed, 1 = maximum haul. Adjust live with [ and ].
-@export_range(0.0, 1.0, 0.05) var weight := 0.0
-## Jump velocity multiplier at weight 1 (apex height scales with its square).
+## 0 = empty-handed, 1 = at the carry limit, up to OVERLOAD_WEIGHT past it (#774). Adjust live with [ and ].
+@export_range(0.0, OVERLOAD_WEIGHT, 0.05) var weight := 0.0
+## Jump velocity multiplier at weight OVERLOAD_WEIGHT, the worst case (apex height scales with its square).
 @export var heavy_jump_factor := 0.7
-## Climb speed multiplier at weight 1.
+## Climb speed multiplier at weight 1 and above.
 @export var heavy_climb_factor := 0.45
-## Run speed multiplier at weight 1.
+## Run speed multiplier at weight 1 and above.
 @export var heavy_run_factor := 0.85
 @export var weight_step := 0.1
 ## Carried kg that maps to weight 1 when an inventory is attached.
@@ -132,6 +134,7 @@ var looting := false
 var reload_progress := 0.0 # 0..1 while reloading
 var crouching := false
 var on_ladder := false
+var _off_ladder := false # left a ladder and has not touched a floor since (is_ladder_camper)
 var aim_angle := 0.0
 ## True once the right stick has aimed while the pad is active; the (still) mouse is ignored until the
 ## keyboard/mouse is used again.
@@ -224,17 +227,31 @@ func set_level(l: Level) -> void:
 
 # --- derived tunables -----------------------------------------------------
 
+## What the carried weight leaves of the jump velocity: it falls all the way to OVERLOAD_WEIGHT (#774).
+func jump_factor() -> float:
+	return lerpf(1.0, heavy_jump_factor, clampf(weight / OVERLOAD_WEIGHT, 0.0, 1.0))
+
+
+## Climb and run stop getting worse at the carry limit (weight 1).
+func climb_factor() -> float:
+	return lerpf(1.0, heavy_climb_factor, minf(weight, 1.0))
+
+
+func run_factor() -> float:
+	return lerpf(1.0, heavy_run_factor, minf(weight, 1.0))
+
+
 func jump_velocity() -> float:
-	var v := sqrt(2.0 * gravity * jump_height) * lerpf(1.0, heavy_jump_factor, weight)
+	var v := sqrt(2.0 * gravity * jump_height) * jump_factor()
 	return v * ArmorSet.SPRING_MULT if has_perk(&"spring") else v
 
 
 func climb_velocity() -> float:
-	return climb_speed * lerpf(1.0, heavy_climb_factor, weight)
+	return climb_speed * climb_factor()
 
 
 func max_run_speed() -> float:
-	var s := run_speed * lerpf(1.0, heavy_run_factor, weight)
+	var s := run_speed * run_factor()
 	s = s * crouch_speed_mult if crouching else s
 	return s * MED_SPEED_MULT if med_using or equipping else s
 
@@ -295,10 +312,10 @@ func audible_range() -> float:
 
 func _sync_weight() -> void:
 	if carry_capacity() > 0.0:
-		weight = clampf(carried_kg() / carry_capacity(), 0.0, 1.0)
+		weight = clampf(carried_kg() / carry_capacity(), 0.0, OVERLOAD_WEIGHT)
 	else:
 		var empty := (inventory == null or inventory.items().is_empty()) and (armor == null or armor.pieces().is_empty())
-		weight = 0.0 if empty else 1.0
+		weight = 0.0 if empty else OVERLOAD_WEIGHT
 
 
 ## Whatever dealt the last hit (a mob, a grenade...), kept for the raid summary's killer (#139). Null = unknown.
@@ -396,9 +413,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not DebugGate.on():
 		return
 	if event.is_action_pressed("weight_up"):
-		weight = clampf(snappedf(weight + weight_step, 0.05), 0.0, 1.0)
+		weight = clampf(snappedf(weight + weight_step, 0.05), 0.0, OVERLOAD_WEIGHT)
 	elif event.is_action_pressed("weight_down"):
-		weight = clampf(snappedf(weight - weight_step, 0.05), 0.0, 1.0)
+		weight = clampf(snappedf(weight - weight_step, 0.05), 0.0, OVERLOAD_WEIGHT)
 
 
 ## One wheel (or trackpad) step, ignored while looting and dropped if it follows the previous one by less than WHEEL_REPEAT_MSEC.
@@ -605,6 +622,8 @@ func _normal_physics(delta: float) -> void:
 	var fall_speed := velocity.y
 	move_and_slide()
 	_floor = is_on_floor()
+	if _floor:
+		_off_ladder = false
 	if _move_sfx():
 		_sfx_after_move(grounded, fall_speed, delta)
 
@@ -636,6 +655,7 @@ func _grab_ladder() -> void:
 
 func _release_ladder() -> void:
 	on_ladder = false
+	_off_ladder = not is_on_floor()
 	if _drop_timer <= 0.0:
 		_collide_platforms(true)
 
@@ -671,6 +691,12 @@ func _ladder_physics(delta: float) -> void:
 		_release_ladder() # climbed off the top or slid off the bottom
 	elif is_on_floor() and (v > 0.0 or (dir != 0.0 and v == 0.0)):
 		_release_ladder() # reached the bottom, or walked off
+
+
+## On a ladder, or off one (a hop, a fall) with no floor touched since: what melee mobs cannot be cheesed by (#775).
+## Not in get_move_state: only a mob reads it, and mobs run where the avatar is authoritative (offline, server).
+func is_ladder_camper() -> bool:
+	return on_ladder or _off_ladder
 
 
 func _can_stand(offset := Vector2.ZERO) -> bool:
@@ -1454,6 +1480,7 @@ func throw_grenade(speed := -1.0, stack: ItemStack = null) -> Grenade:
 	items_used.emit(s.def.id, 1)
 	var dir := Vector2.from_angle(aim_angle)
 	var g := Grenade.new()
+	g.thrower = self
 	get_parent().add_child(g)
 	g.global_position = global_position + shoulder_local()
 	g.velocity = dir * speed

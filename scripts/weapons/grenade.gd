@@ -29,6 +29,8 @@ const GROUP := &"damageable"
 var velocity := Vector2.ZERO
 var age := 0.0
 var exploded := false
+## The avatar that threw it, or null: a melee mob shrugs off a blast whose thrower is out of its reach (#775).
+var thrower: Player = null
 
 
 ## Throw speed after holding the Throw key for `held` seconds (#183): MIN_SPEED at 0, rising linearly to MAX_SPEED at

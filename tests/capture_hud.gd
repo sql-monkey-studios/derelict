@@ -1,7 +1,8 @@
 extends SceneTree
 ## Windowed captures of the HUD (#119). Needs a display:
 ##   godot --path . -s tests/capture_hud.gd
-## Saves test-results/hud-full/, hud-damaged/ (mid damage flash), hud-heal/ (heal tick) and hud-overloaded/ screenshot.png.
+## Saves test-results/hud-full/, hud-damaged/ (mid damage flash), hud-heal/ (heal tick), hud-overloaded/ (at the
+## limit) and hud-overload-max/ (the worst load, Player.OVERLOAD_WEIGHT) screenshot.png.
 
 const MAIN_SCENE := preload("res://scenes/main.tscn")
 
@@ -52,5 +53,11 @@ func capture() -> void:
 	p.weight = 1.0
 	await settle(60)
 	save("hud-overloaded")
+	var alloy := ItemRegistry.get_def(&"alien_alloy") # a real haul, so the kg readout matches the penalty (#774)
+	while p.weight < Player.OVERLOAD_WEIGHT and p.inventory.auto_place(ItemStack.new(alloy)):
+		pass
+	check(is_equal_approx(p.weight, Player.OVERLOAD_WEIGHT), "the bag is loaded to the worst weight (%.2f)" % p.weight)
+	await settle(3)
+	save("hud-overload-max")
 	main.queue_free()
 	await settle(2)

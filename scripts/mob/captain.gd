@@ -158,6 +158,15 @@ func vent_crawlers() -> Array[Crawler]:
 	return _vent_crawlers
 
 
+func melee_reach() -> float:
+	return body_size.y
+
+
+## A swipe, wind-up or dash finishes before it gives an unreachable target up.
+func _busy() -> bool:
+	return action != Action.IDLE
+
+
 func take_damage(amount: float, dir: Vector2 = Vector2.ZERO, at: Vector2 = Vector2.ZERO, source: Node = null) -> void:
 	if state == State.DEAD:
 		return
@@ -247,7 +256,10 @@ func _fight(delta: float) -> void:
 			state = State.PATROL
 			return
 	var d := target.global_position - global_position
-	var attack := choose_attack(phase, d.length()) if seen and _attack_cd <= 0.0 else Attack.NONE
+	var reach := d.length()
+	if target.is_ladder_camper() and absf(d.x) <= SWIPE_RANGE and absf(d.y) < body_size.y:
+		reach = minf(reach, SWIPE_RANGE) # the swipe lands there, so it swipes: a low ladder is no safe spot (#775)
+	var attack := choose_attack(phase, reach) if seen and _attack_cd <= 0.0 else Attack.NONE
 	match attack:
 		Attack.SWIPE:
 			velocity.x = 0.0

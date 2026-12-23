@@ -21,6 +21,8 @@ const MASK_WORLD := Layers.WORLD
 const MASK_FLOOR := Layers.WORLD | Layers.PLATFORM
 const BULLET_MASK := Layers.WORLD | Layers.PLAYER
 const COVER_STEP := 8.0
+## A walk home that gets no closer for this long is given up (#775): a door that will not open, a hop that fails.
+const HOME_STALL_TIME := 2.0
 ## How long a heard sound keeps a mob in ALERT with nothing in sight.
 const HEARD_TIME := 4.0
 ## Flashlight notice rule (#61), see notice_range_for.
@@ -50,6 +52,8 @@ const DARK_NOTICE_MULT := 0.6
 @export var fight_range := 300.0
 ## Gives up and patrols again after this long without sight of the player.
 @export var lose_sight_time := 4.0
+## A melee mob gives a target it cannot reach (out_of_reach) this long before it walks back to its start (#775).
+@export var unreached_time := 1.0
 ## Opens a closed door that blocks its patrol (#45). Crawlers can't.
 @export var can_open_doors := true
 
@@ -94,6 +98,11 @@ var _cover_x := NAN
 var _flash := 0.0
 var _shake := 0.0
 var _blast_soak_now := -1.0 # >= 0 only inside take_blast_damage
+var _home := Vector2.INF # its starting spot: where it first stood (INF until then)
+var _returning := false # walking back to _home in PATROL, deaf to sounds (#775)
+var _home_closest := INF # nearest the walk home has come
+var _home_stalled := 0.0 # seconds since it last came closer
+var _unreached := 0.0 # seconds its target has been out of reach in FIGHT
 ## Whatever dealt the last hit (a player, a grenade...); on death it names the killer (#266, see killer()).
 var last_damage_source: Node = null
 
@@ -111,10 +120,50 @@ func damage_center() -> Vector2:
 	return global_position + Vector2(0, -15)
 
 
+## Vertical reach of a melee attack (feet to feet). 0 = ranged: never out of reach of anyone (#775).
+func melee_reach() -> float:
+	return 0.0
+
+
+## True when this melee mob cannot get at `p`: a ladder camper, a reach or more above or below it (#775).
+func out_of_reach(p: Player) -> bool:
+	var reach := melee_reach()
+	return reach > 0.0 and p != null and p.is_ladder_camper() and absf(p.global_position.y - global_position.y) >= reach
+
+
+## True when a hit from `source` does nothing: its player (a grenade's thrower) is out of reach, so camping on a ladder
+## cannot wear a melee mob down (#775). CombatFeedback and Projectile ask before reporting a hit.
+func shrugs(source: Node) -> bool:
+	var who: Variant = source
+	if source is Grenade:
+		who = (source as Grenade).thrower
+	return is_instance_valid(who) and who is Player and out_of_reach(who)
+
+
+## A shrugged hit: it thuds like a wall (no flash, no fight), and a mob that was not fighting heads home, unless it
+## notices a player it can get at: shooting from a ladder must not keep it off a teammate. One already walking home is
+## not sent again, so more shots cannot hold off its stall timer and keep it deaf.
+func _shrug() -> void:
+	Sfx.play_at(&"impact_wall", centre_global())
+	var idle := (state == State.PATROL and not _returning) or state == State.ALERT
+	if idle and _nearest_noticed() == null:
+		_head_home()
+
+
+## Drops whatever it was doing and walks back to its starting spot.
+func _head_home() -> void:
+	state = State.PATROL
+	_returning = _home != Vector2.INF
+	_home_closest = INF
+	_home_stalled = 0.0
+	_alert = 0.0
+	_heard = 0.0
+
+
 ## A loud sound at `at` (a grenade): a patrolling mob turns toward it and goes ALERT for HEARD_TIME even with no
-## target in sight. Mobs already fighting or retreating are left as they are; the dead hear nothing.
+## target in sight. Mobs already fighting, retreating or walking home are left as they are; the dead hear nothing.
 func hear(at: Vector2) -> void:
-	if state == State.DEAD:
+	if state == State.DEAD or _returning:
 		return
 	_heard = HEARD_TIME
 	_heard_at = at
@@ -160,6 +209,9 @@ func centre_global() -> Vector2:
 func take_damage(amount: float, dir: Vector2 = Vector2.ZERO, at: Vector2 = Vector2.ZERO, source: Node = null) -> void:
 	if state == State.DEAD:
 		return
+	if shrugs(source):
+		_shrug()
+		return
 	last_damage_source = source
 	hp -= amount * (1.0 - (soak if _blast_soak_now < 0.0 else _blast_soak_now))
 	_flash = 0.07
@@ -192,14 +244,19 @@ func _physics_process(delta: float) -> void:
 	match state:
 		State.PATROL:
 			_listen_footsteps()
-			_patrol()
+			if _returning:
+				_walk_home(delta)
+			else:
+				_patrol()
 			if _notice_target():
+				_returning = false
 				_alert = 0.0
 				state = State.ALERT
 		State.ALERT:
 			velocity.x = 0.0
 			_heard = maxf(_heard - delta, 0.0)
-			if not _sees_target(_notice_px()) and not _notice_target():
+			var seen := _sees_target(_notice_px()) and not out_of_reach(target)
+			if not seen and not _notice_target():
 				if _heard <= 0.0:
 					state = State.PATROL
 			else:
@@ -208,7 +265,8 @@ func _physics_process(delta: float) -> void:
 				if _alert >= reaction_time:
 					_enter_fight()
 		State.FIGHT:
-			_fight(delta)
+			if not _give_up_unreachable(delta):
+				_fight(delta)
 		State.RETREAT:
 			_retreat(delta)
 		State.DEAD:
@@ -216,6 +274,8 @@ func _physics_process(delta: float) -> void:
 	var g := gravity * (fall_gravity_mult if velocity.y > 0.0 else 1.0)
 	velocity.y = minf(velocity.y + g * delta, max_fall_speed)
 	move_and_slide()
+	if _home == Vector2.INF and is_on_floor():
+		_home = global_position
 	queue_redraw()
 
 
@@ -231,6 +291,8 @@ func _patrol() -> void:
 
 
 func _enter_fight() -> void:
+	_returning = false
+	_unreached = 0.0
 	state = State.FIGHT
 	_unseen = 0.0
 	_cooldown = draw_time
@@ -261,6 +323,55 @@ func _fight(delta: float) -> void:
 	_shoot()
 	_burst_left -= 1
 	_cooldown = burst_interval if _burst_left > 0 else burst_cooldown
+
+
+## FIGHT, before _fight: once the target has been out of reach for unreached_time (and no attack is under way), it turns
+## to another player it notices, else heads home. True when it left the fight this tick.
+func _give_up_unreachable(delta: float) -> bool:
+	if not _target_alive() or not out_of_reach(target):
+		_unreached = 0.0
+		return false
+	_unreached += delta
+	if _unreached < unreached_time or _busy():
+		return false
+	_unreached = 0.0
+	if _repick():
+		return false
+	velocity.x = 0.0
+	_head_home()
+	return true
+
+
+## True during an attack that giving up must not cut short.
+func _busy() -> bool:
+	return false
+
+
+## One tick of the walk back to its starting spot; it patrols from there, or from wherever something stops it.
+func _walk_home(delta: float) -> void:
+	var dx := _home.x - global_position.x
+	if absf(dx) <= _home_closest - 1.0:
+		_home_closest = absf(dx)
+		_home_stalled = 0.0
+	else:
+		_home_stalled += delta
+	if absf(dx) < 2.0 or _home_stalled >= HOME_STALL_TIME:
+		velocity.x = 0.0
+		_returning = false
+		return
+	facing = signf(dx)
+	if not _step_home(facing):
+		velocity.x = 0.0
+		_returning = false
+
+
+## Walks one tick toward home in dir; false when a wall or ledge it cannot pass is in the way.
+func _step_home(dir: float) -> bool:
+	if is_on_floor() and _blocked(global_position.x, dir):
+		velocity.x = 0.0
+		return _open_door_ahead(dir)
+	velocity.x = dir * patrol_speed
+	return true
 
 
 func _enter_retreat() -> void:
@@ -385,7 +496,7 @@ func _nearest_noticed(skip: Player = null) -> Player:
 	var best: Player = null
 	var best_d := INF
 	for p in targets:
-		if p == skip or not _live(p):
+		if p == skip or not _live(p) or out_of_reach(p):
 			continue
 		var d := p.global_position.distance_to(global_position)
 		if d < best_d and _sees_from(eye_global(), _notice_px_for(p), p):
@@ -518,9 +629,19 @@ func _find_cover(dir: float) -> float:
 	return NAN
 
 
+## Where a shot from `origin` is aimed: the target's body centre, or its shoulder when the world is in the way of the
+## centre (only its head shows, e.g. on a ladder in a hatch).
+func _aim_point(origin: Vector2) -> Vector2:
+	var centre := target.global_position + Vector2(0, -14)
+	var q := PhysicsRayQueryParameters2D.create(origin, centre, MASK_WORLD)
+	if get_world_2d().direct_space_state.intersect_ray(q).is_empty():
+		return centre
+	return target.global_position + target.shoulder_local()
+
+
 func _shoot() -> void:
 	var origin := global_position + SHOULDER
-	var aim := (target.global_position + Vector2(0, -14) - origin).angle()
+	var aim := (_aim_point(origin) - origin).angle()
 	var dir := Vector2.from_angle(aim + deg_to_rad(randf_range(-spread_deg, spread_deg)))
 	var muzzle := origin + dir * MUZZLE_DISTANCE
 	var b := Projectile.new()

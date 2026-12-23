@@ -164,7 +164,7 @@ func test_every_map_has_exactly_one_lair_on_the_bottom_floor() -> void:
 
 func test_the_captain_is_reachable_on_every_map() -> void:
 	var empty := await Reach.measure_jump(self, 0.0)
-	var full := await Reach.measure_jump(self, 1.0)
+	var full := await Reach.measure_jump(self, Player.OVERLOAD_WEIGHT)
 	for seed in SEEDS:
 		var lv := Level.new()
 		lv.layout_seed = 2000 + seed

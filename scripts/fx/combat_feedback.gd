@@ -40,6 +40,8 @@ static func reset() -> void:
 static func on_hit(target: Object, at: Vector2, damage: float, killed: bool, shooter: Object) -> void:
 	if shooter == null or not (shooter is Player):
 		return
+	if target != null and target.has_method("shrugs") and target.call("shrugs", shooter):
+		return # a hit that did nothing (#775) is not reported as one
 	show_hit(killed)
 	var parent: Node = (target as Node).get_parent() if target is Node else null
 	if parent == null:

@@ -144,6 +144,11 @@ func test_debug_weight_keys_gated() -> void:
 	root.get_node("/root/Debug").enabled = true
 	p._unhandled_input(action_event("weight_up"))
 	check(p.weight > 0.0, "weight_up works when the debug gate is on")
+	for i in 20:
+		p._unhandled_input(action_event("weight_up"))
+	check(is_equal_approx(p.weight, 1.5), "weight_up runs past the limit and stops at 1.5 (%.2f)" % p.weight)
+	p._unhandled_input(action_event("weight_down"))
+	check(is_equal_approx(p.weight, 1.4), "weight_down steps back from there (%.2f)" % p.weight)
 	root.get_node("/root/Debug").enabled = false
 	var before := p.weight
 	p._unhandled_input(action_event("weight_down"))
