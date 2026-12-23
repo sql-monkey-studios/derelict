@@ -100,6 +100,8 @@ func _initialize() -> void:
 	Profile.save_path = TMP
 	await test_unticked_by_default()
 	await test_stop_button()
+	await test_stop_click_is_not_a_shot()
+	await test_badge_clear_of_the_hud()
 	await test_call_that_ends()
 	await test_hub_full()
 	await test_call_full()
@@ -128,6 +130,16 @@ func click(c: Control) -> void:
 		e.global_position = e.position
 		Input.parse_input_event(e)
 		Input.flush_buffered_events()
+
+
+func mouse(at: Vector2, pressed: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.pressed = pressed
+	e.position = at
+	e.global_position = at
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
 
 
 func settle() -> void:
@@ -242,6 +254,40 @@ func test_stop_button() -> void:
 	check(not box().button_pressed and not _rec.consented() and not stop_button().is_visible_in_tree(),
 			"the box unticks and the badge goes")
 	check(_link.is_confirmed(), "the call itself goes on")
+	await teardown()
+
+
+## Fire is polled from Input, which a button taking the click does not stop: the Stop click must be kept off the gun.
+func test_stop_click_is_not_a_shot() -> void:
+	await setup()
+	await record()
+	_menu.close()
+	await settle()
+	var player: Player = _scene.get_node("Player")
+	var fire_bits := NetInput.FIRE_HELD | NetInput.FIRE_PRESSED
+	var ammo := player.ammo
+	var at := root.get_final_transform() * stop_button().get_global_rect().get_center()
+	mouse(at, true)
+	check(NetInput.sample_controls(player).buttons & fire_bits == 0, "pressing Stop: the frame carries no fire")
+	for i in 10:
+		await physics_frame
+	check(player.ammo == ammo, "and no shot while it is held")
+	mouse(at, false)
+	await settle()
+	check(not _rec.is_recording(), "the click still stops the recording")
+	for i in 3:
+		await physics_frame
+	mouse(root.get_final_transform() * Vector2(100, 200), true)
+	check(NetInput.sample_controls(player).buttons & NetInput.FIRE_HELD != 0, "the next click fires again")
+	mouse(root.get_final_transform() * Vector2(100, 200), false)
+	await teardown()
+
+
+func test_badge_clear_of_the_hud() -> void:
+	await setup()
+	await record()
+	check(stop_button().get_global_rect().position.y >= CallLink.BADGE_TOP,
+			"REC and Stop sit below the timer and the minimap")
 	await teardown()
 
 

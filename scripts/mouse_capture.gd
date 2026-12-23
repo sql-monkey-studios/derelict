@@ -6,11 +6,13 @@ extends RefCounted
 
 static var captured := true
 static var _swallow_fire := false
+static var _click_taken := false
 
 
 static func reset() -> void:
 	captured = true
 	_swallow_fire = false
+	_click_taken = false
 	_apply()
 
 
@@ -53,6 +55,18 @@ static func can_fire() -> bool:
 			return false
 		_swallow_fire = false
 	return true
+
+
+## A button over the game took this click (the call recorder's Stop, #790): it is not the trigger.
+static func take_click() -> void:
+	_click_taken = true
+
+
+## True while that click is still down, or was pressed this tick.
+static func click_taken() -> bool:
+	if _click_taken and not Input.is_action_pressed("fire") and not Input.is_action_just_pressed("fire"):
+		_click_taken = false
+	return _click_taken
 
 
 static func _apply() -> void:

@@ -11,7 +11,8 @@ better gear, ally up (or don't), and reach an extract before someone takes it al
 
 Desktop client presets live in `export_presets.cfg` (Windows Desktop, macOS, Linux x86_64). They ship the whole game and
 leave out `tests/`, `docs/`, `tools/` and `test-results/`. Install the Godot 4.6 export templates first (Editor >
-Manage Export Templates, or the `.tpz` from godotengine.org). Output goes to `build/` (git-ignored).
+Manage Export Templates, or the `.tpz` from godotengine.org). Output goes to `build/` (git-ignored). Run
+`bash tools/fetch_call_recorder.sh` first (it needs `unzip`): without it a build has no screen recording for dev calls.
 
 ```
 mkdir -p build

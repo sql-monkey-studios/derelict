@@ -1400,7 +1400,7 @@ Source: grill Q68, Q69, Q73.
   joins, and the game's state lands beside the call notes on the hub (game id `derelict`, the same hub contract as match3).
   Nothing is sent without a typed code, the code is not saved across launches, and a dedicated server never joins.
   `CallLink` (autoload `CallFeed`) is the transport; `CallState` reads the current scene without changing it and queues
-  `scene`, `round_start`, `round_end` and, every 30 s if changed, `snapshot` events. Only game state is sent (build,
+  `scene`, `round_start`, `round_end` and, every 30 s if changed, `snapshot` events. These events carry only game state (build,
   scene, mode, health, weapon, ammo, load, time left, kills, result, exit, killer label, item value, ship speed): no
   player id, server address, credential, file path or free text beyond the typed name. It stays joined across scenes;
   join and leave from the stash screen, the space map or a raid. While the Dev call page is open (or a text
@@ -1415,9 +1415,10 @@ Source: grill Q68, Q69, Q73.
   autoload entry: `CallFeed` makes the recorder as its own child when the addon is there, never on a dedicated server or
   a headless run. The Dev call page then has the recorder's box, "Also record the game screen (only the game, no
   sound)", unticked; neither it nor the code is saved. Recording needs both the hub's yes to the code and the tick (in
-  either order). `● REC` and Stop show at the top right, over the HUD, with a ring at the pointer; a pad cannot press
-  Stop and unticks the box instead. Leaving, a closed, unknown, full or refused call, and a full hub (HTTP 507) stop the
-  video and clear the box. Uploads are held during a raid of an online match (a session's first segment still goes). The
+  either order). `● REC` and Stop show at the top right, under the raid timer and the minimap, with a ring at the
+  pointer; the click on Stop never fires the gun; a pad cannot press Stop and unticks the box instead. Leaving, a closed, unknown, full or refused call, and a full hub (HTTP 507) stop the
+  video and clear the box. During a raid of an online match the recorder
+  holds uploads back, two finished segments at most (a session's first segment still goes); older ones upload. The
   call code is hidden on the page while joined, because the window is what is recorded. It works on the stash screen, in
   a raid and in space, offline and online.
 

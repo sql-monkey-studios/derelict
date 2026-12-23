@@ -40,6 +40,8 @@ const DEFAULT_RETRY_AFTER_S: int = 10
 const MAX_RETRY_AFTER_S: int = 3600
 const REQUEST_TIMEOUT_S: float = 15.0
 const RECORDER_PATH: String = "res://addons/call_recorder/call_recorder.gd"
+## Where the recorder's REC and Stop start: under the raid timer and the minimap, which the addon's corner would cover.
+const BADGE_TOP: float = 68.0
 
 const TEXT_OFF: String = "Not in a call"
 const TEXT_JOINING: String = "Joining..."
@@ -246,8 +248,20 @@ func adopt_recorder(node: Node) -> void:
 	recorder.connect("status_changed", _on_recorder_status)
 	recorder.connect("recording_changed", _on_recording_changed)
 	add_child(recorder)
+	_fit_badge(recorder)
 	if _joined:
 		_tell_recorder()
+
+
+## The addon's badge, moved clear of the HUD; its Stop takes the click, so that pressing it never fires the gun.
+static func _fit_badge(node: Node) -> void:
+	var stop := node.find_child("RecStop", true, false) as Button
+	if stop == null:
+		return # a fake, or an addon without the badge
+	stop.button_down.connect(MouseCapture.take_click)
+	var corner := (node.find_child("RecBadge", true, false) as Control).get_parent() as Control
+	corner.offset_bottom += BADGE_TOP - corner.offset_top
+	corner.offset_top = BADGE_TOP
 
 
 ## Uploads wait while this client is in a raid of an online match, so they do not take the line the match is using.

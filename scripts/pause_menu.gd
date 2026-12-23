@@ -379,6 +379,7 @@ func _add_slider(text: String, value01: float, cb: Callable) -> void:
 
 ## The line under the Dev call page's button: all of what joining sends.
 const CALL_SENDS := "Joining sends your name and game state (build, scene, mode, health, weapon, ammo, load, time left, kills, result, exit, what killed you, item value, ship speed) to the call. No account, server address or files."
+const CALL_SENDS_PICTURE := " With the recording box ticked, the game's picture is sent too."
 
 var _call_name: LineEdit
 var _call_code: LineEdit
@@ -409,7 +410,7 @@ func _build_dev_call() -> void:
 		_call_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_call_note.custom_minimum_size.x = 240
 		_body.add_child(_call_note)
-	var sends := _label(CALL_SENDS)
+	var sends := _label(CALL_SENDS + ("" if recorder == null else CALL_SENDS_PICTURE))
 	sends.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sends.custom_minimum_size.x = 240
 	sends.add_theme_color_override("font_color", Color(0.6, 0.65, 0.7))
