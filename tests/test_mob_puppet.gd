@@ -7,8 +7,7 @@ extends SceneTree
 ## Name no project class_name in this file: load() the scripts in _initialize, after the first frame (#797). Godot 4.6.2
 ## can segfault while exiting (exit 139, after every check passed) when a -s script makes the engine compile the mob
 ## classes before it has finished starting up, which a compile-time class reference or a load() in _init does. A script
-## that only read MobPuppet.FLASH_SEC and quit crashed in more than half of its runs under load; one that load()ed the
-## same scripts after the first frame never crashed in 120.
+## that only names MobPuppet.FLASH_SEC and quits crashes the same way under load.
 
 var _failures := 0
 var _checks := 0
