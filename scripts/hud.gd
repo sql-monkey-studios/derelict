@@ -161,7 +161,7 @@ func _process(delta: float) -> void:
 	_scav_label.visible = scav_hint.alpha() > 0.0
 	_update_weight_label(_player)
 	_update_debug_label(_player)
-	_crosshair.visible = MouseCapture.captured and not _player.quick.is_open()
+	_crosshair.visible = crosshair_shown(_player)
 	_crosshair.queue_redraw()
 	_raid_panel.queue_redraw()
 
@@ -308,30 +308,46 @@ static func draw_extract(panel: Control, zone_name: String, kind: String, fracti
 
 
 func _draw_crosshair() -> void:
-	var m := _crosshair.get_local_mouse_position().round()
-	if _player and _player.pad_aiming: # right-stick aim (#102): the crosshair sits on the stick's aim point
-		var screen := _player.get_viewport().get_canvas_transform() * _player.aim_target()
-		m = (_crosshair.get_global_transform_with_canvas().affine_inverse() * screen).round()
+	draw_crosshair(_crosshair, _player)
+
+
+## True while the crosshair stands in for the OS cursor: the game holds the mouse and `p` has no quick-use wheel open.
+static func crosshair_shown(p: Player) -> bool:
+	return MouseCapture.captured and not p.quick.is_open()
+
+
+## Where the crosshair sits on `canvas`: on the mouse, or on `p`'s right-stick aim point.
+static func crosshair_point(canvas: Control, p: Player) -> Vector2:
+	if p and p.pad_aiming: # right-stick aim (#102): the crosshair sits on the stick's aim point
+		var screen := p.get_viewport().get_canvas_transform() * p.aim_target()
+		return (canvas.get_global_transform_with_canvas().affine_inverse() * screen).round()
+	return canvas.get_local_mouse_position().round()
+
+
+## The crosshair with its hit markers, reload / med / armor / attachment rings and throw charge bar, drawn on `canvas`
+## for `p` (null: the bare crosshair) at crosshair_point. Shared with NetRaidHud.
+static func draw_crosshair(canvas: Control, p: Player) -> void:
+	var m := crosshair_point(canvas, p)
 	var c := Color(1, 1, 1, 0.9)
 	for d in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
-		_crosshair.draw_line(m + d * 3.0, m + d * 6.0, c, 1.0)
-	draw_hit_markers(_crosshair, m)
-	if _player and _player.reloading:
-		_crosshair.draw_arc(m, 9.0, -PI / 2.0, -PI / 2.0 + TAU * _player.reload_progress, 16, Color(1, 0.8, 0.3), 1.0)
-	if _player and _player.med_using:
-		_crosshair.draw_arc(m, 12.0, -PI / 2.0, -PI / 2.0 + TAU * _player.med_progress, 16, Color(0.3, 1.0, 0.4), 1.0)
-	if _player and _player.quick.charge > 0.0: # the grenade throw charge (#183): a thin bar under the crosshair
-		var cp := _player.throw_charge_progress()
-		_crosshair.draw_rect(Rect2(m + Vector2(-8, 10), Vector2(16, 2)), Color(0.15, 0.15, 0.15, 0.8))
-		_crosshair.draw_rect(Rect2(m + Vector2(-8, 10), Vector2(16.0 * cp, 2)), Color(1.0, 0.7, 0.2))
-	if _player and _player.equipping:
-		_crosshair.draw_arc(m, 12.0, -PI / 2.0, -PI / 2.0 + TAU * _player.equip_progress, 16, Color(0.4, 0.8, 1.0), 1.0)
-	if _player and _player.attaching: # an attachment swap (#380): the equip ring
-		_crosshair.draw_arc(m, 12.0, -PI / 2.0, -PI / 2.0 + TAU * _player.attach_progress, 16, Color(0.4, 0.8, 1.0), 1.0)
+		canvas.draw_line(m + d * 3.0, m + d * 6.0, c, 1.0)
+	draw_hit_markers(canvas, m)
+	if p and p.reloading:
+		canvas.draw_arc(m, 9.0, -PI / 2.0, -PI / 2.0 + TAU * p.reload_progress, 16, Color(1, 0.8, 0.3), 1.0)
+	if p and p.med_using:
+		canvas.draw_arc(m, 12.0, -PI / 2.0, -PI / 2.0 + TAU * p.med_progress, 16, Color(0.3, 1.0, 0.4), 1.0)
+	if p and p.quick.charge > 0.0: # the grenade throw charge (#183): a thin bar under the crosshair
+		var cp := p.throw_charge_progress()
+		canvas.draw_rect(Rect2(m + Vector2(-8, 10), Vector2(16, 2)), Color(0.15, 0.15, 0.15, 0.8))
+		canvas.draw_rect(Rect2(m + Vector2(-8, 10), Vector2(16.0 * cp, 2)), Color(1.0, 0.7, 0.2))
+	if p and p.equipping:
+		canvas.draw_arc(m, 12.0, -PI / 2.0, -PI / 2.0 + TAU * p.equip_progress, 16, Color(0.4, 0.8, 1.0), 1.0)
+	if p and p.attaching: # an attachment swap (#380): the equip ring
+		canvas.draw_arc(m, 12.0, -PI / 2.0, -PI / 2.0 + TAU * p.attach_progress, 16, Color(0.4, 0.8, 1.0), 1.0)
 
 
-## The hit and kill markers around the crosshair at `m` (CombatFeedback's timers), drawn on `canvas`. Shared with the
-## networked client's HUD (NetRaidHud, #269), which shows hit markers only (no kill marker: the server sends none).
+## The hit and kill markers around the crosshair at `m` (CombatFeedback's timers), drawn on `canvas` (part of
+## draw_crosshair). A networked client shows hit markers only (no kill marker: the server sends none).
 static func draw_hit_markers(canvas: Control, m: Vector2) -> void:
 	var c := Color(1, 1, 1, 0.9)
 	if CombatFeedback.hit_marker_active():
