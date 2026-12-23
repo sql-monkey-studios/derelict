@@ -3,16 +3,16 @@ extends SceneTree
 ## godot --headless --path . -s tests/test_net_attachment_swap.gd
 ## In process on tests/net_harness.gd (server S, clients A and B over real ENet on 127.0.0.1), seed 4242, no mobs. A
 ## logs in with an SMG, a scope and an extended mag in its raid bag. A's client builds the real LootPanel (the SMG in
-## focus) and sends real input to it. A swap is refused by making the server avatar busy with another swap first
-## (RaidIntents: STATE). The server closes the bag only when the swap starts (RaidIntents.apply); the panel sends no
-## close of its own.
+## focus) and sends real input to it. A swap is refused by making the server avatar busy with a reload first
+## (RaidIntents: STATE). A started swap leaves the bag open too (#773): neither the server nor the panel closes it.
 ##   (a) shift-click on the scope in the bag grid, refused: no swap, the server's bag and then A's stay open
 ##   (b) pad A on the scope, refused: the same
 ##   (c) the scope dropped on the OPT box with the mouse, refused: the same
-##   (d) with the avatar idle, a shift-click on the scope starts the swap and the bag closes (server and A)
+##   (d) with the avatar idle, a shift-click on the scope starts the swap and the bag stays open (server and A)
 ##   (e) the same by pad A, and (f) the same by dropping the held scope on the OPT box
 ##   (h) with the scope mounted and the avatar busy, a click on the filled OPT box is refused: bag open, scope stays
-##   (g) once the scope is mounted, a click on the filled OPT box with an empty hand starts the removal and closes the bag
+##   (g) once the scope is mounted, a click on the filled OPT box with an empty hand starts the removal, bag still open
+##   (i) fire in the open bag during a swap cancels nothing; a fresh press after closing does (#773)
 
 const NetHarness := preload("res://tests/net_harness.gd")
 const SEED := NetHarness.SEED
@@ -41,6 +41,7 @@ func _initialize() -> void:
 		await scenario_accepted(&"pad")
 		await scenario_accepted(&"drop")
 		await scenario_removal()
+		await scenario_fire_in_the_open_bag()
 	H.cleanup()
 	print("net attachment swap tests: %d checks, %d failed" % [H.checks, H.failures])
 	quit(1 if H.failures > 0 else 0)
@@ -183,12 +184,26 @@ func _gesture(how: StringName) -> void:
 			_mouse(c, false)
 
 
-## Makes the server avatar busy with a real swap (ext_mag on the SMG) so any other ATTACH is refused (STATE).
+## Makes the server avatar busy with a long reload so any ATTACH is refused (STATE). Not with another swap: A mirrors
+## that busy bit, and its panel then sends no repeat gesture at all (#773).
 func _make_busy() -> bool:
 	var av := H.avatar(a_id)
 	av.cancel_attach()
-	return check(av.start_attach(_server_stack(&"smg"), _server_stack(&"ext_mag"), Attachments.MAG),
-			"fixture: the server avatar is busy with another swap")
+	av.reloading = true
+	av._reload_timer = 60.0
+	return check(av.reloading and not av.attaching, "fixture: the server avatar is busy with a reload")
+
+
+func _end_busy() -> void:
+	H.avatar(a_id).reloading = false
+
+
+## After an accepted gesture: the server's bag and then A's mirrored bag stay open while the swap runs (#773).
+func _expect_open_while_swapping(what: String) -> void:
+	await H.ticks(MIRROR_TICKS) # a closed bag would have reached A by now
+	check(H.avatar(a_id).attaching, "%s: the swap is running" % what)
+	check(_server_looting().bag_open, "%s: the server's bag is still open" % what)
+	check(A.looting.bag_open and A.loot_panel.visible, "%s: A's bag is still open" % what)
 
 
 # --- scenarios --------------------------------------------------------------------------------------------------------
@@ -220,14 +235,16 @@ func scenario_refused(how: StringName) -> void:
 	check(_server_looting().intents_applied + _server_looting().intents_rejected == applied + _want(how).size(),
 			"(%s) the server took the intents" % how)
 	check(av.inventory.with_uid(scope_srv.uid).size() == 1, "(%s) the scope is still in the bag" % how)
-	av.cancel_attach()
+	_end_busy()
 	await _close_bag()
 
 
 func scenario_accepted(how: StringName) -> void:
-	print("-- accepted (%s): the swap starts and the bag closes" % how)
+	print("-- accepted (%s): the swap starts and the bag stays open" % how)
 	var av := H.avatar(a_id)
-	av.cancel_attach()
+	av.cancel_attach() # the last scenario's swap, if one is still running
+	if not await H.wait(func() -> bool: return not A.client.local.attaching, "A's mirror to show no swap"):
+		return
 	if not await _open_bag():
 		return
 	_focus_smg()
@@ -237,15 +254,18 @@ func scenario_accepted(how: StringName) -> void:
 	check(_actions() == _want(how), "(%s) A's panel sent exactly the ATTACH intent (%s)" % [how, _actions()])
 	check(await H.wait(func() -> bool: return av.attaching, "the server avatar to start the swap"),
 			"(%s) the server avatar starts the swap" % how)
-	check(await H.wait(func() -> bool: return not _server_looting().bag_open, "the server's bag to close"),
-			"(%s) the server's bag closes" % how)
-	check(await H.wait(func() -> bool: return not A.looting.bag_open and not A.loot_panel.visible, "A's bag to close"),
-			"(%s) A's bag closes with the server's" % how)
+	await _expect_open_while_swapping("(%s)" % how)
+	if how != &"drop": # #773: the same gesture again, with the swap mirrored on A
+		await _gesture(how)
+		await H.ticks(MIRROR_TICKS)
+		check(sent.is_empty(), "(%s) a repeat sends nothing (%s)" % [how, _actions()])
+		check(av.attaching and _server_stack(&"scope") != null,
+				"(%s) the swap runs on, the scope still in the bag" % how)
 
 
 ## The last accepted swap is left to run: the scope ends up mounted, then a click on the filled box removes it.
 func scenario_removal() -> void:
-	print("-- (g) removal: a click on the filled OPT box starts the swap and closes the bag")
+	print("-- (g) removal: a click on the filled OPT box starts the swap and the bag stays open")
 	var av := H.avatar(a_id)
 	var mounted := func() -> bool:
 		var g := _mirror(&"smg")
@@ -268,7 +288,7 @@ func scenario_removal() -> void:
 		check(_server_stack(&"smg").attachments.has(Attachments.OPTIC), "(h) the scope is still mounted")
 		check(lt.bag_open and A.looting.bag_open and A.loot_panel.visible, "(h) the bag is still open, server and A")
 		check(lt.intents_applied + lt.intents_rejected == applied + 1, "(h) the server took the removal intent")
-		av.cancel_attach()
+		_end_busy()
 		await H.ticks(MIRROR_TICKS)
 	sent.clear()
 	_mouse(c, true)
@@ -276,7 +296,41 @@ func scenario_removal() -> void:
 	check(_actions() == [RaidIntents.ATTACH], "(g) A's panel sent exactly the ATTACH intent (%s)" % [_actions()])
 	check(await H.wait(func() -> bool: return av.attaching, "the server avatar to start the removal"),
 			"(g) the server avatar starts the removal")
-	check(await H.wait(func() -> bool: return not _server_looting().bag_open, "the server's bag to close"),
-			"(g) the server's bag closes")
-	check(await H.wait(func() -> bool: return not A.looting.bag_open and not A.loot_panel.visible, "A's bag to close"),
-			"(g) A's bag closes with the server's")
+	await _expect_open_while_swapping("(g)")
+
+
+## #773: A's frames carry fire while the bag is open (a click on the panel): neither the server nor A's prediction
+## cancels the swap, nor while that press is still held after closing; a fresh press does, on both.
+func scenario_fire_in_the_open_bag() -> void:
+	print("-- (i) fire in the open bag during the swap")
+	var av := H.avatar(a_id)
+	av.cancel_attach() # (g)'s removal is still running: abort it, the scope stays mounted
+	await H.ticks(MIRROR_TICKS)
+	if not await _open_bag():
+		return
+	_focus_smg()
+	var c: Vector2 = A.loot_panel.att_rect(Attachments.SLOTS.find(Attachments.OPTIC)).get_center()
+	_mouse(c, true)
+	_mouse(c, false)
+	var both := func() -> bool: return av.attaching and A.client.local.attaching
+	if not check(await H.wait(both, "the removal to start, server and A"), "(i) the swap starts"):
+		return
+	A.client.input_override.buttons = NetInput.FIRE_HELD | NetInput.FIRE_PRESSED
+	await H.ticks(6)
+	A.client.input_override.buttons = NetInput.FIRE_HELD
+	await H.ticks(6)
+	check(av.attaching, "(i) fire with the bag open does not cancel the server's swap")
+	check(A.client.local.attaching, "(i) nor does A predict a cancel")
+	await _close_bag()
+	await H.ticks(6)
+	check(av.attaching and A.client.local.attaching, "(i) the press still held as the bag closed does not cancel it")
+	A.client.input_override.buttons = 0
+	await H.ticks(6)
+	A.client.input_override.buttons = NetInput.FIRE_HELD | NetInput.FIRE_PRESSED
+	await H.ticks(1)
+	check(not A.client.local.attaching, "(i) a fresh fire press after closing: A predicts the cancel")
+	check(await H.wait(func() -> bool: return not av.attaching, "the fresh press to cancel", 1.0),
+			"(i) and it cancels the server's swap")
+	check(_server_stack(&"smg").attachments.has(Attachments.OPTIC),
+			"(i) the scope is still mounted: cancelled, not completed")
+	A.client.input_override.buttons = 0

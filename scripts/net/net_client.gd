@@ -1181,10 +1181,13 @@ func _step_cosmetics(delta: float) -> void:
 ## spread, tagged with the frame's seq, no damage; the snapshot's own state overwrites the ammo.
 func _predict_shot(f: NetInput, delta: float) -> void:
 	_pred_cd = maxf(_pred_cd - delta, 0.0)
-	if local.attaching:
-		if not (f.fire_pressed() or f.jump_pressed() or f.up_pressed()):
-			return # #380 (BUSY_ATTACH): the server's swap fires nothing, held fire included
-		local.attaching = false # this frame cancels the server's swap (Player._update_attach), and the server fires; its OWN confirms
+	if local.attaching or local.equipping:
+		var fired := f.fire_pressed() and not local.looting # #773: in the open bag it is a click, and cancels nothing
+		if not (fired or f.jump_pressed() or f.up_pressed()):
+			return # #380 (BUSY_ATTACH, BUSY_EQUIP): the server's swap fires nothing, held fire included
+		# This frame cancels the server's swap (Player._update_attach / _update_equip), and the server fires; its OWN
+		# confirms. `equipping` is left for that OWN: it also sets the predicted movement speed.
+		local.attaching = false
 	var g := local.gun
 	if g == null or local.hp <= 0.0 or not f.fire_held() or not (g.auto or f.fire_pressed()):
 		return

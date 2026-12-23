@@ -16,6 +16,7 @@ var _checks := 0
 func _initialize() -> void:
 	await process_frame
 	await test_raid_loot_panel_fits_in_every_layout()
+	await test_box_labels_fit_their_boxes()
 	await test_stash_screen_controls_fit()
 	InputDevice.current = InputDevice.KBM
 	print("inventory fit tests: %d checks, %d failed" % [_checks, _failures])
@@ -99,6 +100,15 @@ func test_raid_loot_panel_fits_in_every_layout() -> void:
 				var r := Rect2(o, Vector2(g[i].width, g[i].height) * LootPanel.CELL)
 				check(inside(r, box), "%s: grid %d %s is inside the box %s" % [label, i, r, box])
 				check(inside(Rect2(o - Vector2(0, LootPanel.TITLE_H), Vector2(LootPanel.CELL, LootPanel.TITLE_H)), box), "%s: grid %d title is inside the box" % [label, i])
+			if l[3] == Vector2i.ZERO:
+				for i in ArmorSet.SLOTS.size():
+					var r := panel.slot_rect(i)
+					check(inside(r, box) and r.end.x <= lay.a.x,
+							"%s: armor box %d %s is inside the box, left of the bag" % [label, i, r])
+				for i in Attachments.SLOTS.size():
+					var r := panel.att_rect(i)
+					check(inside(r, box) and r.end.x <= lay.a.x,
+							"%s: attachment box %d %s is inside the box, left of the bag" % [label, i, r])
 			var hint_w := ThemeDB.fallback_font.get_string_size(panel._hint(), HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
 			var hint_r := Rect2(lay.hint_at - Vector2(0, 8), Vector2(hint_w, 8))
 			check(inside(hint_r, box), "%s: the hint line %s is inside the box %s" % [label, hint_r, box])
@@ -106,6 +116,35 @@ func test_raid_loot_panel_fits_in_every_layout() -> void:
 			r2.get_parent().remove_child(r2)
 			r2.free()
 			MouseCapture.reset()
+
+
+## #773: every armor and attachment label is drawn whole, centred inside its box, in the panel's font at size 8.
+func test_box_labels_fit_their_boxes() -> void:
+	var w := make_world(Inventory.new(10, 6), null)
+	var panel: LootPanel = w.panel
+	check((w.looting as Looting).open_bag(), "box labels: the bag opens")
+	await process_frame
+	panel.size = Vector2(640, 360)
+	var boxes := []
+	for i in ArmorSet.SLOTS.size():
+		boxes.append([panel.slot_rect(i), String(ArmorSet.SLOTS[i])])
+	for i in Attachments.SLOTS.size():
+		boxes.append([panel.att_rect(i), Attachments.SLOT_SHORT[Attachments.SLOTS[i]]])
+	for b: Array in boxes:
+		var r: Rect2 = b[0]
+		var text_w := ThemeDB.fallback_font.get_string_size(b[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
+		var at := LootPanel.label_pos(ThemeDB.fallback_font, r, b[1])
+		var left := at.x - r.position.x
+		var right := r.end.x - (at.x + text_w)
+		check(left >= 1.0 and right >= 1.0, "'%s' (%.0f px) fits inside its %.0f px box" % [b[1], text_w, r.size.x])
+		check(absf(left - right) <= 1.0, "'%s' is centred (%.0f px left, %.0f px right)" % [b[1], left, right])
+		var icon := LootPanel.icon_rect(r)
+		check(icon.size == Vector2(16, 16) and icon.get_center() == r.get_center(),
+				"the icon is centred in the '%s' box" % b[1])
+	var node := w.root as Node
+	node.get_parent().remove_child(node)
+	node.free()
+	MouseCapture.reset()
 
 
 ## Every visible control of the stash screen (grids, armor boxes, labels, buttons, trader and workbench columns).

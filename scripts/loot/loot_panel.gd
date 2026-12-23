@@ -18,9 +18,10 @@ const GAP := 24
 const PAD := 8
 const TITLE_H := 12
 const HINT_H := 12 # the controls hint line under the grids
-const SLOT := 24 # one armor slot box (#309); the four sit stacked vertically left of the bag grid
+const SLOT := 24 # one armor slot box's height (#309); the four sit stacked vertically left of the bag grid
+const SLOT_W := 32 # its width, the attachment boxes' too: the longest label, "boots", is 29 px in the font (#773)
 const SLOT_GAP := 2
-const ARMOR_COL := SLOT + 10 # the armor column's width, with its gap to the bag grid
+const ARMOR_COL := SLOT_W + 10 # the armor column's width, with its gap to the bag grid
 const ATT_LABEL_H := 10 # the "GUN" caption above the three attachment boxes (#380, under the four armor boxes)
 
 var looting: Looting
@@ -132,7 +133,7 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 		_tip.hide_tip()
 		if mb.button_index == MOUSE_BUTTON_LEFT and cursor.is_holding():
-			looting.wear_held(cursor, slot) # RaidIntents.apply closes the bag when the swap starts (#434)
+			looting.wear_held(cursor, slot)
 		return
 	var aslot := att_slot_at(mb.position)
 	if aslot != &"": # #380: a held attachment on its box mounts it; an empty hand on a filled box removes it
@@ -165,11 +166,13 @@ func _gui_input(event: InputEvent) -> void:
 			if mb.button_index == MOUSE_BUTTON_LEFT:
 				looting.transfer(s)
 		elif mb.button_index == MOUSE_BUTTON_LEFT:
+			if _locked_by_swap(s):
+				return
 			if s.def.is_attachment() and hit.grid == RaidIntents.GRID_BAG and _mount_on_focus(s): # #380
 				return
 			# #309: shift-click armor swaps it into its slot (2.5 s, a hit cancels); the bag grid only, pouch armor moves out
 			if ArmorSet.fits(s) and hit.grid == RaidIntents.GRID_BAG:
-				looting.wear(s) # RaidIntents.apply closes the bag when the swap starts (#434)
+				looting.wear(s)
 			else:
 				looting.bag_move(s)
 		else:
@@ -203,7 +206,7 @@ func att_origin() -> Vector2:
 
 ## Rect of attachment box `i` (Attachments.SLOTS order, muzzle first, top to bottom) in panel coordinates.
 func att_rect(i: int) -> Rect2:
-	return Rect2(att_origin() + Vector2(0, i * (SLOT + SLOT_GAP)), Vector2(SLOT, SLOT))
+	return Rect2(att_origin() + Vector2(0, i * (SLOT + SLOT_GAP)), Vector2(SLOT_W, SLOT))
 
 
 ## The attachment slot box under a panel point (&"" when none, or outside the bag view).
@@ -225,7 +228,7 @@ func _att_box_click(slot: StringName) -> void:
 		if cursor.held.def.is_attachment() and cursor.held.def.attach_slot == slot:
 			_mount_held(gun)
 	elif Attachments.mounted(gun, slot) != null:
-		looting.attach(gun, null, slot) # RaidIntents.apply closes the bag when the swap starts (#444)
+		looting.attach(gun, null, slot)
 
 
 ## Puts the held attachment back in its grid, then sends the timed mount on `gun`. False with the hand untouched when it
@@ -238,7 +241,7 @@ func _mount_held(gun: ItemStack) -> bool:
 		return false
 	if not looting.release_hold():
 		return false
-	return looting.attach(gun, held, held.def.attach_slot) # RaidIntents.apply closes the bag when it starts (#444)
+	return looting.attach(gun, held, held.def.attach_slot)
 
 
 ## Shift-click / pad A on an attachment in the bag: mount it on the gun in focus when it fits. False = not handled.
@@ -246,7 +249,14 @@ func _mount_on_focus(att: ItemStack) -> bool:
 	var gun := focus_gun()
 	if gun == null or not Attachments.fits(gun, att.def, att.def.attach_slot):
 		return false
-	return looting.attach(gun, att, att.def.attach_slot) # RaidIntents.apply closes the bag when it starts (#444)
+	return looting.attach(gun, att, att.def.attach_slot)
+
+
+## #773: the bag stays open during a swap, so a shift-click or pad A can name an item again, maybe the one being worn or
+## mounted. While any swap runs, armor and attachments stay where they are: a new swap is refused while busy, and the
+## quick-move it would fall back to could take the item away and cancel the running one.
+func _locked_by_swap(s: ItemStack) -> bool:
+	return player != null and (player.attaching or player.equipping) and (ArmorSet.fits(s) or s.def.is_attachment())
 
 
 # --- stack splitting (#179) -----------------------------------------------
@@ -367,7 +377,7 @@ func _armor_shown() -> bool:
 ## Rect of armor slot `i` (ArmorSet.SLOTS order, head first, top to bottom) in panel coordinates.
 func slot_rect(i: int) -> Rect2:
 	var l := layout()
-	return Rect2((l.armor as Vector2) + Vector2(0, i * (SLOT + SLOT_GAP)), Vector2(SLOT, SLOT))
+	return Rect2((l.armor as Vector2) + Vector2(0, i * (SLOT + SLOT_GAP)), Vector2(SLOT_W, SLOT))
 
 
 ## The armor slot under a panel point (&"" when none, or outside the bag view).
@@ -450,6 +460,17 @@ func _draw() -> void:
 	_draw_held()
 
 
+## Where an armor or attachment box's label starts (its baseline): centred across the box, on a whole pixel.
+static func label_pos(font: Font, r: Rect2, text: String) -> Vector2:
+	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
+	return r.position + Vector2(floorf((r.size.x - w) / 2.0), 15)
+
+
+## The 16 px item icon's rect, centred in an armor or attachment box.
+static func icon_rect(r: Rect2) -> Rect2:
+	return Rect2(r.get_center() - Vector2(8, 8), Vector2(16, 16))
+
+
 ## The four worn-armor boxes stacked down the left of the bag (#309): the piece in each, else the slot's name.
 func _draw_armor_slots(font: Font) -> void:
 	if not _armor_shown():
@@ -468,9 +489,10 @@ func _draw_armor_slots(font: Font) -> void:
 		draw_rect(r, edge, false, 1.0)
 		var worn: ItemStack = player.armor.piece(slot) if player != null and player.armor != null else null
 		if worn != null:
-			ItemIcons.draw_stack(self, worn, Rect2(r.position + Vector2(4, 4), Vector2(16, 16)), 8)
+			ItemIcons.draw_stack(self, worn, icon_rect(r), 8)
 		else:
-			draw_string(font, r.position + Vector2(2, 15), String(slot).substr(0, 4), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.45, 0.5, 0.55))
+			var text := String(slot) # the slot's full name (#773)
+			draw_string(font, label_pos(font, r, text), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.45, 0.5, 0.55))
 
 
 ## True when the gun in focus has no such slot: its box is drawn crossed out (the pistol takes no optic).
@@ -498,10 +520,10 @@ func _draw_attachment_slots(font: Font) -> void:
 		draw_rect(r, edge, false, 1.0)
 		var m := Attachments.mounted(gun, slot)
 		if m != null:
-			ItemIcons.draw(self, m, Rect2(r.position + Vector2(4, 4), Vector2(16, 16)))
+			ItemIcons.draw(self, m, icon_rect(r))
 		else:
-			draw_string(font, r.position + Vector2(2, 15), Attachments.SLOT_SHORT[slot],
-					HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.45, 0.5, 0.55))
+			var text: String = Attachments.SLOT_SHORT[slot]
+			draw_string(font, label_pos(font, r, text), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.45, 0.5, 0.55))
 		if slot_crossed_out(slot): # this gun has no such slot
 			draw_line(r.position + Vector2(2, 2), r.end - Vector2(2, 2), Color(0.9, 0.3, 0.3), 1.0)
 			draw_line(r.position + Vector2(r.size.x - 2, 2), r.position + Vector2(2, r.size.y - 2), Color(0.9, 0.3, 0.3), 1.0)
@@ -542,9 +564,9 @@ static func hint_text(bag: bool, pad: bool) -> String:
 # while the panel is open; the strip covers the server and the tick after the bag closes.
 # Left-stick motion still moves the player. No focus while keyboard/mouse is active, so Tab and Space are unchanged.
 # Weapon attachments (#380): in the bag, Left off the bag grid's first column moves the cursor onto the three attachment
-# boxes (pad_att); Up / Down walk them, Right or B returns to the grid. A on a filled box starts the removal swap and
-# closes the bag, as a click does; A on an empty box does nothing. A on an attachment in the bag mounts it on the gun in
-# focus (the cursor resting on a gun focuses it).
+# boxes (pad_att); Up / Down walk them, Right or B returns to the grid. A on a filled box starts the removal swap, as a
+# click does; A on an empty box does nothing. A on an attachment in the bag mounts it on the gun in focus (the cursor
+# resting on a gun focuses it). A swap leaves the bag open (#773).
 
 func _pad_focus(_device := 0) -> void:
 	queue_redraw() # the hint text follows the device (#152)
@@ -567,10 +589,12 @@ func _pad_gui_input(event: InputEvent) -> bool:
 	elif event.is_action_pressed(&"ui_accept"):
 		var s := _pad_stack()
 		if s != null and looting.bag_open:
-			if s.def.is_attachment() and s.owner_inventory == _bag() and _mount_on_focus(s): # #380
+			if _locked_by_swap(s):
+				pass # #773: a repeat during the swap leaves it where it is
+			elif s.def.is_attachment() and s.owner_inventory == _bag() and _mount_on_focus(s): # #380
 				pass
 			elif ArmorSet.fits(s) and RaidIntents.grid_name(looting, s.owner_inventory) == RaidIntents.GRID_BAG:
-				# #394: A on bag-grid armor wears it (shift-click's path); RaidIntents.apply closes the bag (#434)
+				# #394: A on bag-grid armor wears it (shift-click's path)
 				looting.wear(s)
 			else:
 				looting.bag_move(s)

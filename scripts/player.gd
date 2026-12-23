@@ -1236,7 +1236,7 @@ var equip_progress := 0.0 # 0..1 while equipping
 var _equip_stack: ItemStack
 var _equip_src: Inventory ## the grid _equip_stack started in (bag or pouch): completion needs it still there
 var _equip_timer := 0.0
-var _equip_fire_held := false ## fire was already down when the equip began (the ctrl-click): ignore it until released
+var _equip_fire_held := false ## fire down when the equip began, or in an open panel (#773): ignore it until released
 
 
 ## True if `stack` (armor in the bag or in a secure pouch) could be worn right now: the replaced piece must fit in the
@@ -1290,7 +1290,8 @@ func cancel_equip() -> void:
 	Sfx.play(&"med_cancel")
 
 
-## The armor equip on one tick of `frame` (default: see _combat_frame): a new fire press, or a jump or up press, cancels it.
+## The armor equip on one tick of `frame` (default: see _combat_frame): a new fire press, or a jump or up press, cancels
+## it. While a panel is open (`looting`) fire is a click on it, not a shot: it counts as down since before (#773).
 func _update_equip(delta: float, frame: NetInput = null) -> void:
 	if not equipping:
 		return
@@ -1298,6 +1299,8 @@ func _update_equip(delta: float, frame: NetInput = null) -> void:
 	var fire := f.fire_held()
 	if not fire:
 		_equip_fire_held = false
+	elif looting:
+		_equip_fire_held = true
 	if (fire and not _equip_fire_held) or f.jump_pressed() or f.up_pressed():
 		cancel_equip()
 		return
@@ -1326,7 +1329,8 @@ func _update_equip(delta: float, frame: NetInput = null) -> void:
 # --- attachment swap in a raid (#380) -----------------------------------
 # Built like the armor equip: simulation-side, the swap happens here when the timer runs out. While it runs the gun
 # does not fire, no reload, med or throw starts; a fresh fire press, a jump or up press, damage or death cancels it with
-# no change (fire already held when it started does not). No movement penalty. The HUD reads attaching / attach_progress.
+# no change (fire already held when it started, or pressed in an open panel, does not).
+# No movement penalty. The HUD reads attaching / attach_progress.
 # Offline the bag UI sends RaidIntents.ATTACH (Looting.attach), which validates and calls start_attach; a networked
 # server applies the same intent on its avatar. Out of a raid the stash screen uses Profile.attach / detach (instant).
 
@@ -1344,7 +1348,7 @@ var _attach_item: ItemStack ## null = a removal
 var _attach_src: Inventory ## the grid _attach_item was in at the start: the completion requires it still there
 var _attach_slot: StringName = &""
 var _attach_timer := 0.0
-var _attach_fire_held := false ## fire was already down when the swap began: ignore it until released
+var _attach_fire_held := false ## fire down when the swap began, or in an open panel (#773): ignore it until released
 var _att_keys: Array[String] = [] ## per held gun: the Attachments.key its stats were built with
 
 
@@ -1400,7 +1404,8 @@ func _end_attach() -> void:
 
 
 ## The swap on one tick of `frame` (default: see _combat_frame): a new fire press cancels it, and so does a jump or up
-## press after the first ATTACH_JUMP_GRACE s. On completion everything is checked again (the gun still in the bag, the
+## press after the first ATTACH_JUMP_GRACE s. While a panel is open (`looting`) fire is a click on it, not a shot: it
+## counts as down since before (#773). On completion everything is checked again (the gun still in the bag, the
 ## attachment still in the very grid it started in, room for what comes off); then the swap applies in one step, or
 ## nothing changes.
 func _update_attach(delta: float, frame: NetInput = null) -> void:
@@ -1410,6 +1415,8 @@ func _update_attach(delta: float, frame: NetInput = null) -> void:
 	var fire := f.fire_held()
 	if not fire:
 		_attach_fire_held = false
+	elif looting:
+		_attach_fire_held = true
 	var grace := ATTACH_TIME - _attach_timer < ATTACH_JUMP_GRACE # the pad A that started it may also read as jump
 	if (fire and not _attach_fire_held) or ((f.jump_pressed() or f.up_pressed()) and not grace):
 		cancel_attach()

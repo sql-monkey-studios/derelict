@@ -277,6 +277,7 @@ func scenario_wear() -> void:
 		elif av.equipping:
 			started = true
 	check(started, "the server avatar starts equipping the plate")
+	check(A.looting.bag_open and A.loot_panel.visible, "A's bag stays open during the swap (#773)")
 	check(started and held,
 			"the server avatar is still equipping %d ticks later (the A did not cancel it)" % WATCH_TICKS)
 	check(_no_hop(w), "the server avatar never hops (rose %s, top %.2f from %.2f)" % [w.rose, w.top, w.y0])
@@ -286,6 +287,7 @@ func scenario_wear() -> void:
 	await H.wait(func() -> bool: return not av.equipping, "the equip to finish", Player.EQUIP_TIME + 2.0)
 	var worn := av.armor.piece(slot)
 	check(worn != null and worn.uid == u, "the server avatar wears the plate after EQUIP_TIME")
+	A.looting.close_bag()
 	await H.wait(func() -> bool: return not A.looting.bag_open, "A's bag to close")
 
 

@@ -23,6 +23,8 @@ func _initialize() -> void:
 	await test_armor_slots_are_stacked_vertically_in_the_bag()
 	await test_dragging_armor_onto_its_slot_starts_the_timed_swap()
 	await test_shift_click_wears_armor_and_ctrl_click_no_longer_does()
+	await test_a_click_in_the_open_bag_does_not_cancel_a_swap()
+	await test_a_repeat_shift_click_during_an_armor_swap_moves_nothing()
 	Sfx.sink = null
 	print("bag tests: %d checks, %d failed" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -90,6 +92,25 @@ func click_at(pos: Vector2, button := MOUSE_BUTTON_LEFT, shift := true) -> void:
 		e.position = pos
 		e.global_position = pos
 		root.push_input(e)
+
+
+## A real left button press or release through Input, as a mouse sends it, on an empty corner of the panel: the panel
+## gets the click and "fire" reads it.
+func mouse_fire(pressed: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.pressed = pressed
+	e.position = Vector2(2, 2)
+	e.global_position = e.position
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
+
+func hover_at(pos: Vector2) -> void:
+	var e := InputEventMouseMotion.new()
+	e.position = pos
+	e.global_position = pos
+	root.push_input(e)
 
 
 func teardown(w: Dictionary) -> void:
@@ -309,7 +330,7 @@ func test_dragging_armor_onto_its_slot_starts_the_timed_swap() -> void: # #309
 	await frames(2)
 	check(p.equipping, "dropping the vest on the chest slot starts the swap")
 	check(panel.cursor.held == null and vest.owner_inventory == p.inventory, "the hand is empty and the vest is back in the bag until the swap ends")
-	check(p.armor.piece(&"chest") == null and not lt.bag_open, "nothing is worn yet and the bag closed")
+	check(p.armor.piece(&"chest") == null and lt.bag_open, "nothing is worn yet and the bag stays open (#773)")
 	p._equip_timer = 0.0 # the timer is the same one the old ctrl-click used: run it out
 	p._update_equip(0.1)
 	check(p.armor.piece(&"chest") == vest, "the swap completes into the chest slot")
@@ -341,4 +362,83 @@ func test_shift_click_wears_armor_and_ctrl_click_no_longer_does() -> void: # #30
 	click_at(cell_center(panel, vest)) # shift-click
 	await frames(2)
 	check(p.equipping and vest.owner_inventory == p.inventory, "shift-click on armor starts the timed swap")
+	await teardown(w)
+
+
+## #773: the click that works the open bag is also the fire button. It never cancels the running swap, nor does the same
+## press still held as the bag closes; a fresh press after closing does.
+func test_a_click_in_the_open_bag_does_not_cancel_a_swap() -> void:
+	for kind: String in ["armor", "attachment"]:
+		var w := make_world()
+		var lt: Looting = w.looting
+		var p: Player = w.player
+		var panel: LootPanel = w.panel
+		p.armor = ArmorSet.new()
+		var vest := ItemStack.new(ItemRegistry.get_def(&"vest"))
+		var rifle := ItemStack.new(ItemRegistry.get_def(&"rifle"))
+		var scope := ItemStack.new(ItemRegistry.get_def(&"scope"))
+		p.inventory.place(vest, Vector2i(2, 1))
+		p.inventory.place(rifle, Vector2i.ZERO)
+		p.inventory.place(scope, Vector2i(8, 3))
+		await frames(2)
+		lt.open_bag()
+		await process_frame
+		hover_at(cell_center(panel, rifle))
+		click_at(cell_center(panel, vest if kind == "armor" else scope))
+		var swapping := func() -> bool: return p.equipping if kind == "armor" else p.attaching
+		check(swapping.call() and lt.bag_open, "%s: the swap starts with the bag open" % kind)
+		await frames(2)
+		mouse_fire(true)
+		check(Input.is_action_pressed("fire"), "%s: fixture: the click reads as fire" % kind)
+		await frames(4)
+		check(swapping.call(), "%s: a click held in the open bag does not cancel the swap" % kind)
+		press(&"inventory")
+		await frames(4)
+		check(not lt.bag_open and swapping.call(), "%s: nor does that press, still held as the bag closes" % kind)
+		mouse_fire(false)
+		await frames(2)
+		check(swapping.call(), "%s: closing the bag did not cancel the swap" % kind)
+		mouse_fire(true)
+		await frames(2)
+		check(not swapping.call(), "%s: a fresh fire press after closing cancels it" % kind)
+		mouse_fire(false)
+		await teardown(w)
+
+
+## #773: the bag stays open during the swap, so the gesture can be repeated: the armor piece stays in the bag, and an
+## attachment that fits the gun in focus is left there too instead of quick-moving to the pouch.
+func test_a_repeat_shift_click_during_an_armor_swap_moves_nothing() -> void:
+	var w := make_world()
+	var lt: Looting = w.looting
+	var p: Player = w.player
+	var panel: LootPanel = w.panel
+	p.armor = ArmorSet.new()
+	var vest := ItemStack.new(ItemRegistry.get_def(&"vest"))
+	var rifle := ItemStack.new(ItemRegistry.get_def(&"rifle"))
+	var scope := ItemStack.new(ItemRegistry.get_def(&"scope"))
+	p.inventory.place(vest, Vector2i(2, 1))
+	p.inventory.place(rifle, Vector2i.ZERO)
+	p.inventory.place(scope, Vector2i(8, 3))
+	await frames(2)
+	lt.open_bag()
+	await process_frame
+	hover_at(cell_center(panel, rifle))
+	click_at(cell_center(panel, vest))
+	check(p.equipping, "shift-click on the vest starts the swap")
+	click_at(cell_center(panel, vest))
+	check(p.equipping and vest.owner_inventory == p.inventory,
+			"a repeat shift-click leaves the vest being worn in the bag")
+	click_at(cell_center(panel, scope))
+	check(p.equipping and not p.attaching and scope.owner_inventory == p.inventory,
+			"shift-click on a scope for the gun in focus during the armor swap leaves it in the bag")
+	p._equip_timer = 0.0
+	p._update_equip(0.1)
+	check(p.armor.piece(&"chest") == vest, "the armor swap completes")
+	var helmet := ItemStack.new(ItemRegistry.get_def(&"helmet"))
+	lt.pouch.place(helmet, Vector2i.ZERO)
+	await frames(1)
+	check(lt.wear(helmet), "a pouch helmet's swap starts")
+	click_at(panel.get_global_rect().position + panel.grid_origin(1) + Vector2(0.5, 0.5) * LootPanel.CELL)
+	check(p.equipping and helmet.owner_inventory == lt.pouch,
+			"a repeat shift-click leaves the pouch helmet being worn in the pouch")
 	await teardown(w)

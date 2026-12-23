@@ -6,13 +6,15 @@ extends SceneTree
 ## puts a plate (2x3, also chest) on A's avatar: the vest's cells are too small for the plate, so swapping the vest in
 ## has no room for the piece it replaces and is refused. A's client builds the real LootPanel and sends real
 ## input to it.
-## The server closes the bag only when the swap starts (RaidIntents.apply); the panel sends no close of its own.
+## A started swap leaves the bag open too (#773): neither the server nor the panel closes it.
 ##   (a) shift-click on the vest in the bag grid, refused: the server avatar does not equip, the server's bag and then
 ##       A's mirrored bag stay open
 ##   (b) pad A on the vest, refused: the same
 ##   (c) the vest dropped on the chest slot with the mouse (WEAR_HELD), refused: the same
-##   (d) with the plate off, a shift-click on the vest starts the equip, and the server's bag and A's close
+##   (d) with the plate off, a shift-click on the vest starts the equip, and the server's bag and A's stay
+##       open (#773)
 ##   (e) the same plate-off swap by dropping the held vest on the chest slot with the mouse (WEAR_HELD)
+##   (f) fire in the open bag during the swap cancels nothing and draws no shot; a fresh press after closing cancels (#773)
 
 const NetHarness := preload("res://tests/net_harness.gd")
 const SEED := NetHarness.SEED
@@ -40,6 +42,7 @@ func _initialize() -> void:
 		await scenario_drop_on_slot_refused()
 		await scenario_shift_click_accepted()
 		await scenario_drop_on_slot_accepted()
+		await scenario_fire_in_the_open_bag()
 	H.cleanup()
 	print("net armor swap tests: %d checks, %d failed" % [H.checks, H.failures])
 	quit(1 if H.failures > 0 else 0)
@@ -50,8 +53,10 @@ func check(ok: bool, what: String) -> bool:
 	return ok
 
 
-## A's profile fixture: a vest in the bag, then 1x1 cards until nothing more fits.
+## A's profile fixture: an SMG (#773, (f) needs an automatic gun) and a vest in the bag, then 1x1 cards until nothing
+## more fits.
 func _fixture_a(p: Profile) -> void:
+	p.loadout.auto_place(ItemStack.new(ItemRegistry.get_def(&"smg")))
 	p.loadout.auto_place(ItemStack.new(ItemRegistry.get_def(&"vest")))
 	while p.loadout.auto_place(ItemStack.new(ItemRegistry.get_def(&"captain_id"))):
 		pass
@@ -155,6 +160,14 @@ func _expect_still_open(what: String) -> void:
 	check(A.looting.bag_open and A.loot_panel.visible, "%s: A's bag is still open" % what)
 
 
+## After an accepted press: the server's bag and then A's mirrored bag stay open while the swap runs (#773).
+func _expect_open_while_swapping(what: String) -> void:
+	await H.ticks(MIRROR_TICKS) # a closed bag would have reached A by now
+	check(H.avatar(a_id).equipping, "%s: the swap is running" % what)
+	check(_server_looting().bag_open, "%s: the server's bag is still open" % what)
+	check(A.looting.bag_open and A.loot_panel.visible, "%s: A's bag is still open" % what)
+
+
 ## The intents A sent since `sent.clear()`, as actions.
 func _actions() -> Array:
 	return sent.map(func(i: Dictionary) -> StringName: return i.action)
@@ -229,7 +242,7 @@ func scenario_drop_on_slot_refused() -> void:
 
 
 func scenario_shift_click_accepted() -> void:
-	print("-- (d) shift-click on bag armor that fits: the swap starts and the bag closes")
+	print("-- (d) shift-click on bag armor that fits: the swap starts and the bag stays open")
 	var av := H.avatar(a_id)
 	av.armor = ArmorSet.new() # the plate comes off: nothing to put back, so the vest fits
 	if not await _open_bag():
@@ -243,14 +256,11 @@ func scenario_shift_click_accepted() -> void:
 	check(_actions() == [RaidIntents.WEAR], "(d) A's panel sent exactly the WEAR intent (%s)" % [_actions()])
 	var started := await H.wait(func() -> bool: return av.equipping, "the server avatar to start equipping")
 	check(started, "(d) the server avatar starts equipping the vest")
-	check(await H.wait(func() -> bool: return not _server_looting().bag_open, "the server's bag to close"),
-			"(d) the server's bag closes")
-	check(await H.wait(func() -> bool: return not A.looting.bag_open and not A.loot_panel.visible, "A's bag to close"),
-			"(d) A's bag closes with the server's")
+	await _expect_open_while_swapping("(d)")
 
 
 func scenario_drop_on_slot_accepted() -> void:
-	print("-- (e) the vest dropped on its slot with the mouse, accepted: the swap starts and the bag closes")
+	print("-- (e) the vest dropped on its slot with the mouse, accepted: the swap starts and the bag stays open")
 	var av := H.avatar(a_id)
 	av.cancel_equip() # (d)'s swap is still running: abort it, the vest stays in the bag
 	if not await _open_bag():
@@ -270,7 +280,45 @@ func scenario_drop_on_slot_accepted() -> void:
 	check(_actions() == [RaidIntents.WEAR_HELD], "(e) A's panel sent exactly the WEAR_HELD intent (%s)" % [_actions()])
 	check(await H.wait(func() -> bool: return av.equipping, "the server avatar to start equipping"),
 			"(e) the server avatar starts equipping the vest")
-	check(await H.wait(func() -> bool: return not _server_looting().bag_open, "the server's bag to close"),
-			"(e) the server's bag closes")
-	check(await H.wait(func() -> bool: return not A.looting.bag_open and not A.loot_panel.visible, "A's bag to close"),
-			"(e) A's bag closes with the server's")
+	await _expect_open_while_swapping("(e)")
+
+
+## #773: A's frames carry fire while the bag is open (a click on the panel): neither the server nor A's prediction
+## cancels the swap, nor while that press is still held after closing; a fresh press does.
+func scenario_fire_in_the_open_bag() -> void:
+	print("-- (f) fire in the open bag during the swap")
+	var av := H.avatar(a_id)
+	av.cancel_equip()
+	await H.ticks(MIRROR_TICKS)
+	if not await _open_bag():
+		return
+	var vest := _vest()
+	if not check(vest != null, "fixture: the vest in A's bag mirror"):
+		return
+	_click_cell(vest.pos, true)
+	if not check(await H.wait(func() -> bool: return av.equipping, "the server avatar to start equipping"),
+			"(f) the swap starts"):
+		return
+	A.client.input_override.buttons = NetInput.FIRE_HELD | NetInput.FIRE_PRESSED
+	await H.ticks(6)
+	A.client.input_override.buttons = NetInput.FIRE_HELD
+	await H.ticks(6)
+	check(av.equipping, "(f) fire with the bag open does not cancel the server's swap")
+	check(A.client.local.equipping, "(f) nor does A see it cancelled")
+	check(A.client.local.gun != null and A.client.local.gun.auto, "(f) fixture: A holds an automatic gun")
+	A.client.local._switch_timer = 0.0 # nothing ticks it here: a client still "switching" would predict no shot anyway
+	var shots := [0]
+	var count := func(_dir: Vector2) -> void: shots[0] += 1
+	A.client.local.shot_fired.connect(count)
+	await _close_bag()
+	await H.ticks(6)
+	check(av.equipping, "(f) the press still held as the bag closed does not cancel it either")
+	check(shots[0] == 0, "(f) nor does A draw shots the server does not fire (%d)" % shots[0])
+	A.client.local.shot_fired.disconnect(count)
+	A.client.input_override.buttons = 0
+	await H.ticks(6)
+	A.client.input_override.buttons = NetInput.FIRE_HELD | NetInput.FIRE_PRESSED
+	check(await H.wait(func() -> bool: return not av.equipping, "the fresh press to cancel", 1.0),
+			"(f) a fresh fire press after closing cancels it")
+	check(av.armor.piece(&"chest") == null, "(f) the vest was not worn: cancelled, not completed")
+	A.client.input_override.buttons = 0
