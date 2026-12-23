@@ -156,11 +156,13 @@ static func dev_join(host := "127.0.0.1", port := DEFAULT_PORT, debug := OS.is_d
 
 
 ## Sets `pending` and hands the scene change to `changer` (called with Boot.NET_SCENE; the default switches the real scene
-## on `tree`). False, and nothing happens, when `debug` is false.
+## on `tree`). False, and nothing happens, when `debug` is false. The pending config is marked `dev_server`: the NetRaid
+## that takes it starts a local server first when none answers (DevServer, #772).
 static func start_dev_join(tree: SceneTree, changer := Callable(), debug := OS.is_debug_build()) -> bool:
 	var config := dev_join("127.0.0.1", DEFAULT_PORT, debug)
 	if config.is_empty():
 		return false
+	config.dev_server = true
 	pending = config
 	if changer.is_valid():
 		changer.call(Boot.NET_SCENE)

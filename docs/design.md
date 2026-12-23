@@ -1789,10 +1789,14 @@ management** (deciding what each peer may know).
   (the name is unique per process, so two windows are two players); `NetLaunch.pending` hands it to the NetRaid once
   (`current()` returns and clears it). A release build has no button, key, hint or hand-off. The button, F7 and the hint
   are gated by build flavour (`OS.is_debug_build()`), deliberately not by DebugGate (#119), so HG2 works from
-  `godot --path .` without `--dev`. Each dev join's `p<pid>` login creates a new `server_profiles/dev_p<pid>.json` on
+  `godot --path .` without `--dev`. A dev join first probes `127.0.0.1:24600` (`DevServer`, #772). A server that answers
+  is used as it is and never stopped. If none answers, the game starts its own headless one from the same executable
+  (`--server --bind 127.0.0.1 --port 24600 --allow-dev-login`, log in `user://dev_server.log`), waits up to 30 s for it,
+  then joins. That server is stopped when the client that started it leaves the raid or quits (anyone else in it is
+  disconnected); a client that crashes or is killed leaves it running until its raid ends. Each dev join's `p<pid>` login creates a new `server_profiles/dev_p<pid>.json` on
   the dev server. Continue on the result screen still returns to the title route offline; a dev join that cannot reach
-  the server, or loses it, shows the reason and returns to the title route the same way (a headless client exits). HG2 playtest: `godot --headless --path . -- --server --bind
-  127.0.0.1 --seed 4242 --allow-dev-login`, then two `godot --path .` windows that join from the stash or the space
+  the server, or loses it, shows the reason and returns to the title route the same way (a headless client exits). HG2 playtest (to keep one
+  server across both windows): `godot --headless --path . -- --server --bind 127.0.0.1 --seed 4242 --allow-dev-login`, then two `godot --path .` windows that join from the stash or the space
   map, or start with `-- --connect 127.0.0.1 --dev-login <name>`.
 - **N9 Test harness.** In-process: three `SubViewport` branches (server, client A, client B), each with its own
   `World2D` and `SceneMultiplayer`, joined over real ENet on 127.0.0.1 (`tests/net_harness.gd`, used by

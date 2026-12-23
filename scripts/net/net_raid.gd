@@ -122,6 +122,8 @@ var autopilot_phase := "wait"
 var _autopilot_left := 0
 var _peer_seen_ticks := 0
 var _connect_timer := 0.0
+## Client (#772): a dev join is waiting for its server; the connect timeout has not started.
+var _awaiting_dev_server := false
 ## The version a client announces. Tests set a stale one to prove the server refuses it; production never changes it.
 var hello_version := PROTOCOL_VERSION
 ## Server: connected peers that have not yet sent a valid hello (peer id -> seconds waiting). They have no avatar.
@@ -210,6 +212,10 @@ func _ready() -> void:
 	if mode == NetLaunch.Mode.SERVER:
 		err = start_server(config.bind, config.port, config.seed)
 	elif mode == NetLaunch.Mode.CLIENT:
+		if OS.is_debug_build() and config.get("dev_server", false): # #772: a dev join starts the server if none answers
+			_awaiting_dev_server = true
+			await DevServer.ensure(get_tree(), config.port)
+			_awaiting_dev_server = false
 		err = start_client(config.host, config.port)
 	if err != OK:
 		if login_error.is_empty(): # a missing login credential is reported (and handled) by _login_failed instead
@@ -845,7 +851,7 @@ func _process(delta: float) -> void:
 			if _validating[id] >= VALIDATE_TIMEOUT_SEC:
 				_refuse_peer(id, "steam validation timed out", "unavailable")
 		return
-	if mode != NetLaunch.Mode.CLIENT or client != null or multiplayer.multiplayer_peer == null:
+	if mode != NetLaunch.Mode.CLIENT or client != null or _awaiting_dev_server or multiplayer.multiplayer_peer == null:
 		return
 	_connect_timer += delta
 	if _connect_timer >= CONNECT_TIMEOUT_SEC + (VALIDATE_TIMEOUT_SEC + 2.0 if connected else 0.0): # connected: the server may be asking Steam
@@ -1594,6 +1600,8 @@ func _quit(code: int) -> void:
 
 
 func _exit_tree() -> void:
+	if config.get("dev_server", false): # #772: the client leaves the raid or the game closes; a hand-started server stays
+		DevServer.stop()
 	if report != null:
 		report.close()
 		report = null
