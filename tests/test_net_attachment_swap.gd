@@ -13,6 +13,7 @@ extends SceneTree
 ##   (h) with the scope mounted and the avatar busy, a click on the filled OPT box is refused: bag open, scope stays
 ##   (g) once the scope is mounted, a click on the filled OPT box with an empty hand starts the removal, bag still open
 ##   (i) fire in the open bag during a swap cancels nothing; a fresh press after closing does (#773)
+##   (j) jump or up with fire held in the swap's grace cancels nothing and A predicts no shot; after it, jump does (#793)
 
 const NetHarness := preload("res://tests/net_harness.gd")
 const SEED := NetHarness.SEED
@@ -42,6 +43,7 @@ func _initialize() -> void:
 		await scenario_accepted(&"drop")
 		await scenario_removal()
 		await scenario_fire_in_the_open_bag()
+		await scenario_jump_in_the_grace()
 	H.cleanup()
 	print("net attachment swap tests: %d checks, %d failed" % [H.checks, H.failures])
 	quit(1 if H.failures > 0 else 0)
@@ -333,4 +335,60 @@ func scenario_fire_in_the_open_bag() -> void:
 			"(i) and it cancels the server's swap")
 	check(_server_stack(&"smg").attachments.has(Attachments.OPTIC),
 			"(i) the scope is still mounted: cancelled, not completed")
+	A.client.input_override.buttons = 0
+
+
+## #793: the server ignores jump and up in a swap's first ATTACH_JUMP_GRACE s, and A counts that from the ATTACH it
+## sends, not from the later mirror (nor again from a repeat): A predicts no cancel and no shot the server never fires.
+func scenario_jump_in_the_grace() -> void:
+	print("-- (j) jump and up with fire held in the swap's grace, then jump after it")
+	var av := H.avatar(a_id)
+	var local: Player = A.client.local
+	if not await _open_bag():
+		return
+	_focus_smg()
+	# The SMG replaced A's kit pistol by OWN, and a predicted avatar never ticks that switch out (a separate gap), so
+	# it would predict no shot at all: equip() clears it.
+	local.equip(Main.carried_guns(A.client.bag))
+	await H.ticks(MIRROR_TICKS)
+	if not check(local.gun.id == &"smg" and local.gun.auto and local.ammo > 0 and not local.switching,
+			"(j) fixture: A holds a loaded automatic gun, ready to fire"):
+		return
+	A.client.input_override.buttons = NetInput.FIRE_HELD # down before the swap, in the open bag: it cancels nothing
+	await H.ticks(MIRROR_TICKS)
+	var shots := [0]
+	var count := func(_dir: Vector2) -> void: shots[0] += 1
+	local.shot_fired.connect(count)
+	var bullets: int = S.server.bullets
+	var smg_uid := _mirror(&"smg").uid
+	var c: Vector2 = A.loot_panel.att_rect(Attachments.SLOTS.find(Attachments.OPTIC)).get_center()
+	var grace_ticks := ceili(Player.ATTACH_JUMP_GRACE * Engine.physics_ticks_per_second)
+	var sent_tick: int = A.client.client_tick
+	_mouse(c, true)
+	_mouse(c, false)
+	A.looting.close_bag()
+	var closed := func() -> bool: return av.attaching and local.attaching and not local.looting and not av.looting
+	if check(await H.wait(closed, "the removal running with the bag closed, server and A"), "(j) the swap starts"):
+		A.client.input_override.buttons = NetInput.FIRE_HELD | NetInput.JUMP_HELD | NetInput.JUMP_PRESSED
+		await H.ticks(1)
+		A.client.input_override.buttons = NetInput.FIRE_HELD | NetInput.UP_HELD | NetInput.UP_PRESSED
+		await H.ticks(1)
+		A.client.input_override.buttons = NetInput.FIRE_HELD
+		check(A.client.client_tick - sent_tick <= grace_ticks, "(j) fixture: those frames are inside the grace (%d of %d)"
+				% [A.client.client_tick - sent_tick, grace_ticks])
+		A.send_raid_intent({"action": RaidIntents.ATTACH, "gun": smg_uid, "item": 0, "slot": Attachments.OPTIC})
+		while A.client.client_tick <= sent_tick + grace_ticks:
+			await H.ticks(1)
+		check(av.attaching, "(j) the server is still swapping")
+		check(local.attaching, "(j) and so is A's prediction")
+		check(shots[0] == 0 and S.server.bullets == bullets, "(j) A predicted no shot (%d), the server fired none (%d)"
+				% [shots[0], S.server.bullets - bullets])
+		A.client.input_override.buttons = NetInput.FIRE_HELD | NetInput.JUMP_HELD | NetInput.JUMP_PRESSED
+		await H.ticks(1)
+		A.client.input_override.buttons = NetInput.FIRE_HELD
+		check(not local.attaching and shots[0] > 0, "(j) a jump after the grace: A predicts the cancel and the shot")
+		check(await H.wait(func() -> bool: return not av.attaching, "the jump to cancel on the server", 1.0),
+				"(j) and it cancels the server's swap")
+		check(_server_stack(&"smg").attachments.has(Attachments.OPTIC), "(j) the scope is still mounted")
+	local.shot_fired.disconnect(count)
 	A.client.input_override.buttons = 0

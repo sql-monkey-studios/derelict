@@ -975,6 +975,8 @@ func send_raid_intent(intent: Dictionary) -> void:
 	if peer == null or peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
 		return
 	_mp().send_bytes(NetIntent.encode_raid(intent), 1, MultiplayerPeer.TRANSFER_MODE_RELIABLE, 0)
+	if client != null:
+		client.note_raid_intent(intent) # #793: the attachment swap's jump grace counts from this send
 
 
 ## Client (#268 D2): the interact key, with no container or door to take it: ask the server to flip the power switch, or

@@ -149,6 +149,9 @@ var cosmetics: Array = []
 var cosmetic_log: Array = []
 ## Seconds until the predicted shot's fire-rate timer lets the next one draw.
 var _pred_cd := 0.0
+## #793: seconds left in which a jump or up press cancels no attachment swap, counted from the ATTACH sent
+## (note_raid_intent): the server's swap starts when that arrives, a round trip before OWN says local.attaching.
+var _attach_grace := 0.0
 ## N11 ordering rule (#265 S3): entity id -> the server tick of the last GONE received for it. A snapshot at or below it
 ## has that entity's entry ignored (built before it left sight); a later one re-adds it.
 var gone_tick := {}
@@ -1177,13 +1180,22 @@ func _step_cosmetics(delta: float) -> void:
 			_remove_cosmetic(c, "life")
 
 
+## #793: NetRaid.send_raid_intent sent `intent`. An ATTACH starts the swap's jump grace; one sent while a swap already
+## runs is refused by the server and restarts nothing.
+func note_raid_intent(intent: Dictionary) -> void:
+	if intent.action == RaidIntents.ATTACH and not local.attaching:
+		_attach_grace = Player.ATTACH_JUMP_GRACE
+
+
 ## N12: draw the shot this frame fires at once, if the local gun can (fire-rate timer, magazine). Cosmetic: plain random
 ## spread, tagged with the frame's seq, no damage; the snapshot's own state overwrites the ammo.
 func _predict_shot(f: NetInput, delta: float) -> void:
 	_pred_cd = maxf(_pred_cd - delta, 0.0)
+	var grace := local.attaching and _attach_grace > 0.0 # #793: as Player._update_attach, jump and up cancel nothing
+	_attach_grace = maxf(_attach_grace - delta, 0.0)
 	if local.attaching or local.equipping:
 		var fired := f.fire_pressed() and not local.looting # #773: in the open bag it is a click, and cancels nothing
-		if not (fired or f.jump_pressed() or f.up_pressed()):
+		if not (fired or ((f.jump_pressed() or f.up_pressed()) and not grace)):
 			return # #380 (BUSY_ATTACH, BUSY_EQUIP): the server's swap fires nothing, held fire included
 		# This frame cancels the server's swap (Player._update_attach / _update_equip), and the server fires; its OWN
 		# confirms. `equipping` is left for that OWN: it also sets the predicted movement speed.

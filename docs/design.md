@@ -724,7 +724,8 @@ slot (`ItemDef.attach_slot`). Every number lives in one table, `Attachments.DEFS
   decides what a suppressed shot lets mobs hear and how far a scope widens that avatar's sight (Networking, N13). The
   client learns the swap from `OWN`: its busy bits gain `BUSY_ATTACH`, so its predicted avatar predicts no shot the
   server would refuse (a fresh fire press with the bag closed, or a jump or up press, cancels the swap there, as on
-  the server, #773; an armor swap, `BUSY_EQUIP`, is predicted the same way), and its bag mirror
+  the server, #773, with the jump grace counted from when the client sends `ATTACH`, #793; an armor swap,
+  `BUSY_EQUIP`, is predicted the same way, without a grace), and its bag mirror
   shows the attachment mounted only once the server has applied it. The swap's progress is not mirrored, so there is no
   ring online (as with the armor equip). Every stack entry carries the gun's mounted attachment ids, so a body's
   `CONTENTS` and the own-bag mirror show them (protocol 16).
