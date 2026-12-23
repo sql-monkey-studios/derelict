@@ -1345,6 +1345,15 @@ Source: grill Q68, Q69, Q73.
   quiet log usually mean CPU contention (background Godot test suites) rather than game code. `tests/perf_raid.gd` is a scripted
   raid profile (not in TEST_CMD; it logs to `user://hitches_perf.log`); evidence lives in `test-results/hitch-profile/` and
   `test-results/freeze-soak/`.
+- **Dev call telemetry (#778)**: a tester on a recorded dev call opens Pause > Dev call, types a name and the call code and
+  joins, and the game's state lands beside the call notes on the hub (game id `derelict`, the same hub contract as match3).
+  Nothing is sent without a typed code, the code is not saved across launches, and a dedicated server never joins.
+  `CallLink` (autoload `CallFeed`) is the transport; `CallState` reads the current scene without changing it and queues
+  `scene`, `round_start`, `round_end` and, every 30 s if changed, `snapshot` events. Only game state is sent (build,
+  scene, mode, health, weapon, ammo, load, time left, kills, result, exit, killer label, item value, ship speed): no
+  player id, server address, credential, file path or free text beyond the typed name. Stay joined across scenes; join
+  and leave from the stash screen or a raid (the space map has no pause menu). While a text field has the focus the
+  avatar gets neutral input.
 
 ### Onboarding
 

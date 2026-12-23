@@ -202,8 +202,14 @@ static func sample_local(player: Player) -> NetInput:
 ## #433).
 ## The weapon keys and the flashlight still act through Player._unhandled_input offline, so `slot` is the slot those
 ## events already selected and the flashlight bit only records the press.
+## While a text field has the focus (#778: the pause menu's call name and code, typed with the raid running) the axes and
+## buttons are neutral and only the slot is kept: Input is polled globally, so typed keys would drive the avatar.
 static func sample_controls(player: Player) -> NetInput:
 	var f := NetInput.new()
+	var viewport := player.get_viewport()
+	if viewport != null and viewport.gui_get_focus_owner() is LineEdit:
+		f.slot = player.slot
+		return f
 	f.move_x = Input.get_axis("move_left", "move_right")
 	f.move_y = Input.get_axis("move_up", "move_down")
 	if Input.is_action_pressed("jump"):

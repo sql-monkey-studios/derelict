@@ -8,6 +8,7 @@ extends CanvasLayer
 ## Networked client (#269): `net` is the NetRaid it sits in. There is no local raid to restart or freeze (the server owns
 ## the clock and the result), so the status says the raid continues, true pause is off, the controls page drops the
 ## "Restart (result)" row, and Esc does nothing while the result screen is up.
+## "Dev call" (#778): joins a recorded dev call by code, so the game's state lands beside the call notes (CallLink).
 
 const FONT := 8
 ## Controls page rows: [label, action]. Read-only; bindings come from the InputMap.
@@ -33,6 +34,8 @@ var raid: Raid
 var net: NetRaid
 var settings: Node
 var is_open := false
+## The call telemetry link (#778); unset = the CallFeed autoload. Tests inject a recording one.
+var call_link: CallLink
 
 var _page := "main"
 var _panel: PanelContainer
@@ -83,8 +86,12 @@ func _on_device_changed(_device: int) -> void:
 
 
 ## Pad active: focus the page's first interactive control (#318). Keyboard/mouse: release it, never force focus.
+## A focused text field is left alone (#778): releasing or moving the focus would let the next keys drive the avatar.
 func _sync_focus() -> void:
 	if not is_open:
+		return
+	var typing := get_viewport().gui_get_focus_owner() as LineEdit
+	if typing != null and _panel.is_ancestor_of(typing):
 		return
 	if InputDevice.is_pad():
 		if _first_focus != null and is_instance_valid(_first_focus) and _first_focus.is_inside_tree():
@@ -218,6 +225,8 @@ func _show(page: String) -> void:
 			_build_settings()
 		"controls":
 			_build_controls()
+		"dev_call":
+			_build_dev_call()
 		_:
 			_build_main()
 	_sync_focus()
@@ -227,6 +236,8 @@ func _build_main() -> void:
 	_add_button("Resume", close)
 	_add_button("Settings", _show.bind("settings"))
 	_add_button("Controls", _show.bind("controls"))
+	if _link() != null:
+		_add_button("Dev call", _show.bind("dev_call"))
 	if can_true_pause():
 		_add_check("Freeze game (debug)", _true_pause, set_true_pause)
 	_add_button("Quit to desktop", quit_to_desktop)
@@ -269,7 +280,7 @@ func _add_label(text: String, col: Color) -> void:
 	_body.add_child(l)
 
 
-func _add_button(text: String, cb: Callable) -> void:
+func _add_button(text: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.add_theme_font_size_override("font_size", FONT)
@@ -277,6 +288,7 @@ func _add_button(text: String, cb: Callable) -> void:
 	_body.add_child(b)
 	if _first_focus == null:
 		_first_focus = b
+	return b
 
 
 func _add_check(text: String, on: bool, cb: Callable) -> void:
@@ -304,3 +316,82 @@ func _add_slider(text: String, value01: float, cb: Callable) -> void:
 	_body.add_child(row)
 	if _first_focus == null:
 		_first_focus = s
+
+
+# --- dev call (#778) -------------------------------------------------------------
+
+## The line under the Dev call page's button: all of what joining sends.
+const CALL_SENDS := "Joining sends your name and game state (build, scene, raid, weapon, ammo, health, load, kills, result, ship speed) to the call. No account, server address or files."
+
+var _call_name: LineEdit
+var _call_code: LineEdit
+var _call_button: Button
+var _call_status: Label
+
+
+func _link() -> CallLink:
+	return call_link if call_link != null else get_node_or_null("/root/CallFeed") as CallLink
+
+
+## Name, code, Join / Leave and the status line. The name and code of this launch are filled in; neither is saved.
+func _build_dev_call() -> void:
+	var link := _link()
+	_call_name = _add_field("Name", "" if link.player_name() == CallLink.DEFAULT_NAME else link.player_name(), CallLink.NAME_MAX)
+	_call_code = _add_field("Call code", link.code(), CallLink.CODE_LENGTH + 2) # room for a pasted space
+	_call_button = _add_button("Join", _toggle_call)
+	_call_status = _label("")
+	_body.add_child(_call_status)
+	var sends := _label(CALL_SENDS)
+	sends.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sends.custom_minimum_size.x = 240
+	sends.add_theme_color_override("font_color", Color(0.6, 0.65, 0.7))
+	_body.add_child(sends)
+	_add_button("Back", _show.bind("main"))
+	if not link.state_changed.is_connected(_refresh_call):
+		link.state_changed.connect(_refresh_call)
+		link.status_changed.connect(_on_call_status)
+	_refresh_call()
+
+
+func _add_field(text: String, value: String, max_length: int) -> LineEdit:
+	var row := HBoxContainer.new()
+	var l := _label(text)
+	l.custom_minimum_size.x = 60
+	row.add_child(l)
+	var field := LineEdit.new()
+	field.text = value
+	field.max_length = max_length
+	field.keep_editing_on_text_submit = true # keys typed after Enter still land here, not on the game
+	field.add_theme_font_size_override("font_size", FONT)
+	field.custom_minimum_size.x = 150
+	field.text_submitted.connect(func(_text: String) -> void: _join_call())
+	row.add_child(field)
+	_body.add_child(row)
+	return field
+
+
+func _toggle_call() -> void:
+	var link := _link()
+	if link.is_joined():
+		link.leave(CallState.read(get_tree().current_scene))
+	else:
+		_join_call()
+
+
+func _join_call() -> void:
+	var link := _link()
+	if not link.is_joined():
+		link.join(_call_code.text, _call_name.text, CallState.build(), CallState.read(get_tree().current_scene))
+
+
+func _on_call_status(_text: String) -> void:
+	_refresh_call()
+
+
+## Updates the open page in place, so a hub answer never takes the focus or the typed text.
+func _refresh_call() -> void:
+	if _page != "dev_call" or not is_instance_valid(_call_status):
+		return
+	var link := _link()
+	_call_button.text = "Leave" if link.is_joined() else "Join"
+	_call_status.text = link.status_line()
