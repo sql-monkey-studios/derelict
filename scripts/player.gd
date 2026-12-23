@@ -178,8 +178,8 @@ const PUPPET_FIELDS := 9
 ## Fields of a movement state (get_move_state).
 const MOVE_STATE_FIELDS := 13
 ## Fields of the combat own-state (combat_state): [hp, ammo in the magazine, reloading, reload progress, slot, flashlight on,
-## battery charge 0..1 (#326), battery swap progress 0..1 (0 when not swapping)].
-const COMBAT_STATE_FIELDS := 8
+## battery charge 0..1 (#326), battery swap progress 0..1 (0 when not swapping), gun in hand jammed (#814)].
+const COMBAT_STATE_FIELDS := 9
 
 var net_role := NetRole.OFFLINE
 ## This tick's movement input. Movement reads it instead of the global Input (OFFLINE samples it each tick).
@@ -342,12 +342,24 @@ func take_damage(amount: float, dir: Vector2 = Vector2.ZERO, _at: Vector2 = Vect
 	cancel_med()
 	cancel_equip() # a hit interrupts an armor swap too (#180)
 	cancel_attach() # and an attachment swap (#380)
-	Sfx.play(&"player_death" if hp <= 0.0 else &"player_hurt")
+	_sfx(&"player_death" if hp <= 0.0 else &"player_hurt")
 	damaged.emit(amount)
 	if hp <= 0.0:
 		cancel_equip() # no armor swap (or HUD ring) on a dead player
 		cancel_attach()
 		died.emit()
+
+
+## This avatar's own cues (positionless): never on the server's avatar, whose player hears them on their own client
+## (#814, NetClient).
+func _sfx(sound: StringName, volume_db := 0.0, pitch := 1.0) -> void:
+	if net_role != NetRole.SERVER:
+		Sfx.play(sound, volume_db, pitch)
+
+
+## The gun in hand's shot, its carried item `worn` (null: none): the gun's pitch, and a suppressor quietens it (#380).
+func play_shot_sound(worn: ItemStack) -> void:
+	_sfx(&"shot", Attachments.shot_db(worn), gun.shot_pitch)
 
 
 # --- loop -----------------------------------------------------------------
@@ -373,10 +385,10 @@ var battery := FlashlightBattery.new()
 
 func toggle_flashlight() -> void:
 	if not flashlight_on and battery.is_empty():
-		Sfx.play(&"empty_click")
+		_sfx(&"empty_click")
 		return
 	flashlight_on = not flashlight_on
-	Sfx.play(&"flashlight_click")
+	_sfx(&"flashlight_click")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -753,7 +765,7 @@ func step_movement(frame: NetInput, delta: float) -> void:
 func _tick_battery(delta: float) -> void:
 	if battery.tick(delta, flashlight_on, inventory):
 		flashlight_on = false
-		Sfx.play(&"empty_click")
+		_sfx(&"empty_click")
 
 
 ## One combat step on `frame` (#262 W1; S2 calls it for a SERVER avatar after step_movement): gun timers, the frame's
@@ -847,7 +859,7 @@ static func same_move_state(a: Array, b: Array, eps: float) -> bool:
 ## charge 0..1 and swap progress 0..1 (#326: the server owns the battery; the client's HUD only shows it)].
 func combat_state() -> Array:
 	return [hp, ammo, reloading, reload_progress, slot, flashlight_on, battery.charge,
-		battery.swap_progress if battery.swapping else 0.0]
+		battery.swap_progress if battery.swapping else 0.0, gun_jammed()]
 
 
 ## This avatar as another client draws it: [peer id, position, crouching, on_ladder, facing, aim, grounded, moving,
@@ -1054,7 +1066,7 @@ func _update_gun(delta: float, frame: NetInput = null) -> void:
 	var server := net_role == NetRole.SERVER # a server avatar's trigger is its frame alone: no mouse on a dedicated server
 	var trigger := down and (server or MouseCapture.trigger_live()) and not looting
 	if (ammo <= 0 or gun_jammed()) and not switching and trigger and not _sfx_trigger_down:
-		Sfx.play(&"empty_click") # trigger pulled on an empty or jammed gun
+		_sfx(&"empty_click") # trigger pulled on an empty or jammed gun
 	_sfx_trigger_down = trigger
 	if reloading:
 		_reload_timer -= delta
@@ -1063,7 +1075,7 @@ func _update_gun(delta: float, frame: NetInput = null) -> void:
 			reloading = false
 			reload_progress = 0.0
 			_finish_reload()
-			Sfx.play(&"reload_finish")
+			_sfx(&"reload_finish")
 		return
 	if switching:
 		return
@@ -1084,14 +1096,18 @@ func gun_stack() -> ItemStack:
 	return _gun_stack(gun.id) if gun != null else null
 
 
+## A predicted avatar's mirrored stacks carry no durability: the server says whether the gun in hand is jammed (#814).
+var server_jammed := false
+
+
 ## Gun in hand at 0 durability (#99).
 func gun_jammed() -> bool:
 	var st := gun_stack()
-	return st != null and st.jammed()
+	return server_jammed or (st != null and st.jammed())
 
 
 func _start_reload() -> void:
-	Sfx.play(&"reload_start")
+	_sfx(&"reload_start")
 	reloading = true
 	_reload_timer = gun.reload_time
 	reload_progress = 0.0
@@ -1132,7 +1148,7 @@ func _fire() -> void:
 	_flash = 0.04
 	if net_role != NetRole.SERVER: # a dedicated server draws nothing
 		CombatFeedback.eject_casing(get_parent(), global_position + shoulder_local(), -1.0 if absf(aim_angle) > PI / 2.0 else 1.0)
-	Sfx.play(&"shot", Attachments.shot_db(worn), gun.shot_pitch) # a suppressor quietens it (#380)
+	play_shot_sound(worn)
 	shot_fired.emit(dir)
 
 
@@ -1178,7 +1194,7 @@ func start_med(stack: ItemStack = null) -> bool:
 	_med_timer = m.def.use_time
 	med_using = true
 	med_progress = 0.0
-	Sfx.play(&"med_start")
+	_sfx(&"med_start")
 	return true
 
 
@@ -1189,7 +1205,7 @@ func cancel_med() -> void:
 	med_using = false
 	med_progress = 0.0
 	_med_stack = null
-	Sfx.play(&"med_cancel")
+	_sfx(&"med_cancel")
 
 
 ## The med on one tick of `frame` (default: see _combat_frame): fire held, or a jump or up press, cancels it.
@@ -1217,7 +1233,7 @@ func _update_med(delta: float, frame: NetInput = null) -> void:
 	else:
 		inventory.changed.emit()
 	items_used.emit(m.def.id, 1)
-	Sfx.play(&"med_done")
+	_sfx(&"med_done")
 
 
 # --- armor swap in a raid (#180) ----------------------------------------
@@ -1275,7 +1291,7 @@ func start_equip(stack: ItemStack, frame: NetInput = null) -> bool:
 	_equip_fire_held = _combat_frame(frame).fire_held()
 	equipping = true
 	equip_progress = 0.0
-	Sfx.play(&"med_start")
+	_sfx(&"med_start")
 	return true
 
 
@@ -1287,7 +1303,7 @@ func cancel_equip() -> void:
 	equip_progress = 0.0
 	_equip_stack = null
 	_equip_src = null
-	Sfx.play(&"med_cancel")
+	_sfx(&"med_cancel")
 
 
 ## The armor equip on one tick of `frame` (default: see _combat_frame): a new fire press, or a jump or up press, cancels
@@ -1316,14 +1332,14 @@ func _update_equip(delta: float, frame: NetInput = null) -> void:
 	_equip_src = null
 	# The grids changed mid-equip (item gone or moved, no room for the old piece).
 	if s == null or s.owner_inventory != src or not can_equip(s):
-		Sfx.play(&"med_cancel")
+		_sfx(&"med_cancel")
 		return
 	var old := armor.take_off(s.def.armor_slot)
 	s.owner_inventory.remove(s)
 	if old != null:
 		inventory.auto_place(old) # can_equip guaranteed the room
 	armor.wear(s) # changed -> _sync_weight, so soak and weight update now
-	Sfx.play(&"med_done")
+	_sfx(&"med_done")
 
 
 # --- attachment swap in a raid (#380) -----------------------------------
@@ -1382,7 +1398,7 @@ func start_attach(gun: ItemStack, item: ItemStack, slot: StringName, frame: NetI
 	_attach_fire_held = _combat_frame(frame).fire_held()
 	attaching = true
 	attach_progress = 0.0
-	Sfx.play(&"med_start")
+	_sfx(&"med_start")
 	return true
 
 
@@ -1391,7 +1407,7 @@ func cancel_attach() -> void:
 	if not attaching:
 		return
 	_end_attach()
-	Sfx.play(&"med_cancel")
+	_sfx(&"med_cancel")
 
 
 func _end_attach() -> void:
@@ -1432,14 +1448,14 @@ func _update_attach(delta: float, frame: NetInput = null) -> void:
 	_end_attach()
 	# The bag changed mid-swap, or the attachment left the grid it started in (online: maybe into another player's pouch).
 	if (item != null and item.owner_inventory != src) or not can_attach(g, item, slot):
-		Sfx.play(&"med_cancel")
+		_sfx(&"med_cancel")
 		return
 	if item == null:
 		Attachments.detach(g, slot, inventory)
 	else:
 		Attachments.attach(g, item, slot, inventory)
 	_refresh_gun_stats()
-	Sfx.play(&"med_done")
+	_sfx(&"med_done")
 
 
 ## Rebuilds any held gun whose mounted attachments changed (the same rule as sync_guns, for a player with no
@@ -1589,7 +1605,7 @@ func melee() -> bool:
 	if not on_ladder:
 		var lx := signf(_melee_dir.x) if absf(_melee_dir.x) > 0.2 else facing
 		velocity.x = lx * maxf(absf(velocity.x), MELEE_LUNGE_SPEED)
-	Sfx.play(&"melee_slash", MELEE_SFX_DB)
+	_sfx(&"melee_slash", MELEE_SFX_DB)
 	return true
 
 
