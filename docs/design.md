@@ -557,8 +557,8 @@ others can loot them (`RaidRun._strip_armor_into`). No set bonuses.
   On a pad, A on bag-grid armor does the same (#394). **The bag stays open during the swap** (#773, changed after the
   playtest; before it a started swap closed the bag, #434), offline and networked, and the player closes it with Tab /
   Esc / B as usual; closing it does not cancel the swap. A click in the open bag is a click, not a shot, so it does not
-  cancel the swap either, nor does that press still held as the bag closes. Repeating the gesture during the swap
-  changes nothing.
+  cancel the swap either, nor does that press still held as the bag closes. A repeated shift-click or pad A on the item
+  during the swap changes nothing; taking the item out of its grid another way still cancels the swap at completion.
   Armor on the wrong slot does nothing, and a worn piece cannot be dragged out of a slot mid-raid (swapping in a
   replacement is how it comes off). The swap stays timed (`Player.start_equip`, the same simulation path as meds). It takes `Player.EQUIP_TIME` = 2.5 s at 50% move speed.
   Taking damage, jumping, firing (a new press with no panel open, #773) or a melee swing cancels it and keeps both
@@ -703,7 +703,7 @@ slot (`ItemDef.attach_slot`). Every number lives in one table, `Attachments.DEFS
   the trader at levels 5, 6 and 7.
 - **Saving.** A gun row gains `"att": ["scope", "ext_mag"]` (slot order). Older rows have none and load bare; an id
   that is unknown, for a slot the gun lacks, or for a slot already filled is dropped. No profile version bump.
-- **UI (#380).** Three 32x24 px boxes, **MUZ, OPT, MAG**, show the **gun in focus**: the last gun the mouse or pad
+- **UI (#380).** Three boxes (32x24 px in the raid bag, 24 px on the stash screen), **MUZ, OPT, MAG**, show the **gun in focus**: the last gun the mouse or pad
   cursor
   hovered in the bag (the stash screen: in any of its grids), otherwise the gun in hand (the stash: the first gun in the
   loadout). The raid bag draws them under the four armor boxes; the stash screen beside the worn-armor slots. A slot the

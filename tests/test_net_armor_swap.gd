@@ -300,6 +300,7 @@ func scenario_fire_in_the_open_bag() -> void:
 	A.client.input_override.buttons = NetInput.FIRE_HELD
 	await H.ticks(6)
 	check(av.equipping, "(f) fire with the bag open does not cancel the server's swap")
+	check(A.client.local.equipping, "(f) nor does A see it cancelled")
 	await _close_bag()
 	await H.ticks(6)
 	check(av.equipping, "(f) the press still held as the bag closed does not cancel it either")
