@@ -194,8 +194,9 @@ func test_abandoned_raid() -> void:
 	if t == null:
 		return
 	t.play_button.pressed.emit()
-	check(await _scene_is("res://scenes/boot.tscn"), "abandoned boarding: the result screen first")
+	check(await _scene_is("res://scenes/boot.tscn"), "abandoned boarding: Play stays in Boot for the result")
 	found = current_scene.get_children().filter(func(c: Node) -> bool: return c is RaidSummary)
+	check(found.size() == 1, "the abandoned boarding's result screen shows")
 	if found.size() == 1:
 		(found[0] as RaidSummary).continue_now()
 		check(await _scene_is(Boot.SPACE_SCENE), "then the space map (got %s)" % _path())
@@ -221,9 +222,6 @@ func test_keyboard_and_pad() -> void:
 	await _key(KEY_ESCAPE)
 	await _pad(JOY_BUTTON_B)
 	check(not t.settings_menu.is_open, "Esc and B open no menu on the title screen")
-	_focus().release_focus()
-	await _key(KEY_DOWN)
-	check(_focus() == t.play_button, "a key brings a dropped focus back")
 	await _pad(JOY_BUTTON_A)
 	check(await _scene_is(Boot.SPACE_SCENE), "pad A on Play starts the game (got %s)" % _path())
 	_save(true)
@@ -264,6 +262,11 @@ func test_settings() -> void:
 	var before: float = sliders[0].value
 	await _key(KEY_LEFT)
 	check(sliders[0].value == before - 1.0, "left arrow turns the volume down")
+	await _key(KEY_DOWN)
+	await _pad(JOY_BUTTON_DPAD_DOWN) # keyboard to pad: the focus moves on from where it was
+	check(sliders.size() == 4 and _focus() == sliders[2], "switching device keeps the focused control")
+	await _key(KEY_DOWN)
+	check(sliders.size() == 4 and _focus() == sliders[3], "and switching back does too")
 	for close: Callable in [_key.bind(KEY_ESCAPE), _pad.bind(JOY_BUTTON_B)]:
 		if not m.is_open:
 			t.open_settings()

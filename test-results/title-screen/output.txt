@@ -3,12 +3,12 @@ Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
 
 exit=0
 
-$ bash tests/run_all.sh -j 4
+$ bash tests/run_all.sh -j 4   (excerpt: the boot-related files and the total)
 PASS tests/test_flow.gd (4s)
-PASS tests/test_login_failed.gd (4s)
+PASS tests/test_login_failed.gd (5s)
 PASS tests/test_onboarding_journey.gd (5s)
-PASS tests/test_title_screen.gd (7s)
-PASS tests/test_tutorial_over.gd (5s)
+PASS tests/test_title_screen.gd (6s)
+PASS tests/test_tutorial_over.gd (4s)
 ALL PASSED (199 test files)
 
 $ godot --headless --path . -s tests/test_title_screen.gd
@@ -32,7 +32,8 @@ PASS: Play on an abandoned raid stays in Boot for the result
 PASS: the abandoned raid's result screen shows
 PASS: Continue goes on to the space map (got res://scenes/space_map.tscn)
 PASS: boot opens the title screen (got res://scenes/title_screen.tscn)
-PASS: abandoned boarding: the result screen first
+PASS: abandoned boarding: Play stays in Boot for the result
+PASS: the abandoned boarding's result screen shows
 PASS: then the space map (got res://scenes/space_map.tscn)
 PASS: the hold-loss notice is kept: "Pirates took from your hold: Scrap"
 PASS: boot opens the title screen (got res://scenes/title_screen.tscn)
@@ -42,7 +43,6 @@ PASS: down arrow moves to Settings
 PASS: then to Quit
 PASS: d-pad up returns to Play
 PASS: Esc and B open no menu on the title screen
-PASS: a key brings a dropped focus back
 PASS: pad A on Play starts the game (got res://scenes/space_map.tscn)
 PASS: boot opens the title screen (got res://scenes/title_screen.tscn)
 PASS: Enter on Play starts the game (got res://scenes/space_map.tscn)
@@ -55,6 +55,8 @@ PASS: and not the in-game menu ["Fullscreen", "Integer scale lock", "Show damage
 PASS: the title buttons are out of the way
 PASS: the first control has the focus, for keys and pad
 PASS: left arrow turns the volume down
+PASS: switching device keeps the focused control
+PASS: and switching back does too
 PASS: Esc / B go back to the title buttons
 PASS: Esc / B go back to the title buttons
 PASS: the page has Back
@@ -65,4 +67,4 @@ PASS: the failed-login screen is up
 PASS: "Back to title" returns to the title screen (got res://scenes/title_screen.tscn)
 PASS: --server skips the title screen (got res://scenes/net_raid.tscn)
 PASS: --connect skips the title screen (got res://scenes/net_raid.tscn)
-title screen tests: 51 checks, 0 failed
+title screen tests: 53 checks, 0 failed

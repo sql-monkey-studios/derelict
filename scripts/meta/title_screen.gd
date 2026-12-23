@@ -48,9 +48,11 @@ class TitleSettings extends PauseMenu:
 		else:
 			super("settings")
 
-	## Focused for every device (not only the pad, #318): the title screen is driven by keyboard too.
+	## Focused for every device (not only the pad, #318): the title screen is driven by keyboard too. A control that
+	## already holds the focus keeps it when the device changes.
 	func _sync_focus() -> void:
-		if is_open and _first_focus != null:
+		var f := get_viewport().gui_get_focus_owner()
+		if is_open and _first_focus != null and (f == null or not _panel.is_ancestor_of(f)):
 			_first_focus.grab_focus()
 
 
@@ -111,15 +113,6 @@ func _on_settings_closed() -> void:
 	_buttons.visible = true
 	_title.visible = true
 	settings_button.grab_focus()
-
-
-## A click on the empty background drops the focus; the next key or pad press gets it back.
-func _input(event: InputEvent) -> void:
-	if settings_menu == null or settings_menu.is_open or get_viewport().gui_get_focus_owner() != null:
-		return
-	if event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down") or event.is_action_pressed("ui_accept"):
-		play_button.grab_focus()
-		get_viewport().set_input_as_handled()
 
 
 func _add_button(text: String, cb: Callable) -> Button:

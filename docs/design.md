@@ -802,15 +802,16 @@ slot (`ItemDef.attach_slot`). Every number lives in one table, `Attachments.DEFS
   flow below unchanged, so a new player lands in the guided raid, a tutorial player on the stash screen, everyone else
   on the space map, and an abandoned raid shows its result screen first. Settings is the pause menu's Settings page
   alone (Back, Esc or B close it). One button always has the focus: arrows, d-pad or stick, then Enter or A; the mouse
-  works too. The screen touches no profile. Every other boot also opens it ("Back to title" after a failed login, Continue after
-  a networked raid). The launch flags `--server` / `--connect` skip it, and so do headless runs (tests turn it on with
-  `Boot.show_title_headless`). No new music and no "Play online" button yet. Tests: `tests/test_title_screen.gd`;
-  picture: `tests/capture_title_screen.gd`.
-- **Game flow (#40)**: the project main scene is `scenes/boot.tscn` (`Boot`). After the title screen's Play it loads the profile; a raid still marked
-  `raid_in_progress` (set and saved when the raid scene starts, cleared in the same save as the extract or death result)
-  was quit mid-raid, so it is resolved as a death (loadout lost, pouch kept). It then opens the stash screen if a saved
-  profile existed, otherwise goes straight into a raid with the free kit. Esc on the stash screen opens the pause menu. There is
-  no quit-save; the flag is the whole mechanism, and the missing flag = false.
+  works too. The screen touches no profile. Every other boot also opens it ("Back to title" after a failed login,
+  Continue after a networked raid). The launch flags `--server` / `--connect` skip it, and so do headless runs (tests
+  turn it on with `Boot.show_title_headless`). No new music and no "Play online" button yet. Tests:
+  `tests/test_title_screen.gd`; picture: `tests/capture_title_screen.gd`.
+- **Game flow (#40)**: the project main scene is `scenes/boot.tscn` (`Boot`). After the title screen's Play it loads
+  the profile; a raid still marked `raid_in_progress` (set and saved when the raid scene starts, cleared in the same
+  save as the extract or death result) was quit mid-raid, so it is resolved as a death (loadout lost, pouch kept). It
+  then opens the stash screen if a saved profile existed, otherwise goes straight into a raid with the free kit. Esc on
+  the stash screen opens the pause menu. There is no quit-save; the flag is the whole mechanism, and the missing flag =
+  false.
 - **Raid summary (#139)**: when a raid ends, `RaidSummary` (`scripts/raid/raid_summary.gd`) replaces the old text
   overlay. One Continue button leaves it; Enter, Space, Esc and plain R also continue, and so do Start, A and B on a
   pad, with the hint under the button following the active device (#344). The summary only displays a `RaidStats`

@@ -1,6 +1,7 @@
 class_name Boot
 extends Node
-## Main scene. Opens the title screen (#817) first; its Play comes back here. Then: loads the profile, resolves a raid that was quit mid-way as a death, then routes:
+## Main scene. Opens the title screen (#817) first; its Play comes back here.
+## Then: loads the profile, resolves a raid that was quit mid-way as a death, then routes:
 ## space map (#157) when a saved profile existed and its guided raid is done, the stash screen before that, straight into a raid on a first launch.
 
 const STASH_SCENE := "res://scenes/stash_screen.tscn"
