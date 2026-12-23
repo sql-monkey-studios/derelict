@@ -68,6 +68,11 @@ func _run() -> bool:
 	var victim := "%s_%s" % [VICTIM, uniq]
 	_home = dir.path_join("fullraid_home_%s" % stamp)
 	DirAccess.make_dir_recursive_absolute(_home)
+	# A file under a dot directory, where Linux puts user://: the search below must see it on every OS.
+	var dotted := _home.path_join(".local/share")
+	DirAccess.make_dir_recursive_absolute(dotted)
+	FileAccess.open(dotted.path_join("probe.txt"), FileAccess.WRITE).close()
+	check(not _find_files(_home, "probe.txt").is_empty(), "#785: the private HOME search looks inside dot directories")
 	var slog := dir.path_join("fullraid_server_%s.log" % stamp)
 	var hlog := dir.path_join("fullraid_hunter_%s.log" % stamp)
 	var vlog := dir.path_join("fullraid_victim_%s.log" % stamp)
@@ -201,7 +206,10 @@ func _delete_files() -> void:
 ## Every file named `name` under `path`.
 func _find_files(path: String, name: String) -> Array[String]:
 	var out: Array[String] = []
-	for d in DirAccess.get_directories_at(path):
+	var da := _open_all(path)
+	if da == null:
+		return out
+	for d in da.get_directories():
 		out.append_array(_find_files(path.path_join(d), name))
 	if FileAccess.file_exists(path.path_join(name)):
 		out.append(path.path_join(name))
@@ -210,8 +218,20 @@ func _find_files(path: String, name: String) -> Array[String]:
 
 ## Remove `path` and everything under it (the children's private HOME).
 func _remove_tree(path: String) -> void:
-	for d in DirAccess.get_directories_at(path):
+	var da := _open_all(path)
+	if da == null:
+		return
+	for d in da.get_directories():
 		_remove_tree(path.path_join(d))
-	for f in DirAccess.get_files_at(path):
+	for f in da.get_files():
 		DirAccess.remove_absolute(path.path_join(f))
 	DirAccess.remove_absolute(path)
+
+
+## `path` opened so dot-named entries are listed too. On Linux the children's user:// is under .local/, which the static
+## DirAccess.get_directories_at skips.
+func _open_all(path: String) -> DirAccess:
+	var da := DirAccess.open(path)
+	if da != null:
+		da.include_hidden = true
+	return da

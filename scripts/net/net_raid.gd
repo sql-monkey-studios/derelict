@@ -59,6 +59,8 @@ const CONNECT_TIMEOUT_SEC := 10.0
 const VALIDATE_TIMEOUT_SEC := 12.0
 ## SERVER and headless CLIENT processes cap their frame rate so a headless process does not spin a full core.
 const HEADLESS_MAX_FPS := 120
+## #772: a server with --net-exit-when-empty exits this long after its last connected peer leaves.
+const EMPTY_EXIT_GRACE_SEC := 1.0
 ## #268: once the raid has finished, a real server waits this long (so every RESULT arrives first), disconnects its
 ## peers, and exits REJECT_GRACE_SEC later.
 const RESULT_GRACE_SEC := 1.0
@@ -122,6 +124,12 @@ var autopilot_phase := "wait"
 var _autopilot_left := 0
 var _peer_seen_ticks := 0
 var _connect_timer := 0.0
+## Server (#772, debug builds, --net-exit-when-empty): seconds left with nobody connected before it quits; 0 = off.
+var _empty_left := 0.0
+## Client (#772): a dev join is waiting for its server; the connect timeout has not started.
+var _awaiting_dev_server := false
+## Client (#772): DevServer.pid before this join looked for a server; a different pid later means this join started it.
+var _dev_pid_before := -1
 ## The version a client announces. Tests set a stale one to prove the server refuses it; production never changes it.
 var hello_version := PROTOCOL_VERSION
 ## Server: connected peers that have not yet sent a valid hello (peer id -> seconds waiting). They have no avatar.
@@ -210,6 +218,20 @@ func _ready() -> void:
 	if mode == NetLaunch.Mode.SERVER:
 		err = start_server(config.bind, config.port, config.seed)
 	elif mode == NetLaunch.Mode.CLIENT:
+		if OS.is_debug_build() and config.get("dev_server", false): # #772: a dev join starts the server if none answers
+			_awaiting_dev_server = true
+			var waiting := CanvasLayer.new() # screen space, as the HUD is
+			var text := Label.new()
+			text.text = "Starting local server..."
+			text.position = Vector2(16, 16)
+			waiting.add_child(text)
+			add_child(waiting)
+			_dev_pid_before = DevServer.pid
+			await DevServer.ensure(get_tree(), config.port, self)
+			if not is_inside_tree():
+				return
+			waiting.queue_free()
+			_awaiting_dev_server = false
 		err = start_client(config.host, config.port)
 	if err != OK:
 		if login_error.is_empty(): # a missing login credential is reported (and handled) by _login_failed instead
@@ -260,6 +282,8 @@ func start_server(bind: String, port: int, seed_value: int) -> Error:
 	_mp().peer_packet.connect(_on_peer_packet)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	print("NET: server listening on %s:%d seed %d" % [bind, port, level.layout_seed])
+	if OS.is_debug_build():
+		_empty_left = float(config.get("exit_when_empty", 0.0))
 	return OK
 
 
@@ -844,14 +868,28 @@ func _process(delta: float) -> void:
 			_validating[id] += delta
 			if _validating[id] >= VALIDATE_TIMEOUT_SEC:
 				_refuse_peer(id, "steam validation timed out", "unavailable")
+		if _empty_left > 0.0:
+			_count_empty(delta)
 		return
-	if mode != NetLaunch.Mode.CLIENT or client != null or multiplayer.multiplayer_peer == null:
+	if mode != NetLaunch.Mode.CLIENT or client != null or _awaiting_dev_server or multiplayer.multiplayer_peer == null:
 		return
 	_connect_timer += delta
 	if _connect_timer >= CONNECT_TIMEOUT_SEC + (VALIDATE_TIMEOUT_SEC + 2.0 if connected else 0.0): # connected: the server may be asking Steam
 		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer = null
 		_connection_failed()
+
+
+## Server (#772): the wait for a first peer, then EMPTY_EXIT_GRACE_SEC after the last connected one leaves. It counts
+## links, so a disconnected player's held avatar does not keep the server up; a DevServer probe never becomes a peer.
+func _count_empty(delta: float) -> void:
+	if not multiplayer.get_peers().is_empty():
+		_empty_left = EMPTY_EXIT_GRACE_SEC
+		return
+	_empty_left -= delta
+	if _empty_left <= 0.0:
+		print("NET: nobody connected; exiting")
+		_quit(0)
 
 
 ## The login credential for the hello: `--dev-login <name>` (debug builds only) as [KIND_DEV, name bytes], else the Steam
@@ -1594,6 +1632,10 @@ func _quit(code: int) -> void:
 
 
 func _exit_tree() -> void:
+	# #772: a client that never got through stops the server it started, and only that one. Once connected, the server
+	# exits on its own when nobody is left (--net-exit-when-empty), so another window in it keeps playing.
+	if config.get("dev_server", false) and not connected and DevServer.pid != _dev_pid_before:
+		DevServer.stop()
 	if report != null:
 		report.close()
 		report = null
