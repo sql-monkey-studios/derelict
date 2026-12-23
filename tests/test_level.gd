@@ -1,7 +1,8 @@
 extends SceneTree
 ## Headless level reachability test on the fixed debug layout (Level.fixed()). Run: godot --headless --path . -s tests/test_level.gd
 ## First measures the real jump: a Player on a flat floor jumps with jump held, once standing still
-## (max rise) and once at full run (horizontal reach at every height), at weight 0 and weight 1.
+## (max rise) and once at full run (horizontal reach at every height), at weight 0 and weight
+## Player.OVERLOAD_WEIGHT (the worst load, which a "full bag" means here).
 ## Then flood-fills standing cells over a grid model of the TileMap using those measurements
 ## (with a SAFETY_PX margin): with an empty bag every standable surface must be reachable from
 ## player_spawn; with a full bag every extract and the power switch must be reachable, and the
@@ -21,7 +22,7 @@ var _spawn := Vector2i.ZERO
 func _initialize() -> void:
 	await process_frame
 	var empty := await Reach.measure_jump(self, 0.0)
-	var full := await Reach.measure_jump(self, 1.0)
+	var full := await Reach.measure_jump(self, Player.OVERLOAD_WEIGHT)
 	test_jump_targets(empty, full)
 
 	_level = Level.fixed()

@@ -153,7 +153,7 @@ func test_hud_text_trim() -> void:
 	hud._process(0.0)
 	check(hud._weight_label.visible and hud._weight_label.text.begins_with("OVERLOADED"), "weight shows once over the limit")
 	var over: String = hud._weight_label.text
-	check(over.contains("jump -51%") and over.contains("climb -55%") and over.contains("run -15%"), "OVERLOADED spells out the penalty (%s)" % over)
+	check(over.contains("jump -36%") and over.contains("climb -55%") and over.contains("run -15%"), "OVERLOADED spells out the penalty (%s)" % over)
 	p.weight = 0.45
 	hud._process(0.0)
 	check(not hud._weight_label.visible, "no penalty line under half load")

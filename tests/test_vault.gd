@@ -263,7 +263,7 @@ func test_the_vault_holds_2_or_3_top_tier_crates() -> void:
 # --- reachability ------------------------------------------------------------------------
 
 func test_the_vault_interior_is_reachable_through_its_door() -> void:
-	var full := await Reach.measure_jump(self, 1.0)
+	var full := await Reach.measure_jump(self, Player.OVERLOAD_WEIGHT)
 	var ok := true
 	var door_ok := true
 	for seed in SEEDS:

@@ -241,11 +241,18 @@ ends and keep everything) or **die** (lose everything except the secure pouch) â
 - WASD to move, mouse to aim and shoot.
 - Grounded by default (jump, crouch, ladders, ropes). Grapple, jetpack and dash come from **gear you can lose**.
 - **Weight** lowers jump height, climb speed and how well mobility gear works. Heavy hauls take the long way out.
-  At full load: jump height -51%, climb -55%, run speed -15%. The HUD states this from half load (#314).
+  `Player.weight` is carried kg / capacity and runs past the limit, up to 1.5 (`Player.OVERLOAD_WEIGHT`, #774).
+  **Jump** keeps getting worse the further over the limit you are: the velocity factor runs from 1.0 empty to
+  `heavy_jump_factor` at 1.5, which costs -19% jump height at half load, -36% at the limit, -44% at 1.25 and -51% at
+  1.5 and beyond. **Climb** and **run speed** reach their full penalty at the limit (-55% and -15%) and get no worse
+  past it. A bag with no capacity and anything in it counts as 1.5. The HUD states this from half load (#314).
 - Every extract must be reachable, and every area escapable, at max carry weight: no mandatory rise taller than the max-weight jump (about 2 tiles).
+  "Max carry weight" and "full bag", wherever this document uses them for reachability, mean the worst load: 1.5x
+  capacity or more, not the carry limit itself.
 - **Jump** (#58, measured by `tests/test_level.gd` running the real Player headless, jump held): empty bag rises
-  76.9 px (4.8 tiles) and clears a 99.7 px gap at full run; full bag (weight 1) rises 37.0 px (2.3 tiles) and clears
-  60.8 px. Constants unchanged: `jump_height` 80, `gravity` 950, `heavy_jump_factor` 0.7. Level rule: free-standing
+  76.9 px (4.8 tiles) and clears a 99.7 px gap at full run; a load at the limit (weight 1) rises 48.7 px (3.0 tiles)
+  and clears 68.1 px; a full bag (weight 1.5, the worst load) rises 37.0 px (2.3 tiles) and clears 60.8 px. Constants
+  unchanged: `jump_height` 80, `gravity` 950, `heavy_jump_factor` 0.7. Level rule: free-standing
   platforms rise at most 3 tiles (48 px) above the floor or platform below and sit at most 3 columns across, so an
   empty-bag player always has spare height; mandatory routes rise at most 2 tiles. The level test checks, with a
   2 px margin, that every standable surface is reachable from spawn with an empty bag and every extract with a full bag.
@@ -838,9 +845,10 @@ slot (`ItemDef.attach_slot`). Every number lives in one table, `Attachments.DEFS
   There is no stamina in the game, so no stamina bar. The top-left text is trimmed to a fading objective/extract hint
   (`scripts/hud/hint_feed.gd`: shown 6 s, fades over 1 s, reappears only when the text changes), weight line
   from half load (#314): pale `HEAVY` while filling, amber `OVERLOADED` at the limit, each spelling out what it costs
-  (`jump -51%, climb -55%, run -15%` at full load; jump is apex height, the velocity factor squared, all read from the
-  `Player` heavy_* factors) plus carried/capacity kg, and dev text (controls, jump/climb multipliers) only when `OS.is_debug_build()` and the
-  debug gate are both on. The raid timer is compact (10 px) top-right above the minimap. Ammo (`AMMO n`, `DUR`, `JAMMED`,
+  (`jump -36%, climb -55%, run -15%` at the limit, `jump -51%, ...` at 1.5x it; jump is apex height, the velocity
+  factor squared, all read from `Player.jump_factor`, `climb_factor` and `run_factor`) plus carried/capacity kg, and
+  dev text (controls, jump/climb multipliers) only when `OS.is_debug_build()` and the debug gate are both on. The raid
+  timer is compact (10 px) top-right above the minimap. Ammo (`AMMO n`, `DUR`, `JAMMED`,
   `RELOADING`, `NO GUN`) is a line centred just above the weapon bar. Tests: `tests/test_hud.gd`; captures:
   `tests/capture_hud.gd` -> `test-results/hud-*`.
 - **Debug gate off by default (#119)**: the `Debug` autoload starts disabled even in debug builds, so a playtest run with `godot --path .` shows the real HUD and rules (no controls text, no infinite reserve). Start with `godot --path . -- --dev` or press F3 (debug builds only) to toggle it. Headless `-s` tests have no autoload and still fall back to the build flavour.
@@ -1881,7 +1889,9 @@ management** (deciding what each peer may know).
   protocol-16 peer would refuse as malformed mid-raid, so the bump refuses it at the hello; 18 (#457) the `BLACKOUT`
   event (`[kind, tick, on]`, one bool for both edges): a protocol-17 peer would refuse it as malformed mid-raid, so the
   bump refuses it at the hello; 19 (#494) the `BEACON` event (`[kind, tick, at, sound]`) and the `SCREECH` map-wide
-  cue: shapes a protocol-18 peer would refuse as malformed mid-raid, so the bump refuses it at the hello.
+  cue: shapes a protocol-18 peer would refuse as malformed mid-raid, so the bump refuses it at the hello; 20 (#774) the
+  movement state's weight runs past 1 (to 1.5) and the jump penalty is spread over that range: no new field, but a
+  protocol-19 client would predict another jump from the same snapshot, so the bump refuses it at the hello.
 - **Client presentation (#269, #36 S7; protocol 13).** A networked client with a display gets the rest of the single-player
   look through one idempotent `NetRaid.build_presentation()` (called from `_on_raid_info` beside `build_hud`, `build_fog`
   and `build_loot_ui`; never on the server, not in a headless client unless a test calls it). Presentation only: nothing
