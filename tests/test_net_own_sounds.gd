@@ -195,6 +195,22 @@ func scenario_reload() -> void:
 	await _answers()
 	check(not av.reloading and _heard(mark) == [&"reload_start", &"melee_slash"],
 			"S4: a melee cancels it with no finish sound: %s" % str(_heard(mark)))
+	await _set_ammo(3)
+	await _answers()
+	mark = _mark()
+	var hold := func() -> void: # keep the server's reload just short of done until the melee arrives
+		if av.reloading:
+			av._reload_timer = 0.05
+	await _press(NetInput.RELOAD_PRESSED)
+	await H.wait(func() -> bool: return av.reloading, "the server reloading")
+	physics_frame.connect(hold)
+	await H.wait(func() -> bool: return A.client.local.reload_progress > 0.95, "A sees the reload all but done")
+	await _press(NetInput.MELEE_PRESSED)
+	await H.wait(func() -> bool: return not av.reloading, "the melee cancelling it")
+	physics_frame.disconnect(hold)
+	await _answers()
+	check(av.ammo == 3 and _heard(mark) == [&"reload_start", &"melee_slash"],
+			"S4: nor when it cancels one all but done: %s" % str(_heard(mark)))
 
 
 func scenario_melee() -> void:
@@ -231,6 +247,25 @@ func scenario_med_and_armor() -> void:
 	await _answers()
 	check(_heard(mark) == [&"med_start", &"med_cancel"], "S6: a cancelled med: %s" % str(_heard(mark)))
 	await H.ticks(60) # the jump lands
+	mark = _mark()
+	A.client.use_quick(ItemDef.QUICK_HEAL)
+	await H.wait(func() -> bool: return A.client.local.med_using, "A sees the med")
+	av.inventory.remove(av._med_stack)
+	await H.wait(func() -> bool: return not av.med_using, "the med's time over", 10.0)
+	await _answers()
+	check(_heard(mark) == [&"med_start"], "S6: a med that left the bag ends silently: %s" % str(_heard(mark)))
+	av.inventory.auto_place(ItemStack.new(ItemRegistry.get_def(&"bandage")))
+	await H.wait(func() -> bool: return A.client.bag.items().any(
+			func(s: ItemStack) -> bool: return s.def.id == &"bandage"), "a third bandage")
+	mark = _mark()
+	A.client.use_quick(ItemDef.QUICK_HEAL)
+	await H.wait(func() -> bool: return A.client.local.med_using, "A sees the med")
+	av.inventory.remove(av._med_stack)
+	await _answers()
+	await _press(NetInput.JUMP_PRESSED)
+	await _answers()
+	check(_heard(mark) == [&"med_start", &"med_cancel"], "S6: cancelled by hand it is still heard: %s" % str(_heard(mark)))
+	await H.ticks(60)
 	var plate := ItemStack.new(ItemRegistry.get_def(&"plate"))
 	av.inventory.auto_place(plate)
 	await _answers()

@@ -445,7 +445,7 @@ func _wheel_step(dir: int) -> void:
 func _physics_process(delta: float) -> void:
 	input = NetInput.sample_local(self) # once per tick, where the movement code used to read Input
 	_tick_move_timers(delta)
-	_tick_gun_timers(delta)
+	tick_gun_timers(delta)
 	_update_aim()
 	_update_melee(delta, input)
 	_update_med(delta, input)
@@ -475,7 +475,8 @@ func _tick_move_timers(delta: float) -> void:
 			_collide_platforms(true)
 
 
-func _tick_gun_timers(delta: float) -> void:
+## Fire cooldown, weapon switch, recoil and muzzle flash: one tick. A predicted avatar's is NetClient's to call.
+func tick_gun_timers(delta: float) -> void:
 	_fire_cd = maxf(_fire_cd - delta, 0.0)
 	_switch_timer = maxf(_switch_timer - delta, 0.0)
 	_recoil = move_toward(_recoil, 0.0, 30.0 * delta)
@@ -776,7 +777,7 @@ func _tick_battery(delta: float) -> void:
 ## stepped here: the quick keys, which offline still read Input through QuickSlots.sample_keys and on a networked server
 ## arrive as MED and THROW raid intents (#267 D3, RaidIntents); the battery swap is the server tick's (#347).
 func step_combat(frame: NetInput, delta: float) -> void:
-	_tick_gun_timers(delta)
+	tick_gun_timers(delta)
 	if frame.slot != slot:
 		select_slot(frame.slot)
 	if frame.flashlight_pressed():
@@ -857,7 +858,8 @@ static func same_move_state(a: Array, b: Array, eps: float) -> bool:
 
 ## The combat part of this avatar's own state (#264, the snapshot's own-state): [hp, ammo (current magazine), reloading,
 ## reload progress 0..1, slot, flashlight on (#269: the server owns the V toggle; the client only shows it), battery
-## charge 0..1 and swap progress 0..1 (#326: the server owns the battery; the client's HUD only shows it)].
+## charge 0..1 and swap progress 0..1 (#326: the server owns the battery; the client's HUD only shows it), gun in hand
+## jammed (#814: the client's mirrored gun has no durability)].
 func combat_state() -> Array:
 	return [hp, ammo, reloading, reload_progress, slot, flashlight_on, battery.charge,
 		battery.swap_progress if battery.swapping else 0.0, gun_jammed()]
