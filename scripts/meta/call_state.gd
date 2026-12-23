@@ -99,6 +99,8 @@ static func _read_result(stats: RaidStats, out: Dictionary) -> void:
 	out["result"] = {Raid.Outcome.EXTRACTED: "extracted", Raid.Outcome.MIA: "mia", Raid.Outcome.KIA: "kia"}.get(stats.outcome, "")
 	out["kills"] = stats.total_kills()
 	out["value"] = stats.item_value
+	if stats.outcome == Raid.Outcome.KIA:
+		out["hp"] = 0 # online the avatar's last snapshot can still say full health
 	if not stats.exit_name.is_empty():
 		out["exit"] = stats.exit_name
 	if not stats.killer.is_empty():

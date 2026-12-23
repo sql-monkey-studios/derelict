@@ -312,7 +312,8 @@ func test_networked_raid() -> void:
 		H.avatar(H.a_id).take_damage(10000.0)
 		await H.wait(func() -> bool: return H.A.client.result != null, "A's result")
 		var end: Dictionary = link.recorded[-1]
-		check(end.kind == "round_end" and end.state.get("result") == "kia" and end.state.has("killer") and end.state.has("value"),
+		check(end.kind == "round_end" and end.state.get("result") == "kia" and end.state.has("killer") and end.state.has("value")
+			and end.state.get("hp") == 0,
 			"the server's result queues round_end (%s)" % str(end))
 		sampler.poll()
 		check(link.kinds().count("round_end") == 1, "once")
