@@ -271,9 +271,10 @@ func tick() -> void:
 			_remove(inst)
 			continue
 		if inst.linked and now - inst.last_heard > LINK_TIMEOUT:
-			inst.linked = false
-			inst.lost = true
 			send.emit(inst.id, {"type": "close"})
+			link_closed(inst.id) # after `finished` this is the instance's exit
+			if not _instances.has(inst.id):
+				continue
 		if inst.lost and not inst.awaiting and not inst.dying and now >= inst.last_heard + _adopt_sec():
 			if inst.own:
 				# Hung: it missed its own orphan end. Only the reap frees its locks, slot and port.
@@ -399,7 +400,10 @@ func _launch(inst: Instance) -> bool:
 	inst.launched = clock.call()
 	inst.last_heard = inst.launched
 	_instances[inst.id] = inst
-	_save() # before the process exists, so a director crash cannot leave an unregistered child
+	# Before the process exists, so a director crash cannot leave an unregistered child.
+	if not _save():
+		_instances.erase(inst.id)
+		return false
 	inst.pid = launcher.launch({"id": inst.id, "port": port, "pool": inst.pool})
 	_save()
 	print("NET: instance %d launched pid %d port %d pool %s" % [inst.id, inst.pid, port, inst.pool])
@@ -647,12 +651,12 @@ func _check_adoption(now: float) -> void:
 	_save()
 
 
-func _save() -> void:
+func _save() -> bool:
 	if _adopting and _adopt_broken:
-		return # an unreadable registry stays unreadable until the window has passed
+		return true # an unreadable registry stays unreadable until the window has passed
 	var entries := []
 	for inst: Instance in _instances.values():
 		if inst.replaces == 0:
 			entries.append({"id": inst.id, "port": inst.port, "pool": inst.pool, "launched": inst.launched,
 					"pid": inst.pid})
-	registry.write(_next_id, entries)
+	return registry.write(_next_id, entries)

@@ -646,6 +646,15 @@ func test_locks() -> void:
 	_check(w.answer(2) == "", "a close after finished frees at once")
 	w.close()
 
+	w = _world()
+	id = w.place(1, "p")
+	w.msg(id, "joined", "p")
+	w.msg(id, "finished")
+	w.advance(4.0, [id])
+	w.req(2, "p")
+	_check(w.answer(2) == "", "a silent link after finished counts as the exit too")
+	w.close()
+
 
 # C1.3b
 func test_ungranted() -> void:

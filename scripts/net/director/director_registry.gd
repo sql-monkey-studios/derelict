@@ -11,7 +11,9 @@ var dir: String
 
 
 func _init(p_dir: String = "user://director") -> void:
-	dir = p_dir
+	# A real path: through user://, listing a directory under a symlinked home silently lists another one, which
+	# would let an instance id be reused.
+	dir = ProjectSettings.globalize_path(p_dir)
 	DirAccess.make_dir_recursive_absolute(dir.path_join("logs"))
 
 
