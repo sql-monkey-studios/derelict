@@ -67,6 +67,24 @@ var _drag: Dictionary = {} # a press made while holding: {button, targets}, reso
 var _held_view: Control
 
 
+## The grid this screen calls home: what quick-move, taking armor off, removing an attachment and putting a held stack
+## back use. The stash here; ShipInventory (#777) answers with the ship's hold.
+func home_grid() -> Inventory:
+	return profile.stash
+
+
+func home_name() -> String:
+	return "stash"
+
+
+func _add_background() -> void:
+	var bg := ColorRect.new()
+	bg.color = Color(0.06, 0.07, 0.09)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+
+
 func _ready() -> void:
 	MouseCapture.release() # menu screen: show the OS cursor (#55)
 	get_tree().paused = false
@@ -74,11 +92,7 @@ func _ready() -> void:
 	add_child(pause_menu)
 	profile = Profile.get_current()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	var bg := ColorRect.new()
-	bg.color = Color(0.06, 0.07, 0.09)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bg)
+	_add_background()
 	var stash_grid := _add_grid("STASH", profile.stash, Vector2(16, 40), STASH_VIEW_ROWS)
 	var loadout_grid := _add_grid("LOADOUT", profile.loadout, Vector2(250, 40))
 	var pouch_grid := _add_grid("POUCH (kept on death)", profile.pouch, Vector2(250, 190))
@@ -201,34 +215,44 @@ func _ready() -> void:
 	_undock_btn = undock
 	_pad_nav.append(quit_btn) # #186: pad A reaches Quit; appended last so the grids keep initial focus
 	_relink_exit_focus()
-	_held_view = HeldView.new() # #179: drawn last, so on top
-	_held_view.screen = self
-	_held_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_held_view)
+	_add_held_view()
 	InputDevice.hub.device_changed.connect(_apply_device)
 	_apply_device(InputDevice.current, false)
 
 
+## The stack on the cursor (#179): added last, so drawn on top.
+func _add_held_view() -> void:
+	_held_view = HeldView.new()
+	_held_view.screen = self
+	_held_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_held_view)
+
+
 ## Explicit focus neighbours for pad navigation (#102); anything not linked falls back to Godot's nearest control.
 func _link_pad_focus(stash_grid: Control, loadout_grid: Control, pouch_grid: Control, start: Control, trader_tab: Control) -> void:
-	var armor := _pad_nav.filter(func(c: Control) -> bool: return c is ArmorSlotView)
-	_link(stash_grid, SIDE_RIGHT, loadout_grid)
 	_link(stash_grid, SIDE_BOTTOM, _upgrade_btn)
-	_link(_upgrade_btn, SIDE_BOTTOM, armor[0])
-	_link(loadout_grid, SIDE_BOTTOM, pouch_grid)
+	_link_gear_focus(stash_grid, _upgrade_btn, loadout_grid, pouch_grid)
 	_link(loadout_grid, SIDE_RIGHT, trader_tab)
+	_link_exit_focus(start)
+
+
+## The focus links every screen with these grids and gear boxes has: `home` is the left grid, `above_armor` the control
+## over the armor row.
+func _link_gear_focus(home: Control, above_armor: Control, loadout_grid: Control, pouch_grid: Control) -> void:
+	var armor := _pad_nav.filter(func(c: Control) -> bool: return c is ArmorSlotView)
+	_link(home, SIDE_RIGHT, loadout_grid)
+	_link(above_armor, SIDE_BOTTOM, armor[0])
+	_link(loadout_grid, SIDE_BOTTOM, pouch_grid)
 	for i in armor.size():
-		armor[i].set_focus_neighbor(SIDE_TOP, armor[i].get_path_to(_upgrade_btn))
-		armor[i].set_focus_neighbor(SIDE_BOTTOM, armor[i].get_path_to(start))
+		armor[i].set_focus_neighbor(SIDE_TOP, armor[i].get_path_to(above_armor))
 		if i > 0:
 			_link(armor[i - 1], SIDE_RIGHT, armor[i])
-	start.set_focus_neighbor(SIDE_TOP, start.get_path_to(armor[0]))
 	# #380: the attachment boxes, a column between the last armor box and the pouch; Down from the last is the exit
-	# (_relink_exit_focus).
+	# (_link_exit_focus).
 	var att := _att_boxes
 	_link(armor[armor.size() - 1], SIDE_RIGHT, att[0])
 	_link(att[0], SIDE_RIGHT, pouch_grid)
-	att[0].set_focus_neighbor(SIDE_TOP, att[0].get_path_to(stash_grid))
+	att[0].set_focus_neighbor(SIDE_TOP, att[0].get_path_to(home))
 	for i in range(1, att.size()):
 		_link(att[i - 1], SIDE_BOTTOM, att[i])
 		att[i].set_focus_neighbor(SIDE_LEFT, att[i].get_path_to(armor[armor.size() - 1]))
@@ -262,11 +286,20 @@ func _apply_device(_device: int, release := true) -> void:
 	_help.text = help_text(can_start_raid(), pad)
 	_trader_hint.text = trader_hint_text(pad)
 	_esc_hint.text = InputGlyphs.fill(ESC_HINT) # prompts follow the device (#152)
-	for c in _pad_nav:
-		c.focus_mode = Control.FOCUS_ALL if pad else Control.FOCUS_NONE
+	_set_pad_focus(pad)
 	for b: Button in _repair_buttons.values(): # rebuilt by refresh_repairs, so not in _pad_nav (#298)
 		b.focus_mode = Control.FOCUS_ALL if pad else Control.FOCUS_NONE
 	_workbench.relink_pad_focus() # recipe rows (#299)
+	_follow_focus(pad, release)
+
+
+func _set_pad_focus(pad: bool) -> void:
+	for c in _pad_nav:
+		c.focus_mode = Control.FOCUS_ALL if pad else Control.FOCUS_NONE
+
+
+## Focuses the first pad control while the pad is active, or releases the focus when keyboard/mouse takes over.
+func _follow_focus(pad: bool, release: bool) -> void:
 	if pad and get_viewport().gui_get_focus_owner() == null:
 		_pad_nav[0].grab_focus()
 	elif not pad and release and not get_viewport().gui_get_focus_owner() is LineEdit: # #778: typing a call code
@@ -326,12 +359,8 @@ func _relink_exit_focus() -> void:
 	if not _start_btn.visible and not _pad_nav.has(_undock_btn):
 		_pad_nav.append(_undock_btn)
 		_undock_btn.focus_mode = Control.FOCUS_ALL if InputDevice.is_pad() else Control.FOCUS_NONE
-	for c in _pad_nav:
-		if c is ArmorSlotView:
-			c.set_focus_neighbor(SIDE_BOTTOM, c.get_path_to(exit))
-	_att_boxes.back().set_focus_neighbor(SIDE_BOTTOM, _att_boxes.back().get_path_to(exit)) # #380
+	_link_exit_focus(exit)
 	var first_armor: Control = _pad_nav.filter(func(n: Control) -> bool: return n is ArmorSlotView)[0]
-	exit.set_focus_neighbor(SIDE_TOP, exit.get_path_to(first_armor))
 	# Replay tutorial (#299) hangs off the exit the way it sits on screen: left of Undock, above Start Raid. Down from
 	# the armor still lands on the exit, so a pad player never resets the tutorial by accident.
 	_replay_btn.set_focus_neighbor(SIDE_TOP, _replay_btn.get_path_to(first_armor))
@@ -346,6 +375,15 @@ func _relink_exit_focus() -> void:
 		exit.set_focus_neighbor(SIDE_RIGHT, exit.get_path_to(_dev_btn))
 		_dev_btn.set_focus_neighbor(SIDE_LEFT, _dev_btn.get_path_to(exit))
 		_dev_btn.set_focus_neighbor(SIDE_TOP, _dev_btn.get_path_to(exit))
+
+
+## Down from the armor row and the last attachment box is `exit`; Up from it is the first armor box.
+func _link_exit_focus(exit: Control) -> void:
+	var armor := _pad_nav.filter(func(c: Control) -> bool: return c is ArmorSlotView)
+	for c: Control in armor:
+		c.set_focus_neighbor(SIDE_BOTTOM, c.get_path_to(exit))
+	_att_boxes.back().set_focus_neighbor(SIDE_BOTTOM, _att_boxes.back().get_path_to(exit)) # #380
+	exit.set_focus_neighbor(SIDE_TOP, exit.get_path_to(armor[0]))
 
 
 ## #336: the scav kit line, read from Profile (its clock is injectable). Counts down while the screen is open, refreshed at most once a second.
@@ -465,7 +503,7 @@ func on_item_clicked(stack: ItemStack, shift: bool) -> void:
 			_toast("Sold %s for %d" % [stack.def.name, paid])
 			_update_credits()
 		return
-	profile.quick_move(stack, shift)
+	profile.quick_move(stack, shift, home_grid())
 
 
 # --- stack splitting (#179) ----------------------------------------------
@@ -513,10 +551,10 @@ func note_focus(s: ItemStack) -> void:
 		_refresh_att_boxes()
 
 
-## The gun the boxes show while it is still in the stash, loadout or pouch; else the first gun in the loadout.
+## The gun the boxes show while it is still in the home grid, loadout or pouch; else the first gun in the loadout.
 func focus_gun() -> ItemStack:
 	if _focus_gun != null and _focus_gun.owner_inventory != null \
-			and [profile.stash, profile.loadout, profile.pouch].has(_focus_gun.owner_inventory):
+			and [home_grid(), profile.loadout, profile.pouch].has(_focus_gun.owner_inventory):
 		return _focus_gun
 	for s in profile.loadout.items():
 		if not Attachments.slots_for(s.def).is_empty():
@@ -555,7 +593,7 @@ func _add_attachment_boxes() -> void:
 		_pad_nav.append(v)
 		v.focus_entered.connect(v.queue_redraw)
 		v.focus_exited.connect(v.queue_redraw)
-		for inv: Inventory in [profile.stash, profile.loadout, profile.pouch]:
+		for inv: Inventory in [home_grid(), profile.loadout, profile.pouch]:
 			inv.changed.connect(v.queue_redraw)
 
 
@@ -591,7 +629,7 @@ func on_att_slot_clicked(slot: StringName) -> void:
 	var m := Attachments.mounted(gun, slot)
 	if m == null:
 		return
-	if profile.detach(gun, slot):
+	if profile.detach(gun, slot, home_grid()):
 		_toast("Removed %s" % m.name)
 	else:
 		_toast("No room: make space first")
@@ -700,7 +738,7 @@ func release_held() -> bool:
 	_drag = {}
 	if not cursor.is_holding():
 		return true
-	if not cursor.release([profile.stash, profile.loadout, profile.pouch]):
+	if not cursor.release([home_grid(), profile.loadout, profile.pouch]):
 		_toast("Hand full: make room")
 		return false
 	profile.save()
@@ -1078,7 +1116,7 @@ func buy_stash_upgrade() -> void:
 # --- armor (#14) ----------------------------------------------------------
 
 ## Four worn-armor boxes (head, chest, legs, boots) in a row. Clicking armor in a grid wears it (Profile.quick_move);
-## clicking a box takes the piece off into the stash.
+## clicking a box takes the piece off into the home grid.
 func _add_armor_slots(pos: Vector2) -> void:
 	_label("ARMOR (lost on death)", pos - Vector2(0, 12))
 	for i in ArmorSet.SLOTS.size():
@@ -1099,8 +1137,8 @@ func _add_armor_slots(pos: Vector2) -> void:
 func on_armor_slot_clicked(slot: StringName) -> void:
 	if not release_held():
 		return
-	if profile.armor.piece(slot) != null and not profile.take_off_armor(slot):
-		_notice.text = "Can't take it off: stash full or pocket row in use"
+	if profile.armor.piece(slot) != null and not profile.take_off_armor(slot, home_grid()):
+		_notice.text = "Can't take it off: %s full or pocket row in use" % home_name()
 
 
 ## One worn-armor slot: the piece's short name, its perk and a durability bar.

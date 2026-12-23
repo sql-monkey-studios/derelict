@@ -2651,6 +2651,18 @@ server derives the player id; a client never names one.
 - **HUD:** the fuel gauge turns red below 20%. The dry hint reads "Out of fuel: drifting | Distress beacon: B (tow N cr)".
   Credits show under the gauge.
 
+## Overworld inventory and escape menu (#777)
+
+- **Ship inventory:** `inventory` (Tab, pad View) in space opens a full-screen overlay with the ship's hold, the loadout,
+  the secure pouch, worn armor and the gun attachment boxes; the gestures are the stash screen's. The hold takes the
+  stash's place (quick-move, armor taken off, attachments removed, a stack left in hand). The stash, trader, repairs,
+  workbench and raid start stay at the hub. Tab, Esc, B or Close shut it. It does not open over the sector map or the
+  tow screen.
+- **Escape menu:** Esc or pad Menu opens the game menu (Resume, Settings, Controls, Dev call, Quit to desktop). With the
+  sector map open, Esc closes only the map. Quit to desktop saves the ship first.
+- While either is open the ship is held still, combat is paused and no game key reaches the ship. A line at the bottom
+  right of the HUD names both keys.
+
 ## Overworld navigation (#203)
 
 - **Edge markers:** every dock (hub and derelicts) that is off screen gets an arrow at the screen edge, on the line from

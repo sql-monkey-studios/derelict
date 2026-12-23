@@ -10,6 +10,7 @@ extends CanvasLayer
 ## "Restart (result)" row, and Esc does nothing while the result screen is up.
 ## "Dev call" (#778): joins a recorded dev call by code, so the game's state lands beside the call notes (CallLink).
 ## While that page is open the keys and pad buttons are the page's: nothing typed there reaches the game (NetInput.keys_taken).
+## In space (#777) SpaceMap owns one: the hooks below let its sector map keep Esc and save the ship before a quit.
 
 const FONT := 8
 ## Controls page rows: [label, action]. Read-only; bindings come from the InputMap.
@@ -37,6 +38,12 @@ var settings: Node
 var is_open := false
 ## The call telemetry link (#778); unset = the CallFeed autoload. Tests inject a recording one.
 var call_link: CallLink
+## The host's own overlay owns ui_cancel while this returns true (#777): the closed menu leaves the key for it.
+var cancel_taken := Callable()
+## Runs right before the quit (#777): get_tree().quit() sends no close request, so the host saves here.
+var before_quit := Callable()
+## The quit itself; unset = get_tree().quit(). Tests set it so the run does not exit.
+var quit_call := Callable()
 
 var _page := "main"
 var _panel: PanelContainer
@@ -123,6 +130,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if _result_up():
 		return # the result screen owns the keyboard
+	if not is_open and cancel_taken.is_valid() and cancel_taken.call():
+		return
 	get_viewport().set_input_as_handled()
 	if is_open and _page != "main":
 		_show("main")
@@ -178,7 +187,12 @@ func set_true_pause(on: bool) -> void:
 
 
 func quit_to_desktop() -> void:
-	get_tree().quit()
+	if before_quit.is_valid():
+		before_quit.call()
+	if quit_call.is_valid():
+		quit_call.call()
+	else:
+		get_tree().quit()
 
 
 func set_master_percent(v: float) -> void:
