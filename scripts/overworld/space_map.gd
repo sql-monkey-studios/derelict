@@ -9,6 +9,8 @@ const SPACE_SCENE := "res://scenes/space_map.tscn"
 
 const FUEL_COLOR := Color(0.3, 0.8, 1.0)
 const LOW_FUEL_COLOR := Color(0.9, 0.15, 0.15)
+## The dock hint while the ship is too fast to dock (#779).
+const TOO_FAST_COLOR := Color(1.0, 0.75, 0.3)
 ## First-undock flight prompts (#693, folding in the #203 hint): one at a time, each gone when you do it or after this.
 const UNDOCK_HINT_SECONDS := 8.0
 const FLIGHT_STEPS: Array[StringName] = [&"fly", &"map", &"dock"]
@@ -199,7 +201,7 @@ static func flight_step_text(step: StringName, scheme: StringName) -> String:
 				return InputGlyphs.fill("Fire the jets to fly\n{jets}: thrust and steer")
 			return InputGlyphs.fill("Fly your ship\n{move_up}: thrust    {move}: turn")
 		&"dock":
-			return InputGlyphs.fill("Fly close to a derelict\nthen {interact}: dock and start a raid")
+			return InputGlyphs.fill("Fly close to a derelict and slow down\nthen {interact}: dock and start a raid")
 	return undock_hint_text()
 
 
@@ -420,10 +422,19 @@ func _refresh_hud() -> void:
 	_nav_markers.refresh(ship.position, ship.fuel, ship.waypoint)
 	_refresh_flight_label()
 	var d := Sector.nearest_dock(ship.position)
-	_hint.text = "" if d == null else InputGlyphs.fill("{interact}: dock at %s") % d.title
+	_hint.text = "" if d == null else dock_hint_text(d)
+	_hint.modulate = Color.WHITE if d == null or ship.slow_enough_to_dock() else TOO_FAST_COLOR
 	if not ship.has_fuel():
 		_hint.text = "Out of fuel: drifting" + ("" if d == null else "  |  " + _hint.text)
 		_hint.text += InputGlyphs.fill("  |  Distress beacon: {distress_beacon} (tow %d cr)") % ship.tow_fee(Sector.dock_by_id(&"hub").position)
+
+
+## The hint for a dock in reach: the dock key, or how far over the docking speed the ship is (#779). The speed rounds
+## up, so a refused ship never reads as being at the limit.
+func dock_hint_text(d: Sector.Dock) -> String:
+	if ship.slow_enough_to_dock():
+		return InputGlyphs.fill("{interact}: dock at %s") % d.title
+	return "Too fast to dock at %s: speed %d, max %d" % [d.title, ceili(ship.velocity.length()), int(ShipState.DOCK_MAX_SPEED)]
 
 
 ## Saves the ship (fuel, position, last dock) into the profile and writes it, so quitting in space resumes here.
@@ -520,10 +531,11 @@ func beacon(roll := -1.0) -> bool:
 	return true
 
 
-## Docks at the dock point in reach; false when none is. Hub: refuel and open the stash. Derelict: start a raid.
+## Docks at the dock point in reach; false when none is, or the ship is stalled or too fast (#779). Hub: refuel and open
+## the stash. Derelict: start a raid.
 func dock() -> bool:
 	var d := Sector.nearest_dock(ship.position)
-	if d == null or not combat.can_dock():
+	if d == null or not combat.can_dock() or not ship.slow_enough_to_dock():
 		return false
 	docked.emit(d.id)
 	if _undock_hint_active:
