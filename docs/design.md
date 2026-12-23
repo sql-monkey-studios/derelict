@@ -1368,6 +1368,17 @@ Source: grill Q68, Q69, Q73.
   quiet log usually mean CPU contention (background Godot test suites) rather than game code. `tests/perf_raid.gd` is a scripted
   raid profile (not in TEST_CMD; it logs to `user://hitches_perf.log`); evidence lives in `test-results/hitch-profile/` and
   `test-results/freeze-soak/`.
+- **Dev call telemetry (#778)**: a tester on a recorded dev call opens Pause > Dev call, types a name and the call code and
+  joins, and the game's state lands beside the call notes on the hub (game id `derelict`, the same hub contract as match3).
+  Nothing is sent without a typed code, the code is not saved across launches, and a dedicated server never joins.
+  `CallLink` (autoload `CallFeed`) is the transport; `CallState` reads the current scene without changing it and queues
+  `scene`, `round_start`, `round_end` and, every 30 s if changed, `snapshot` events. Only game state is sent (build,
+  scene, mode, health, weapon, ammo, load, time left, kills, result, exit, killer label, item value, ship speed): no
+  player id, server address, credential, file path or free text beyond the typed name. It stays joined across scenes;
+  join and leave from the stash screen or a raid (the space map has no pause menu). While the Dev call page is open (or a text
+  field has the focus) the keys and pad buttons are the page's: the avatar gets neutral input, no game hotkey or tutorial
+  prompt sees them and the bag stays shut. A raid can end under the page; the page then closes and the result screen
+  gets the focus and the keys. Joining or leaving by the button moves the focus off it, so a jump key cannot undo it.
 
 ### Onboarding
 
@@ -1427,7 +1438,7 @@ Source: grill Q68, Q69, Q73.
 One map, 4–8 players, 3 guns, 1 boss, raid → extract → stash → hub end to end. Placeholder or asset-pack art until the
 loop is fun. Movement and shooting feel come first.
 
-- Pause and settings menu (#108): Esc opens a menu (Resume, Settings, Controls, Quit to desktop) in a raid and on the stash screen. Raids are live, so the menu does not pause them: the simulation keeps running under it and the menu says "raid continues"; opening it releases the mouse and closing it recaptures it. Esc in a loot panel or bag closes that first. A debug build adds a "Freeze game" toggle that truly pauses. Settings: master, SFX and Ambience volume sliders (the Ambience bus is created in code if missing), fullscreen, integer-scale lock, screen-shake intensity 0-100%, show damage numbers. They are saved to `user://settings.cfg` (the `Settings` autoload) and applied on boot; the SFX slider is the same state as the - / = keys, and F8/F9 still work. The Controls page is a read-only list of the active device's bindings (Heal, Throw and Use item are listed as "hold: pick", #182).
+- Pause and settings menu (#108): Esc opens a menu (Resume, Settings, Controls, Dev call, Quit to desktop) in a raid and on the stash screen. Raids are live, so the menu does not pause them: the simulation keeps running under it and the menu says "raid continues"; opening it releases the mouse and closing it recaptures it. Esc in a loot panel or bag closes that first. A debug build adds a "Freeze game" toggle that truly pauses. Settings: master, SFX and Ambience volume sliders (the Ambience bus is created in code if missing), fullscreen, integer-scale lock, screen-shake intensity 0-100%, show damage numbers. They are saved to `user://settings.cfg` (the `Settings` autoload) and applied on boot; the SFX slider is the same state as the - / = keys, and F8/F9 still work. The Controls page is a read-only list of the active device's bindings (Heal, Throw and Use item are listed as "hold: pick", #182).
 - Discoverable quit (#186): the stash screen (the first screen after boot, so also the title-screen quit) has a **Quit** button at the bottom right and a small dim "Esc: menu" hint above it. Quit saves the profile and then runs the Esc menu's `quit_to_desktop` (the stash screen holds its PauseMenu as `pause_menu`, which tests swap for a spy). The raid HUD shows the same "Esc: menu" hint under the controls hints, gated like them (debug build with the debug gate on). No confirmation dialog and no real title screen.
 - Controls: Esc releases the mouse cursor (shows it, hides the crosshair, no firing; the game does not pause); a left click in the window recaptures it and that click does not fire. Focus loss also releases it. The mouse is also released (OS cursor visible) when a raid ends (extract, death or MIA result screen) and on the boot and stash screens; entering a raid captures it again.
 

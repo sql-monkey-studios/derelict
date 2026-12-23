@@ -197,13 +197,31 @@ static func sample_local(player: Player) -> NetInput:
 	return f
 
 
+## A node in this group (the pause menu on its Dev call page) takes the keys and pad buttons for itself (#778).
+const KEYS_TAKEN_GROUP := &"keys_taken"
+
+
+## True while keys and pad buttons are not the game's: a node is in KEYS_TAKEN_GROUP, or a text field has the focus.
+## Raid gameplay that polls Input, and the tutorial's _input, ask this; _unhandled_input handlers are blocked by
+## PauseMenu._shortcut_input.
+static func keys_taken(node: Node) -> bool:
+	if node == null or not node.is_inside_tree():
+		return false
+	return node.get_viewport().gui_get_focus_owner() is LineEdit or node.get_tree().get_first_node_in_group(KEYS_TAKEN_GROUP) != null
+
+
 ## The local player's controls read from the global Input right now: axes, buttons and the selected slot, no aim. It
 ## also clears the edges `consume_press` stamped for this tick, so a press the open panel used is never sampled (#394,
 ## #433).
 ## The weapon keys and the flashlight still act through Player._unhandled_input offline, so `slot` is the slot those
 ## events already selected and the flashlight bit only records the press.
+## While the keys are taken (#778, keys_taken: the raid runs on under the pause menu) the axes and buttons are neutral and
+## only the slot is kept: Input is polled globally, so typed keys would drive the avatar.
 static func sample_controls(player: Player) -> NetInput:
 	var f := NetInput.new()
+	if keys_taken(player):
+		f.slot = player.slot
+		return f
 	f.move_x = Input.get_axis("move_left", "move_right")
 	f.move_y = Input.get_axis("move_up", "move_down")
 	if Input.is_action_pressed("jump"):

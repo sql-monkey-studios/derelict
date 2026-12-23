@@ -224,7 +224,7 @@ func tick(delta: float, p: Player, keys: Dictionary, inv: Inventory = null) -> A
 	var bag := inv if inv != null else p.inventory
 	var tapped: Array[StringName] = []
 	charge = 0.0
-	if not MouseCapture.captured:
+	if not MouseCapture.captured or NetInput.keys_taken(p): # a pad press recaptures the mouse under the menu (#778)
 		# The Esc menu owns the pointer: no wheel, no taps, and no stale key state for when the capture returns.
 		close()
 		_down.clear()
