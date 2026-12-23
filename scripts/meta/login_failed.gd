@@ -1,7 +1,7 @@
 class_name LoginFailed
 extends Control
 ## Shown when a networked client's login fails (#156): the reason (NetLaunch.login_error) and a button back to the title,
-## which is the normal Boot route (NetLaunch.net_disabled makes Boot ignore the net flags and start single-player).
+## which is Boot: NetLaunch.net_disabled makes it ignore the net flags, so it opens the title screen (#817).
 
 const BOOT_SCENE := "res://scenes/boot.tscn"
 

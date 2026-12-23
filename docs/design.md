@@ -797,11 +797,21 @@ slot (`ItemDef.attach_slot`). Every number lives in one table, `Attachments.DEFS
   **Hub no-raid (#199)**: once the guided first raid is done, the hub stash has no Start Raid button and Enter does
   nothing; raids start only by docking at a derelict, and Undock is the way out. The direct start stays for the guided
   first raid (tutorial pending, including Replay tutorial) and in debug builds (DebugGate.on()).
-- **Game flow (#40)**: the project main scene is `scenes/boot.tscn` (`Boot`). It loads the profile; a raid still marked
-  `raid_in_progress` (set and saved when the raid scene starts, cleared in the same save as the extract or death result)
-  was quit mid-raid, so it is resolved as a death (loadout lost, pouch kept). It then opens the stash screen if a saved
-  profile existed, otherwise goes straight into a raid with the free kit. Esc on the stash screen opens the pause menu. There is
-  no quit-save; the flag is the whole mechanism, and the missing flag = false.
+- **Title screen (#817)**: starting the game opens `scenes/title_screen.tscn` (`TitleScreen`): the name, a wreck in
+  space drawn in code, and **Play**, **Settings** and **Quit**. Play goes back through `Boot`, which then does the game
+  flow below unchanged, so a new player lands in the guided raid, a tutorial player on the stash screen, everyone else
+  on the space map, and an abandoned raid shows its result screen first. Settings is the pause menu's Settings page
+  alone (Back, Esc or B close it). One button always has the focus: arrows, d-pad or stick, then Enter or A; the mouse
+  works too. The screen touches no profile. Every other boot also opens it ("Back to title" after a failed login,
+  Continue after a networked raid). The launch flags `--server` / `--connect` skip it, and so do headless runs (tests
+  turn it on with `Boot.show_title_headless`). No new music and no "Play online" button yet. Tests:
+  `tests/test_title_screen.gd`; picture: `tests/capture_title_screen.gd`.
+- **Game flow (#40)**: the project main scene is `scenes/boot.tscn` (`Boot`). After the title screen's Play it loads
+  the profile; a raid still marked `raid_in_progress` (set and saved when the raid scene starts, cleared in the same
+  save as the extract or death result) was quit mid-raid, so it is resolved as a death (loadout lost, pouch kept). It
+  then opens the stash screen if a saved profile existed, otherwise goes straight into a raid with the free kit. Esc on
+  the stash screen opens the pause menu. There is no quit-save; the flag is the whole mechanism, and the missing flag =
+  false.
 - **Raid summary (#139)**: when a raid ends, `RaidSummary` (`scripts/raid/raid_summary.gd`) replaces the old text
   overlay. One Continue button leaves it; Enter, Space, Esc and plain R also continue, and so do Start, A and B on a
   pad, with the hint under the button following the active device (#344). The summary only displays a `RaidStats`
@@ -1482,7 +1492,7 @@ One map, 4–8 players, 3 guns, 1 boss, raid → extract → stash → hub end t
 loop is fun. Movement and shooting feel come first.
 
 - Pause and settings menu (#108): Esc opens a menu (Resume, Settings, Controls, Dev call, Quit to desktop) in a raid, on the stash screen and in space (#777; no mouse recapture there). Raids are live, so the menu does not pause them: the simulation keeps running under it and the menu says "raid continues"; opening it releases the mouse and closing it recaptures it. Esc in a loot panel or bag closes that first. A debug build adds a "Freeze game" toggle that truly pauses. Settings: master, SFX and Ambience volume sliders (the Ambience bus is created in code if missing), fullscreen, integer-scale lock, screen-shake intensity 0-100%, show damage numbers. They are saved to `user://settings.cfg` (the `Settings` autoload) and applied on boot; the SFX slider is the same state as the - / = keys, and F8/F9 still work. The Controls page is a read-only list of the active device's bindings (Heal, Throw and Use item are listed as "hold: pick", #182).
-- Discoverable quit (#186): the stash screen (the first screen after boot, so also the title-screen quit) has a **Quit** button at the bottom right and a small dim "Esc: menu" hint above it. Quit saves the profile and then runs the Esc menu's `quit_to_desktop` (the stash screen holds its PauseMenu as `pause_menu`, which tests swap for a spy). The raid HUD shows the same "Esc: menu" hint under the controls hints, gated like them (debug build with the debug gate on). No confirmation dialog and no real title screen.
+- Discoverable quit (#186): the title screen has Quit (#817), and the stash screen has a **Quit** button at the bottom right and a small dim "Esc: menu" hint above it. Quit saves the profile and then runs the Esc menu's `quit_to_desktop` (the stash screen holds its PauseMenu as `pause_menu`, which tests swap for a spy). The raid HUD shows the same "Esc: menu" hint under the controls hints, gated like them (debug build with the debug gate on). No confirmation dialog.
 - Controls: Esc releases the mouse cursor (shows it, hides the crosshair, no firing; the game does not pause); a left click in the window recaptures it and that click does not fire. Focus loss also releases it. The mouse is also released (OS cursor visible) when a raid ends (extract, death or MIA result screen) and on the boot and stash screens; entering a raid captures it again.
 
 ## Item icons and tooltips (#115)
@@ -1565,7 +1575,7 @@ salvaged (`Workbench.salvage`), up to 8 rows at once. Salvaging turns an unwante
 - Hub dock: refuels (free in slice 1, paid since slice 2) and opens the stash screen (Undock button returns to space). Derelict dock: starts a raid;
   its result screen (extract or death) returns you to space beside that derelict, fuel kept.
 - Fuel: 100 units, 1.5/s while thrusting, turning and coasting are free. Empty means no thrust (slice 2 below).
-- Boot goes into space for a saved profile whose guided first raid (#103) is done.
+- Boot goes into space (after the title screen's Play) for a saved profile whose guided first raid (#103) is done.
 - Server-authoritative in shape: ship state (fuel, position, heading, velocity, flight sim) is a node, `ShipState`, with
   no input or drawing; `SpaceMap` only feeds it input. Ship state is saved in the profile (slice 2 below).
 - Controller (#102, slice 1 of #82; keyboard and mouse stay primary): every gameplay action has a pad binding. Left
