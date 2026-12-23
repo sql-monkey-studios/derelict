@@ -109,7 +109,7 @@ static func save_settings() -> void:
 static func load_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(settings_path) == OK:
-		shake_enabled = bool(cfg.get_value("video", "screen_shake", true))
+		shake_enabled = Sfx.bool_or(cfg.get_value("video", "screen_shake", true), true)
 
 
 ## Ejects a shell casing sideways (away from `facing`) and up; at most MAX_CASINGS live (the oldest goes first).

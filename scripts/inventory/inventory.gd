@@ -133,7 +133,7 @@ func auto_place(stack: ItemStack) -> bool:
 	if stack.def.stackable:
 		var merged := false
 		for s in _items:
-			if s == stack or s.def != stack.def or s.space_left() <= 0:
+			if s == stack or s.def != stack.def or s.scav != stack.scav or s.space_left() <= 0:
 				continue
 			var n := mini(s.space_left(), stack.count)
 			s.count += n

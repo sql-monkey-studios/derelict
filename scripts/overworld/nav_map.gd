@@ -9,7 +9,7 @@ extends Control
 const MAP_RECT := Rect2(300, 56, 320, 240)
 const LIST_X := 16.0
 const LIST_Y := 64.0
-const ROW_H := 36.0
+const ROW_H := 40.0
 const ROW_W := 260.0
 ## Footer template; footer_text() fills in the active device's buttons (#152).
 const FOOTER := "{sector_map} / {menu}: close"
@@ -169,6 +169,9 @@ func _draw() -> void:
 		var title: String = e.title + ("  [WP]" if is_wp else "")
 		draw_string(font, Vector2(LIST_X, y + asc), title, HORIZONTAL_ALIGNMENT_LEFT, -1, NavInfo.FONT_SIZE, WAYPOINT_COLOR if is_wp else kind_col)
 		draw_string(font, Vector2(LIST_X, y + asc + 12.0), NavInfo.detail(e), HORIZONTAL_ALIGNMENT_LEFT, -1, NavInfo.FONT_SIZE, detail_col)
+		var card := NavInfo.card_line(e.kind, e.extracts)
+		if card != "":
+			draw_string(font, Vector2(LIST_X, y + asc + 24.0), card, HORIZONTAL_ALIGNMENT_LEFT, -1, NavInfo.FONT_SIZE, Color(0.6, 0.65, 0.75))
 		var p := map_point(e.position)
 		draw_circle(p, 4.0 if e.kind == Sector.HUB else 3.0, kind_col)
 		if is_wp:

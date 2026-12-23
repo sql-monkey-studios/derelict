@@ -91,7 +91,9 @@ func test_icons_draw_without_error() -> void:
 func test_no_substr_naming_left() -> void:
 	var hits := scan("res://scripts")
 	check(hits.is_empty(), "no substr(0, 3) / left(3) naming in scripts (%s)" % [hits])
-	check(not FileAccess.get_file_as_string("res://scripts/loot/loot_panel.gd").contains("SHORT"), "loot panel has no SHORT dict")
+	# No SHORT dict defined in the loot panel (reading Attachments.SLOT_SHORT, the slot captions' one home, is fine).
+	var short_def := RegEx.create_from_string("(?m)^\\s*(const|var)\\s+\\w*SHORT\\w*\\s*:?=")
+	check(short_def.search(FileAccess.get_file_as_string("res://scripts/loot/loot_panel.gd")) == null, "loot panel has no SHORT dict")
 
 
 func scan(dir: String) -> Array:

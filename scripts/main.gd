@@ -12,12 +12,19 @@ var captain: Captain
 var guided := false
 ## The raid's stalker (#141); null in most raids.
 var stalker: Stalker
+## True when this raid is a boarding (#161): the shuttle interior with 2-4 pirate boarders. Cached at the start; the
+## outcome is applied from it, never from Boarding.pending (finished before the next frame).
+var boarding := false
 
 
 ## Runs before the children are ready: the level is assembled (#35) from a fresh seed, avoiding last raid's rooms,
 ## or, while the profile's tutorial is pending, as the fixed guided map (#103).
 func _enter_tree() -> void:
 	var lv := get_node("Level") as Level
+	if Boarding.active(): # before the guided check: a replayed tutorial never turns a boarding into the guided map
+		boarding = true
+		Boarding.configure(lv)
+		return
 	guided = GuidedRaid.wanted(Profile.current)
 	if guided:
 		GuidedRaid.configure(lv)
@@ -27,11 +34,11 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
-	if not guided: # the guided map never counts as last raid's rooms
+	if not guided and not boarding: # neither the guided map nor the shuttle counts as last raid's rooms
 		RoomHistory.remember(level.room_ids) # saved with the profile by mark_raid_started below
 	# Carried kg drives player.weight. After the stash screen, the profile's loadout is the raid inventory.
 	player.inventory = Profile.current.loadout if Profile.current != null else Inventory.new()
-	if Profile.current != null:
+	if Profile.current != null and not boarding: # a boarding was marked started, with the ship, by the space map
 		Profile.current.mark_raid_started() # quitting from here counts as a death (resolved by Boot)
 	Sfx.watch_inventory(player.inventory)
 	# Worn armor (#14) goes into the raid with the bag; ears widen what you hear.
@@ -149,7 +156,12 @@ static func raid_guns(inv: Inventory) -> Array:
 ## (#34, every raid with a lair) and the stalker (#141, about 1 raid in 8).
 func _spawn_mobs() -> void:
 	HitchLog.note("spawn mobs %d" % (level.all_mob_spawns().size() - level.swarm_spawns.size() + level.swarm_sizes.reduce(func(a: int, b: int) -> int: return a + b, 0) + level.moth_spawns.size()))
-	MobSpawner.spawn_regular(self, level, _avatars(), guided)
+	var spawned := MobSpawner.spawn_regular(self, level, _avatars(), guided)
+	if boarding: # only the boarders (the level's only spawns); no captain, no stalker
+		for m in spawned:
+			if m is Scavenger:
+				(m as Scavenger).pirate = true
+		return
 	captain = MobSpawner.spawn_captain(self, level, _avatars())
 	stalker = MobSpawner.spawn_stalker(self, level, _avatars())
 
@@ -174,10 +186,32 @@ func _on_raid_ended(_outcome: Raid.Outcome) -> void:
 	var result := ($Raid as Raid).run.stats
 	var profile := Profile.get_current()
 	profile.battery_charge = player.battery.charge # saved by apply_extract / apply_death below (#143)
-	if result.is_extracted():
-		profile.apply_extract(result.inventory)
+	if boarding:
+		_apply_boarding(profile, result)
+	elif result.is_extracted():
+		if ShipState.raid_from_space: # D1: loot from a derelict raid rides home in the ship's hold
+			profile.apply_extract_to_hold(result.inventory, ShipState.extract_dock(guided))
+		else:
+			profile.apply_extract(result.inventory, ShipState.extract_dock(guided)) # #414
 	else:
 		profile.apply_death(result.inventory)
 	if guided:
-		profile.finish_tutorial() # extract or death: back to normal raids
+		profile.finish_tutorial(true) # extract or death: back to normal raids
+		var summary := ($Raid as Raid).summary
+		if summary != null and not profile.tutorial_over_seen: # #692: once, on the result screen
+			summary.add_tutorial_over_line()
+			profile.mark_tutorial_over_seen()
 	profile.award_xp(result.xp_gained) # decided by the run; the profile only banks it (#53)
+
+
+## A finished boarding (#161). Won (the cockpit, or the boarders gave up): the bag joins the hold. Lost: the kit and
+## half the hold are gone, the rest unloads and the ship is back at the hub (Profile does all of it, in one save).
+## Boarding.finish() ends the branch, so the next derelict dock builds a normal raid.
+func _apply_boarding(profile: Profile, result: RaidStats) -> void:
+	if result.is_extracted():
+		profile.apply_boarding_win(result.inventory)
+	else:
+		var lost := profile.apply_boarding_loss(result.inventory)
+		if not lost.is_empty():
+			ShipState.last_notice = Profile.hold_loss_notice(lost) # the stash screen shows it once
+	Boarding.finish()

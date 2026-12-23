@@ -630,11 +630,17 @@ func scenario_kill_credit() -> void:
 		return
 	var av_a := H.avatar(a_id)
 	var g_id := S.server.mobs.id_of(_g1)
+	# #516: frames A's puppet of the gunner spends fading; its death (the body entry with the GONE) ends it at once.
+	var fade_key := Vector2i(NetEvent.NS_MOB, g_id)
+	var fade := {"frames": 0} # a lambda captures locals by value: share a Dictionary
+	var watch_fade := func() -> void: fade.frames = int(fade.frames) + (1 if A.client.fading.has(fade_key) else 0)
+	physics_frame.connect(watch_fade)
 	var shots := 0
 	while _g1.state != Mob.State.DEAD and shots < 20:
 		await _a_fires_at(_g1.damage_center())
 		shots += 1
 	if not check(_g1.state == Mob.State.DEAD, "fixture: A killed gunner %d on the server (%d shots)" % [g_id, shots]):
+		physics_frame.disconnect(watch_fade)
 		return
 	await H.ticks(12)
 	var body_id := S.server.mobs.body_of(g_id)
@@ -676,10 +682,14 @@ func scenario_kill_credit() -> void:
 		"S4.3: A saw the gunner's mob entry (%d snapshots), one GONE in the mob namespace at its death (tick %d), and its body entry [id, GUNNER, position] from that snapshot on (first at %d; %d snapshots, %s)"
 			% [listed.size(), gone_t, first_body, bodies.size(), "positions right" if body_ok else "a wrong field"])
 	await H.ticks(NetClient.INTERP_DELAY_TICKS as int + 8)
+	physics_frame.disconnect(watch_fade)
 	var bp: MobPuppet = A.client.body_puppets.get(body_id)
 	check(not A.client.mob_puppets.has(g_id) and bp != null and bp.dead and bp.kind == NetMobs.Kind.GUNNER
 		and bp.global_position.distance_to(_g1.global_position) < 2.0 and not bp.is_in_group(&"damageable"),
 		"D2: after the GONE A draws no puppet for mob %d and a static dead-look body puppet for body %d at the body's position" % [g_id, body_id])
+	check(int(fade.frames) <= 1 and not A.client.fading.has(fade_key),
+		"#516: a death is no fade: A's gunner puppet went at once, its body entry beside it (faded %d frames, a fade is %d)"
+			% [int(fade.frames), ceili(NetClient.GONE_FADE_SEC * Engine.physics_ticks_per_second)])
 
 
 ## D2: a client branch holds mob puppets, but no Mob and nothing that simulates: no CollisionObject2D, no physics
@@ -701,9 +711,12 @@ func check_no_client_mob_logic() -> void:
 			if n is Mob or n.get_parent() is MobPuppet:
 				bad += 1
 		var mine := c.client.mob_puppets.size() + c.client.body_puppets.size()
-		check(bad == 0 and puppets == mine and mine > 0,
-			"D2: %s's branch has %d mob and body puppets, and no Mob node, collision or physics processing under them (%d violations)"
-				% [label, puppets, bad])
+		var fading := 0 # #516: a mob or body puppet fading out after its GONE is still a node in the branch
+		for key: Vector2i in c.client.fading:
+			fading += 1 if key.x == NetEvent.NS_MOB or key.x == NetEvent.NS_BODY else 0
+		check(bad == 0 and puppets == mine + fading and mine > 0,
+			"D2: %s's branch has %d mob and body puppets (%d fading), and no Mob node, collision or physics processing under them (%d violations)"
+				% [label, puppets, fading, bad])
 
 
 ## S4.1: a gunner between A and B, both lit toward it, engages and damages the nearer avatar.

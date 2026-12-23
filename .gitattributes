@@ -1,6 +1,4 @@
-tools/agents/** text eol=lf
-hive.conf text eol=lf
-tests/run_all.sh text eol=lf
+tests/*.sh text eol=lf
 
 # atlas-v3:gitattributes:start
 .githooks/** text eol=lf

@@ -53,6 +53,11 @@ static func cell_count_text(count: int) -> String:
 ## Icon plus the "60" count in the bottom-right corner (hidden for a single item), inside the rect.
 static func draw_stack(ci: CanvasItem, stack: ItemStack, rect: Rect2, font_size := 8) -> void:
 	draw(ci, stack.def, rect)
+	var k := 0
+	for slot in Attachments.SLOTS: # #380: one 1 px dot per mounted attachment, along the cell's top edge
+		if Attachments.mounted(stack, slot) != null:
+			ci.draw_rect(Rect2(rect.end.x - 3.0 - 2.0 * k, rect.position.y + 1.0, 1, 1), Color(1, 0.85, 0.3))
+			k += 1
 	if stack.count > 1:
 		var font := ThemeDB.fallback_font
 		var t := cell_count_text(stack.count)
@@ -65,11 +70,13 @@ static func draw_stack(ci: CanvasItem, stack: ItemStack, rect: Rect2, font_size 
 
 ## True for every id this helper has a dedicated icon for.
 static func has_icon(id: StringName) -> bool:
-	return ICON_IDS.has(id)
+	return ICON_IDS.has(id) or Blueprints.is_blueprint(id)
 
 
 const ICON_IDS: Array[StringName] = [&"ammo", &"bandage", &"medkit", &"frag", &"pistol", &"smg", &"rifle", &"alien_alloy",
-		&"scrap", &"battery", &"captain_id", &"cap", &"helmet", &"vest", &"plate", &"pants", &"greaves", &"runners", &"combat_boots"]
+		&"scrap", &"battery", &"captain_id", &"cap", &"helmet", &"vest", &"plate", &"pants", &"greaves", &"runners", &"combat_boots",
+		&"ext_mag", &"scope", &"suppressor",
+		&"fuel_cells", &"ore", &"medical_supplies", &"alien_artifacts"]
 
 
 ## A filled rect in icon units (0..16), origin at the icon's top-left.
@@ -77,7 +84,18 @@ static func _r(x: float, y: float, w: float, h: float, c: Color) -> void:
 	_ci.draw_rect(Rect2(x - U / 2.0, y - U / 2.0, w, h), c)
 
 
+## A blueprint (#378): a blue sheet with white lines; a rare one has a brass frame.
+static func _draw_blueprint(id: StringName) -> void:
+	if Blueprints.is_rare(id):
+		_r(1, 1, 14, 14, BRASS)
+	_r(2, 2, 12, 12, BLUE)
+	_r(4, 4, 8, 1, WHITE); _r(4, 7, 8, 1, WHITE); _r(4, 10, 5, 1, WHITE); _r(10, 9, 2, 3, WHITE)
+
+
 static func _draw_id(id: StringName) -> void:
+	if Blueprints.is_blueprint(id):
+		_draw_blueprint(id)
+		return
 	match id:
 		&"pistol":
 			_r(2, 5, 11, 3, STEEL); _r(1, 5, 2, 2, DARK); _r(9, 8, 3, 5, BROWN); _r(7, 8, 2, 1, DARK); _r(4, 5, 6, 1, WHITE)
@@ -129,6 +147,26 @@ static func _draw_id(id: StringName) -> void:
 			_r(2, 5, 7, 6, BLUE); _r(9, 8, 5, 3, BLUE); _r(1, 11, 14, 2, WHITE); _r(4, 6, 4, 1, WHITE); _r(2, 5, 3, 1, WHITE)
 		&"combat_boots":
 			_r(2, 2, 6, 9, BROWN); _r(2, 9, 12, 3, BROWN); _r(1, 12, 14, 2, BLACK); _r(4, 4, 3, 1, BRASS); _r(4, 6, 3, 1, BRASS)
+		# Regional goods (#721): ship-hold trade goods.
+		&"fuel_cells": # a squat canister with a glowing core
+			_r(5, 1, 6, 2, STEEL); _r(3, 3, 10, 11, DARK); _r(5, 5, 6, 7, Color(0.25, 0.8, 0.4)); _r(7, 6, 2, 5, WHITE); _r(3, 13, 10, 1, BLACK)
+		&"ore": # a lumpy rock with brass flecks
+			_r(4, 3, 8, 2, BROWN); _r(2, 5, 12, 8, BROWN); _r(4, 13, 8, 1, DARK); _r(4, 6, 2, 2, BRASS); _r(9, 9, 2, 2, BRASS); _r(7, 5, 2, 1, STEEL)
+		&"medical_supplies": # a small pouch with a red cross
+			_r(3, 3, 10, 11, WHITE); _r(3, 3, 10, 2, STEEL); _r(7, 6, 2, 6, RED); _r(5, 8, 6, 2, RED)
+		&"alien_artifacts": # a glowing teal relic, drawn over the whole 2x2 footprint
+			_r(7, 0, 2, 2, TEAL); _r(5, 2, 6, 2, TEAL); _r(3, 4, 10, 8, Color(0.2, 0.7, 0.65)); _r(5, 12, 6, 2, Color(0.15, 0.5, 0.5))
+			_r(7, 14, 2, 2, Color(0.15, 0.5, 0.5)); _r(6, 5, 2, 5, WHITE); _r(9, 7, 2, 3, BRASS)
+		# Weapon attachments (#380).
+		&"ext_mag": # a long curved box magazine with rounds showing at the top
+			_r(5, 1, 6, 3, DARK); _r(5, 4, 7, 5, DARK); _r(6, 9, 7, 6, DARK); _r(6, 4, 4, 9, STEEL); _r(6, 1, 4, 1, BRASS)
+			_r(6, 2, 4, 1, WHITE)
+		&"scope": # a tube with two lens bells and a mount
+			_r(0, 4, 4, 6, BLACK); _r(12, 4, 4, 6, BLACK); _r(3, 5, 10, 4, DARK); _r(4, 6, 8, 1, STEEL); _r(1, 5, 1, 4, TEAL)
+			_r(5, 9, 2, 3, DARK); _r(9, 9, 2, 3, DARK)
+		&"suppressor": # a long matte cylinder with baffle rings
+			_r(0, 6, 2, 4, STEEL); _r(2, 5, 14, 6, BLACK); _r(3, 6, 12, 4, DARK); _r(5, 6, 1, 4, STEEL); _r(9, 6, 1, 4, STEEL)
+			_r(13, 6, 1, 4, STEEL)
 		_:
 			_r(2, 2, 12, 12, DARK); _r(2, 2, 12, 12, STEEL)
 			_ci.draw_rect(Rect2(2 - U / 2.0, 2 - U / 2.0, 12, 12), Color.WHITE, false, 1.0)

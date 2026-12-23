@@ -7,7 +7,10 @@ extends SceneTree
 ## fixture's extract and stand in it. Checks, all read from the logs: the victim ended KIA killed by another player, the
 ## hunter EXTRACTED at the fixture's zone (both by the server's rules), the server logged both results and "raid finished",
 ## and the server process exited by itself with code 0 (OS.get_process_exit_code on its pid). Children are killed on every
-## exit path; the logs are printed, then deleted with the two dev players' server profile files.
+## exit path; the logs are printed, then deleted.
+## #512: the three processes run with their own HOME, XDG_DATA_HOME and APPDATA (set around OS.create_process, then restored; no production change), so their
+## user:// (and the server's server_profiles) is this run's own dir, user://fullraid_home_<stamp>, removed afterwards on
+## every exit path including the watchdog. The shared user://server_profiles is never written.
 
 const WATCHDOG_SEC := 180.0
 const SEED := 4242
@@ -18,7 +21,7 @@ const VICTIM := "fr_victim"
 
 var _pids: Array[int] = []
 var _files: Array[String] = []
-var _profiles: Array[String] = []
+var _home := "" # the children's private HOME (absolute); empty when not isolated
 var _checks := 0
 var _failures := 0
 var _done := false
@@ -63,8 +66,8 @@ func _run() -> bool:
 	var uniq := "%d" % (randi() % 1000000)
 	var hunter := "%s_%s" % [HUNTER, uniq]
 	var victim := "%s_%s" % [VICTIM, uniq]
-	for who in [hunter, victim]:
-		_profiles.append(dir.path_join("server_profiles/dev_%s.json" % who))
+	_home = dir.path_join("fullraid_home_%s" % stamp)
+	DirAccess.make_dir_recursive_absolute(_home)
 	var slog := dir.path_join("fullraid_server_%s.log" % stamp)
 	var hlog := dir.path_join("fullraid_hunter_%s.log" % stamp)
 	var vlog := dir.path_join("fullraid_victim_%s.log" % stamp)
@@ -73,7 +76,7 @@ func _run() -> bool:
 	var server_pid := -1
 	for attempt in 2: # one retry on a bind failure
 		port = randi_range(20000, 45000)
-		server_pid = OS.create_process(exe, ["--headless", "--path", proj, "--log-file", slog, "--server", "--allow-dev-login",
+		server_pid = _spawn(exe, ["--headless", "--path", proj, "--log-file", slog, "--server", "--allow-dev-login",
 			"--bind", "127.0.0.1", "--port", str(port), "--seed", str(SEED), "--net-raid-duration", str(RAID_SEC),
 			"--net-mob-ignore-peers", "--net-token", token])
 		_pids.append(server_pid)
@@ -86,10 +89,10 @@ func _run() -> bool:
 		_print_logs([slog])
 		return false
 	# The victim joins first and stands at the spawn.
-	_pids.append(OS.create_process(exe, ["--headless", "--path", proj, "--log-file", vlog,
+	_pids.append(_spawn(exe, ["--headless", "--path", proj, "--log-file", vlog,
 		"--connect", "127.0.0.1", "--port", str(port), "--net-token", token, "--dev-login", victim]))
 	check(await _wait_for_text(vlog, "NET: joined as peer", 15.0), "the victim joined")
-	_pids.append(OS.create_process(exe, ["--headless", "--path", proj, "--log-file", hlog,
+	_pids.append(_spawn(exe, ["--headless", "--path", proj, "--log-file", hlog,
 		"--connect", "127.0.0.1", "--port", str(port), "--net-token", token, "--dev-login", hunter,
 		"--net-autopilot-hunt", "--net-autopilot-route", ROUTE]))
 	check(await _wait_for_text(hlog, "NET: joined as peer", 15.0), "the hunter joined")
@@ -124,7 +127,32 @@ func _run() -> bool:
 	check(server_text.contains("NET: raid result KILLED IN ACTION") and server_text.contains("NET: raid result EXTRACTED, extract %s" % zone),
 		"the server logged both results")
 	check(server_text.contains("NET: raid finished"), "the server logged raid finished")
+	var shared := dir.path_join("server_profiles")
+	var leaked := false
+	for who in [hunter, victim]:
+		leaked = leaked or FileAccess.file_exists(shared.path_join("dev_%s.json" % who))
+	check(not leaked, "#512: the run's dev profiles did not land in the shared user://server_profiles")
+	check(DirAccess.dir_exists_absolute(_home) and not _find_files(_home, "dev_%s.json" % hunter).is_empty(),
+		"#512: the server wrote the hunter's profile under its private HOME")
 	return true
+
+
+## Start `exe args` as a child with HOME, XDG_DATA_HOME and APPDATA pointing at _home, so the child's user:// is private
+## to this run (#512; APPDATA is what Windows' user:// uses). The children inherit this process's environment, so the
+## variables are set just around OS.create_process and the previous values restored right after.
+func _spawn(exe: String, args: Array) -> int:
+	var vars := {"HOME": _home, "XDG_DATA_HOME": _home.path_join(".local/share"), "APPDATA": _home}
+	var prev := {}
+	for k: String in vars:
+		prev[k] = OS.get_environment(k)
+		OS.set_environment(k, vars[k])
+	var pid := OS.create_process(exe, PackedStringArray(args))
+	for k: String in vars:
+		if str(prev[k]).is_empty():
+			OS.unset_environment(k)
+		else:
+			OS.set_environment(k, prev[k])
+	return pid
 
 
 func _wait_for_text(path: String, text: String, timeout: float) -> bool:
@@ -163,6 +191,27 @@ func _kill_all() -> void:
 
 
 func _delete_files() -> void:
-	for path in _files + _profiles:
+	for path in _files:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(path)
+	if not _home.is_empty():
+		_remove_tree(_home)
+
+
+## Every file named `name` under `path`.
+func _find_files(path: String, name: String) -> Array[String]:
+	var out: Array[String] = []
+	for d in DirAccess.get_directories_at(path):
+		out.append_array(_find_files(path.path_join(d), name))
+	if FileAccess.file_exists(path.path_join(name)):
+		out.append(path.path_join(name))
+	return out
+
+
+## Remove `path` and everything under it (the children's private HOME).
+func _remove_tree(path: String) -> void:
+	for d in DirAccess.get_directories_at(path):
+		_remove_tree(path.path_join(d))
+	for f in DirAccess.get_files_at(path):
+		DirAccess.remove_absolute(path.path_join(f))
+	DirAccess.remove_absolute(path)

@@ -8,6 +8,8 @@ const DOCK_RADIUS := 48.0
 const SIZE := Vector2(4000, 3000)
 ## Where a ship appears relative to a dock point when it leaves it.
 const UNDOCK_OFFSET := Vector2(0, 80)
+## Pirates never chase a player this close to the hub (#161, D5).
+const HUB_SAFE_RADIUS := 300.0
 
 
 class Dock:
@@ -29,6 +31,11 @@ static func docks() -> Array[Dock]:
 		Dock.new(&"derelict_a", "Derelict Freighter", DERELICT, Vector2(2600, 700)),
 		Dock.new(&"derelict_b", "Derelict Cruiser", DERELICT, Vector2(3200, 2400)),
 	]
+
+
+## Where roaming pirates live (#161): each at least 900 px from every dock, so a roaming pirate never sits on a dock.
+static func pirate_anchors() -> Array[Vector2]:
+	return [Vector2(1700, 300), Vector2(3400, 1300), Vector2(1900, 2600)]
 
 
 static func dock_by_id(id: StringName) -> Dock:

@@ -193,7 +193,7 @@ func scenario_ambience_minimap() -> void:
 	print("-- ambience_minimap")
 	check(A.ambience != null and A.ambience.get_parent() == A and A.ambience.listener.call() == A.client.local.global_position,
 		"A has an Ambience listening at its avatar")
-	check(A.ambience != null and not A.ambience.blackout, "the blackout stays off (it does not reach clients)")
+	check(A.ambience != null and not A.ambience.blackout, "the blackout stays off (seed 4242 rolls no event)")
 	check(A.minimap != null and A.minimap.get_parent() == A.hud, "A has a Minimap in the net HUD layer")
 	if A.minimap == null:
 		_abort = true
@@ -246,7 +246,9 @@ func scenario_feedback() -> void:
 	CombatFeedback.reset()
 	var av_a := H.avatar(a_id)
 	var av_b := H.avatar(b_id)
-	var to_b := (av_b.global_position - (av_a.global_position + av_a.shoulder_local())).angle()
+	# Aim at B's body centre, not its feet (global_position): the feet sit on the floor 80 px away, so a shot at them skims
+	# the floor and, depending on where the ticks land, strikes it just short of B (#749).
+	var to_b := (av_b.damage_center() - (av_a.global_position + av_a.shoulder_local())).angle()
 	# A's bullet into B: a hit marker, and a casing for the predicted shot.
 	var id := await _a_shoots(to_b)
 	check(CombatFeedback.casing_count() >= 1, "A's predicted shot ejected a casing")
@@ -254,7 +256,9 @@ func scenario_feedback() -> void:
 		"a hit marker or the end of A's bullet", 3.0)
 	check(hit and CombatFeedback.hit_marker_active() and _ended(id) != NetEvent.BULLET_DESPAWN,
 		"A's own bullet ending in B gave A a hit marker (bullet %d ended with kind %d)" % [id, _ended(id)])
-	check(av_b.hp < av_b.max_hp, "fixture: the server did hurt B (hp %.0f)" % av_b.hp)
+	# The server applies the damage on the tick the bullet ends; wait on that, not on the client's marker (#749).
+	var hurt: bool = await H.wait(func() -> bool: return av_b.hp < av_b.max_hp, "the server to hurt B", 3.0)
+	check(hurt and av_b.hp < av_b.max_hp, "fixture: the server did hurt B (hp %.0f)" % av_b.hp)
 	CombatFeedback.reset()
 	await H.ticks(20)
 	# A's bullet into the floor: BULLET_HIT too, but no marker.

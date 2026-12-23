@@ -362,9 +362,10 @@ func _listen_gunfire() -> void:
 			p.shot_fired.connect(_on_candidate_shot.bind(p))
 
 
-## A candidate fired (#263): a mob within its gunfire range hears it, whoever its current target is.
+## A candidate fired (#263): a mob within its gunfire range hears it, whoever its current target is. A suppressor on
+## the shooter's gun in hand shrinks that range (#380, Player.shot_noise_mult).
 func _on_candidate_shot(_dir: Vector2, p: Player) -> void:
-	if _live(p) and p.global_position.distance_to(global_position) <= _gunfire_range():
+	if _live(p) and p.global_position.distance_to(global_position) <= _gunfire_range() * p.shot_noise_mult():
 		hear(p.global_position)
 
 

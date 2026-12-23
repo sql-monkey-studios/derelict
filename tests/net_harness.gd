@@ -42,7 +42,10 @@ const CLUSTER_EXTRA := 12
 const CLUSTER_BODIES := 4
 const CLUSTER_AIM := -1.2
 ## #267: where the harness server keeps the profiles of branches other than A and B (emptied by start and cleanup).
-const PROFILE_DIR := "user://test_net_harness_profiles"
+## This process's own profile dir (#512): per process, so no other test (or a leftover from an aborted run) shares it, and
+## set on the server before it starts, so the avoid-rooms union it reads at start (ProfileStore.known_last_rooms) never
+## sees the shared user://server_profiles.
+static var PROFILE_DIR := "user://test_net_harness_profiles_%d" % OS.get_process_id()
 
 var tree: SceneTree
 var checks := 0
@@ -142,6 +145,8 @@ func start(seed_value := SEED, capture := false, mobs := false) -> bool:
 	_sentinel_text = var_to_str(sentinel.to_dict())
 	Profile.current = sentinel
 	S = branch("S")
+	S.profiles.dir = PROFILE_DIR # before start_server: that reads the dir for the avoid list
+	_wipe_profiles()
 	S.capture_outbox = capture
 	S.spawn_mobs = mobs
 	S.test_loot_seed = loot_seed
@@ -167,8 +172,6 @@ func start(seed_value := SEED, capture := false, mobs := false) -> bool:
 		for d: Door in S.doors:
 			if not (d is VaultDoor):
 				d.target_open = true # the server's own slide opens it (_finish_slide), with no sound and no mob alerted
-	_wipe_profiles()
-	S.profiles.dir = PROFILE_DIR
 	for who in ["a", "b"]:
 		var prof := S.profiles.open(NetAuth.dev_player_id("t_" + who), false) # in memory only; the join finds it cached
 		if loadouts.has(who):
@@ -561,13 +564,14 @@ static func _leaves(v: Variant, ints: Array, vecs: Array, sound := false) -> voi
 		ints.append_array(Array(v))
 
 
-## #267: empty PROFILE_DIR (the harness server's profile files).
+## #267: empty PROFILE_DIR (the harness server's profile files) and, #512, remove the directory itself.
 static func _wipe_profiles() -> void:
 	var d := DirAccess.open(PROFILE_DIR)
 	if d == null:
 		return
 	for f in d.get_files():
 		d.remove(f)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(PROFILE_DIR))
 
 
 ## Stop `raid` ticking, close its peer and free its branch now (a test that starts an extra server for a moment).

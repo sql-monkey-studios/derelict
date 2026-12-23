@@ -33,6 +33,10 @@ func _initialize() -> void:
 	await test_wheel_gated_on_mouse_capture()
 	await test_failed_open_does_not_retry()
 	test_input_map_and_controls()
+	test_entry_pos()
+	test_point_stick()
+	test_sample_keys()
+	await test_quick_wheel_visibility_centre_and_filter()
 	print("quick keys tests: %d checks, %d failed" % [_checks, _failures])
 	Input.flush_buffered_events()
 	quit(1 if _failures > 0 else 0)
@@ -592,3 +596,92 @@ func test_input_map_and_controls() -> void:
 	check(String(rows.get("Throw (hold: pick)", "")).begins_with("Q"), "Controls lists Throw on Q")
 	check(String(rows.get("Use item (no items yet)", "")).begins_with("X"), "Controls lists Use item on X")
 	check(PauseMenu.controls(true).any(func(r: Array) -> bool: return r[0] == "Use item (no items yet)" and String(r[1]).contains("LT")), "Controls shows the pad trigger for Use item")
+
+
+# --- direct QuickSlots coverage (#469) -------------------------------------------------
+
+func test_entry_pos() -> void:
+	var c := Vector2(200, 150)
+	check(QuickSlots.entry_pos(0, 1, c, 40.0) == c and QuickSlots.entry_pos(0, 0, c, 40.0) == c,
+			"entry_pos: n <= 1 returns the centre")
+	var top_ok := true
+	for n in range(2, 9):
+		top_ok = top_ok and QuickSlots.entry_pos(0, n, c, 40.0) == Vector2(200, 110)
+	check(top_ok, "entry_pos: entry 0 of n is straight above the centre")
+	check(QuickSlots.entry_pos(1, 4, c, 40.0) == Vector2(240, 150) and QuickSlots.entry_pos(2, 4, c, 40.0) == Vector2(200, 190)
+			and QuickSlots.entry_pos(3, 4, c, 40.0) == Vector2(160, 150), "entry_pos: four entries go right, down, left clockwise")
+	var snapped := true
+	for n in range(2, 9):
+		for i in n:
+			var p := QuickSlots.entry_pos(i, n, Vector2(10.4, 20.6), 37.3)
+			snapped = snapped and p == p.round()
+	check(snapped, "entry_pos: positions are pixel-snapped even for a fractional centre and radius")
+	var consistent := true
+	for n in range(2, 9):
+		for i in n:
+			consistent = consistent and QuickSlots.index_for(QuickSlots.entry_pos(i, n, c, 40.0) - c, n) == i
+	check(consistent, "entry_pos: agrees with index_for for n = 2..8")
+
+
+func test_point_stick() -> void:
+	var inv := Inventory.new(6, 6)
+	inv.auto_place(ItemStack.new(ItemRegistry.get_def(&"bandage")))
+	inv.auto_place(ItemStack.new(ItemRegistry.get_def(&"medkit")))
+	var q := QuickSlots.new()
+	q.point_stick(Vector2.RIGHT)
+	check(q.highlight == -1, "point_stick: ignored while the wheel is closed")
+	check(q.open(HEAL, inv) and q.open_entries.size() == 3, "point_stick: the Heal wheel opens with three entries")
+	q.point_stick(sector_dir(1, 3) * (QuickSlots.STICK_DEADZONE * 0.5))
+	check(q.highlight == -1, "point_stick: below the deadzone nothing is lit")
+	q.point_stick(sector_dir(1, 3))
+	check(q.highlight == 1, "point_stick: past the deadzone lights index_for(v, n)")
+	q.point_stick(sector_dir(2, 3) * (QuickSlots.STICK_DEADZONE * 0.5))
+	check(q.highlight == 1, "point_stick: below the deadzone keeps the last highlight")
+	q.point_stick(sector_dir(2, 3))
+	check(q.highlight == 2, "point_stick: a new direction past the deadzone re-lights")
+	q.point_stick(Vector2.ZERO)
+	check(q.highlight == 2, "point_stick: back at centre keeps the last one")
+
+
+func test_sample_keys() -> void:
+	var keys := QuickSlots.sample_keys()
+	check(keys.has("down") and keys.has("pressed") and keys.has("stick"), "sample_keys: returns down, pressed and stick")
+	var all_present := true
+	var none_held := true
+	for cat in QuickSlots.CATEGORIES:
+		var act: StringName = QuickSlots.ACTIONS[cat]
+		all_present = all_present and keys.down.has(act) and keys.pressed.has(act)
+		none_held = none_held and keys.down.get(act, true) == false and keys.pressed.get(act, true) == false
+	check(all_present and keys.down.size() == 3 and keys.pressed.size() == 3, "sample_keys: the three quick-key actions are present")
+	check(none_held, "sample_keys: nothing down or pressed when no input is held")
+	check(keys.stick is Vector2 and (keys.stick as Vector2) == Vector2.ZERO, "sample_keys: the stick is a zero Vector2 at rest")
+
+
+# --- direct QuickWheel coverage (#639) -------------------------------------------------
+
+func test_quick_wheel_visibility_centre_and_filter() -> void:
+	var lone := QuickWheel.new()
+	root.add_child(lone)
+	await process_frame
+	await process_frame
+	check(lone.mouse_filter == Control.MOUSE_FILTER_IGNORE, "QuickWheel: _ready sets MOUSE_FILTER_IGNORE")
+	check(not lone.visible, "QuickWheel: with player == null the wheel is hidden after _process")
+	lone.queue_free()
+	var w := make_world([&"bandage", &"medkit"], 50.0)
+	var p: Player = w.player
+	await frames(2)
+	var wheel := QuickWheel.new()
+	wheel.player = p
+	p.get_parent().add_child(wheel)
+	await process_frame
+	await process_frame
+	check(not wheel.visible, "QuickWheel: with a player and a closed quick state it stays hidden")
+	check(p.quick.open(HEAL, w.inv), "QuickWheel: the quick state opens for the visibility check")
+	await process_frame
+	check(wheel.visible, "QuickWheel: opening the quick state makes _process show the wheel")
+	p.quick.close()
+	await process_frame
+	check(not wheel.visible, "QuickWheel: closing the quick state hides the wheel again")
+	await teardown(w)
+	check(QuickWheel.centre(Vector2(641, 361)) == Vector2(320, 180), "QuickWheel.centre floors an odd viewport")
+	check(QuickWheel.centre(Vector2(640, 360)) == Vector2(320, 180), "QuickWheel.centre of 640x360 is (320, 180)")

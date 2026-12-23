@@ -113,6 +113,36 @@ const BRUTE_ROLLS_MIN := 2
 const BRUTE_ROLLS_MAX := 3
 
 
+## Blueprints (#378, #397: owner override of grill Q62). Blueprints are the rarest loot: they never drop from ordinary
+## crates, mob or scavenger bodies or the captain. Only a crate in the locked loot room (the vault strongroom behind the
+## locked K door, fill_vault) rolls one, as that fill's LAST roll so every seeded layout is unchanged. Common and rare
+## blueprints both come only from there, the rare one less often. (High-danger planets wait for a planet danger level.)
+const COMMON_BLUEPRINTS := [
+	{"id": &"bp_ammo_cache", "weight": 1, "min": 1, "max": 1},
+	{"id": &"bp_medkit_assembly", "weight": 1, "min": 1, "max": 1},
+]
+const RARE_BLUEPRINTS := [
+	{"id": &"bp_plate_carrier", "weight": 1, "min": 1, "max": 1},
+	{"id": &"bp_ext_mag", "weight": 1, "min": 1, "max": 1}, # attachment blueprints (#380)
+	{"id": &"bp_scope", "weight": 1, "min": 1, "max": 1},
+	{"id": &"bp_suppressor", "weight": 1, "min": 1, "max": 1},
+]
+const VAULT_BLUEPRINT_CHANCE := 0.12 ## per locked-room (vault) crate: a blueprint of any kind
+const VAULT_RARE_SHARE := 0.3 ## of those, the share that is from RARE_BLUEPRINTS (the rest are common)
+
+## Weapon attachments (#380) as raid loot: crates, vault crates and the captain's body each roll one extra chance from
+## this table as the fill's last roll (after a vault crate's blueprint roll), so every earlier roll is unchanged. Mob and
+## scavenger guns never spawn with attachments.
+const ATTACHMENTS := [
+	{"id": &"ext_mag", "weight": 3, "min": 1, "max": 1},
+	{"id": &"scope", "weight": 2, "min": 1, "max": 1},
+	{"id": &"suppressor", "weight": 1, "min": 1, "max": 1},
+]
+const CRATE_ATTACHMENT_CHANCE := 0.04 ## per crate
+const VAULT_ATTACHMENT_CHANCE := 0.20 ## per vault crate
+const CAPTAIN_ATTACHMENT_CHANCE := 0.20 ## the captain's body
+
+
 ## Seed for the container at `index` in a level whose loot seed is `level_seed`.
 static func seed_for(level_seed: int, index: int) -> int:
 	return hash([level_seed, index])
@@ -123,6 +153,7 @@ static func fill_crate(inv: Inventory, seed: int) -> void:
 	var rng := _rng(seed)
 	for i in rng.randi_range(CRATE_ROLLS_MIN, CRATE_ROLLS_MAX):
 		inv.auto_place(_stack(rng, _pick(rng, CRATE)))
+	_chance_roll(inv, rng, CRATE_ATTACHMENT_CHANCE, ATTACHMENTS) # #380, the last roll
 
 
 ## Fills `inv` with one gun from MOB_GUN and a stack of ammo.
@@ -134,11 +165,15 @@ static func fill_mob(inv: Inventory, seed: int) -> void:
 		inv.auto_place(_stack(rng, _pick(rng, MOB_ARMOR)))
 
 
-## Fills `inv` with 3-4 rolls from VAULT.
-static func fill_vault(inv: Inventory, seed: int) -> void:
+## Fills `inv` with 3-4 rolls from VAULT. `blueprints` is false for a crate that is not in the locked room (the supply drop).
+static func fill_vault(inv: Inventory, seed: int, blueprints := true) -> void:
 	var rng := _rng(seed)
 	for i in rng.randi_range(VAULT_ROLLS_MIN, VAULT_ROLLS_MAX):
 		inv.auto_place(_stack(rng, _pick(rng, VAULT)))
+	if blueprints and rng.randf() < VAULT_BLUEPRINT_CHANCE: # the only blueprint source (#397)
+		var table := RARE_BLUEPRINTS if rng.randf() < VAULT_RARE_SHARE else COMMON_BLUEPRINTS
+		inv.auto_place(_stack(rng, _pick(rng, table)))
+	_chance_roll(inv, rng, VAULT_ATTACHMENT_CHANCE, ATTACHMENTS) # #380, the last roll (the supply drop's too)
 
 
 ## Fills `inv` with 1-2 rolls from CRAWLER (scrap or alien alloy).
@@ -184,6 +219,13 @@ static func fill_captain(inv: Inventory, seed: int) -> void:
 	inv.auto_place(ItemStack.new(ItemRegistry.get_def(&"captain_id"), 1))
 	inv.auto_place(_stack(rng, _pick(rng, CAPTAIN_HIGH)))
 	inv.auto_place(ItemStack.new(ItemRegistry.get_def(&"ammo"), rng.randi_range(MOB_AMMO_MIN, MOB_AMMO_MAX)))
+	_chance_roll(inv, rng, CAPTAIN_ATTACHMENT_CHANCE, ATTACHMENTS) # #380, the last roll
+
+
+## One item from `table` with probability `chance`, placed if it fits (#380: an attachment).
+static func _chance_roll(inv: Inventory, rng: RandomNumberGenerator, chance: float, table: Array) -> void:
+	if rng.randf() < chance:
+		inv.auto_place(_stack(rng, _pick(rng, table)))
 
 
 static func _rng(seed: int) -> RandomNumberGenerator:

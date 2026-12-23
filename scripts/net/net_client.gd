@@ -3,16 +3,17 @@ extends RefCounted
 ## A client's side of a networked raid (#154, design.md "Networking"): sends input frames (N2, N3), predicts its own
 ## avatar and reconciles it against the newest snapshot (N4), and draws the other players as puppets interpolated
 ## INTERP_DELAY_TICKS in the past (N5). It also applies the N11 events: cosmetic bullets (spawned or entering view), the
-## own combat state (HP, ammo), GONE (the puppet goes at once; the N11 ordering rule) and SOUND cues (#265). NetRaid owns
-## the nodes and the RPCs and calls tick() once per physics tick. Networked loot (#267): it keeps the containers in sight
-## (their entries: kind, position, stack count) and two read-only mirrors built from the server's events, its own bag,
-## pouch, worn armor and hand (OWN) and the contents of the container it has open (CONTENTS), each stack carrying the
-## server's uid so an intent can name it; the loot panel (#267 D3, below) draws them. The own state's worn pieces (with
-## their perks), bag and busy bits also go onto the predicted avatar (#267 R1), so it jumps and walks as the server
-## moves it: a spring perk, the carried weight, a med's or armor swap's slowdown. Doors (#267 D2): each
-## door entry in a snapshot drives this client's own node for that door (NetDoors.apply), so the predicted avatar (and
-## every replay) collides against the last state it saw; a door out of sight keeps that state, and when it is wrong the
-## server's movement result corrects the avatar through the normal reconciliation, with nothing door-specific added.
+## own combat state (HP, ammo), GONE (the puppet fades out where it stood, #516; the N11 ordering rule) and SOUND cues
+## (#265). NetRaid owns the nodes and the RPCs and calls tick() once per physics tick. Networked loot (#267): it keeps
+## the containers in sight (their entries: kind, position, stack count) and two read-only mirrors built from the
+## server's events, its own bag, pouch, worn armor and hand (OWN) and the contents of the container it has open
+## (CONTENTS), each stack carrying the server's uid so an intent can name it; the loot panel (#267 D3, below) draws
+## them. The own state's worn pieces (with their perks), bag and busy bits also go onto the predicted avatar (#267 R1),
+## so it jumps and walks as the server moves it: a spring perk, the carried weight, a med's or armor swap's slowdown.
+## Doors (#267 D2): each door entry in a snapshot drives this client's own node for that door (NetDoors.apply), so the
+## predicted avatar (and every replay) collides against the last state it saw; a door out of sight keeps that state, and
+## when it is wrong the server's movement result corrects the avatar through the normal reconciliation, with nothing
+## door-specific added.
 ## The loot UI (#267 D3): with a loot session (`loot`, NetRaid.build_loot_ui) the client draws each container in sight as
 ## a view node (container_views: a LootContainer outside LootContainer.GROUP, named by the server's uid) and hands the
 ## session its mirrors whenever they change (sync_loot_view), so the real LootPanel shows the server's bag, pouch, hand
@@ -53,7 +54,7 @@ const MAX_COSMETIC_RECORDS := 200
 const MAX_SNAPSHOT_LOG := 600
 ## The sound a SOUND cue plays, by cue: one entry per NetEvent.CUES value (NetEvent.valid admits no other cue).
 const CUE_SOUNDS := {NetEvent.GUNSHOT: &"shot", NetEvent.ACID: &"boss_spit", NetEvent.BOSS_ROAR: &"boss_roar",
-	NetEvent.BLAST: &"explosion"}
+	NetEvent.BLAST: &"explosion", NetEvent.SCREECH: &"crawler_screech"}
 ## A cosmetic grenade (#267 D3) goes after this many seconds when no explosion or despawn ends it (the fuse, plus slack).
 const GRENADE_LIFE_SEC := Grenade.FUSE + 0.5
 ## Fields of a snapshot before protocol 7's mob payload, and with it ([..., mob entries, body entries], #266).
@@ -68,6 +69,12 @@ const SNAPSHOT_FIELDS_DOORS := 9
 ## client's bullet and the server's differ by the latency. BULLET_HIT carries no point; a wall hit's path misses every body.
 const HIT_SLACK := 10.0
 const MOB_HIT_RADIUS := 16.0
+## #516 (#154 H4): an avatar, mob or body puppet whose GONE says it left sight fades out over this many seconds, frozen
+## where it was last drawn, then goes (a tunable default).
+const GONE_FADE_SEC := 0.25
+## #516: a body first listed (a mob's body entry, an avatar's player-body container) in a snapshot at or after the
+## GONE's tick, within this many px of the fading puppet, means it died there: the puppet goes at once, no fade.
+const DEATH_BODY_PX := 48.0
 
 var raid: NetRaid
 var local: Player
@@ -122,6 +129,19 @@ var extract_progress := 0.0
 var extract_time := Raid.EXTRACT_TIME
 var zone_name := ""
 var zone_kind := ""
+## #493: the raid event line on screen (the text, from RaidEvents.line_text) and the seconds it has left, counted down
+## in the client tick; a later line replaces it and restarts the count. Display only.
+var announcement := ""
+var announcement_left := 0.0
+## #457: whether the server's blackout is running (NetEvent.BLACKOUT, its only writer), and the signal for a change.
+var blackout := false
+signal blackout_changed(on: bool)
+## #494: where the server's supply-drop beacon is (NetEvent.BEACON, its only writer; Vector2.INF until one arrives).
+## `beacon_received` fires for each one; NetRaid builds the light, this plays the sound.
+var beacon_at := Vector2.INF
+signal beacon_received(at: Vector2)
+## Debug builds only (test record): each beacon sound played, [client tick, position], the last MAX_EVENTS.
+var beacon_sound_log: Array = []
 ## Live cosmetic bullets: {node, id (server bullet id, -1 until snapped), seq, predicted, snapped, age, rec}.
 var cosmetics: Array = []
 ## Debug builds only (test record): per cosmetic bullet {tick, id, seq, shooter, predicted, origin, dir, snapped, late,
@@ -175,6 +195,13 @@ var contents: Inventory
 ## static. Nothing here simulates: no AI, no physics, no collision.
 var mob_puppets := {}
 var body_puppets := {}
+## #516: puppets fading out after their GONE, by Vector2i(namespace, id) -> {node, left (seconds), tick (the GONE's),
+## checked (the death check ran)}. Cosmetic only: a fading node is in none of puppets, mob_puppets or body_puppets, so
+## nothing interpolates, moves, hit-tests or counts it, and nothing new reaches it.
+var fading := {}
+## #516: Vector2i(namespace, id) -> the tick of the first applied snapshot that listed it, for body entries (NS_BODY)
+## and player-body containers (NS_CONTAINER): the death check's "a new body appeared".
+var _first_seen := {}
 var _mob_snaps: Array = [] # [tick, {mob id: entry}], as _snaps
 var _mob_last_seen := {}
 ## #267 D3: the client's loot session (NetRaid.build_loot_ui; null without the loot UI), its view node per container in
@@ -323,6 +350,8 @@ func store_snapshot(s: Variant) -> bool:
 	doors = _ns_entries(s[8] if s.size() >= SNAPSHOT_FIELDS_DOORS else [], NetEvent.NS_DOOR, t)
 	for id: int in doors:
 		_apply_door(doors[id], seen.has(id))
+	_note_new_bodies(t)
+	_confirm_fades(t)
 	_mob_snaps.append([t, mobs])
 	for id: int in mobs:
 		_mob_last_seen[id] = t
@@ -415,9 +444,10 @@ func _hit_path_struck_body(node: Node2D, event_tick: int) -> bool:
 
 
 ## N11: apply one accepted event by kind. BULLET_SPAWN places (or snaps) a cosmetic bullet and plays a remote shot;
-## BULLET_ENTER places one with no shooter; BULLET_HIT / BULLET_DESPAWN remove it; GONE hides the entity at once; SOUND
+## BULLET_ENTER places one with no shooter; BULLET_HIT / BULLET_DESPAWN remove it; GONE fades the entity out; SOUND
 ## plays a positional cue. DAMAGE only raises `local.damaged` (the hurt vignette and shake; presentation): the snapshot's own
-## combat state carries HP. DEATH changes nothing here (both stay in the `events` record).
+## combat state carries HP. DEATH changes nothing here (both stay in the `events` record). BLACKOUT sets `blackout`
+## (#457); ANNOUNCE shows a raid event line (#493).
 func _apply_event(ev: Array) -> void:
 	match int(ev[0]):
 		NetEvent.BULLET_SPAWN:
@@ -452,6 +482,50 @@ func _apply_event(ev: Array) -> void:
 			_on_result(ev)
 		NetEvent.RAID_STATE:
 			set_raid_state(float(ev[2]), float(ev[3]), float(ev[4]), ev[5], ev[6])
+		NetEvent.ANNOUNCE:
+			_on_announce(int(ev[2]))
+		NetEvent.BLACKOUT:
+			set_blackout(bool(ev[2]))
+		NetEvent.BEACON:
+			_on_beacon(ev[2], bool(ev[3]))
+
+
+## #494: take the server's beacon: keep its position and signal (the light), then play offline's map-wide beacon sound
+## when the event carries one (a live drop; a joiner's replayed state is silent).
+func _on_beacon(at: Vector2, sound: bool) -> void:
+	beacon_at = at
+	beacon_received.emit(at)
+	if not sound:
+		return
+	if OS.is_debug_build():
+		beacon_sound_log.append([client_tick, at])
+		if beacon_sound_log.size() > MAX_EVENTS:
+			beacon_sound_log.pop_front()
+	Sfx.play_at(&"timer_warning", at, 0.0, true, false, raid)
+
+
+## #457: take the server's blackout state; the signal fires only on a change.
+func set_blackout(on: bool) -> void:
+	if on == blackout:
+		return
+	blackout = on
+	blackout_changed.emit(on)
+
+
+## #493: show line `id`. The breach line names this client's own breached zone (derived from the seed, #327), not the
+## server's: the wire carries no name. A debug force(BREACH) on a seed that rolled no breach leaves this client with no
+## breached zone, so the line reads "An exit"; production has no force path.
+func _on_announce(id: int) -> void:
+	var zone := ""
+	if raid != null and raid.client_breach >= 0 and raid.client_breach < raid.client_zones.size():
+		zone = raid.client_zones[raid.client_breach].zone_name
+	announcement = RaidEvents.line_text(id, zone)
+	announcement_left = RaidEvents.ANNOUNCE_TIME
+
+
+## The line on screen: "" once it has timed out or this avatar's raid is over.
+func shown_text() -> String:
+	return announcement if announcement_left > 0.0 and result == null else ""
 
 
 ## #268 D2: take the server's clock and this avatar's extract progress (RAID_STATE).
@@ -478,6 +552,7 @@ func extract_seconds() -> float:
 ## Count the server's clock down (and the extract progress up, in a zone) between its updates, on the client's own tick.
 ## Never ends anything: at 0 the clock just reads 0 until the server's MIA result arrives.
 func _count_on(delta: float) -> void:
+	announcement_left = maxf(announcement_left - delta, 0.0)
 	if result != null:
 		return # this avatar's raid is over
 	if time_left > 0.0:
@@ -508,13 +583,15 @@ func rule_intent() -> Dictionary:
 func _on_result(ev: Array) -> void:
 	result = NetEvent.result_stats(ev)
 	results_received += 1
+	_end_all_fades() # #516: this avatar's raid is over: nothing lingers
 	result_received.emit(result)
 
 
 # --- interest management (#265 S3): GONE and positional sounds -------------------------------------------------------
 
-## S3 GONE: the entity left sight. Hide it at once (no grace, N7) and forget every stored entry for it up to the GONE's
-## tick, so neither a held pose nor a late snapshot built before it brings it back (N11 ordering rule).
+## S3 GONE: the entity left sight. Its live puppet ends at once (no grace of live state, N7) and every stored entry for
+## it up to the GONE's tick is forgotten, so neither a held pose nor a late snapshot built before it brings it back (N11
+## ordering rule); the node itself fades out where it was last drawn (#516, _start_fade).
 func _on_gone(id: int, t: int) -> void:
 	if t <= int(gone_tick.get(id, -1)):
 		return
@@ -524,13 +601,12 @@ func _on_gone(id: int, t: int) -> void:
 			(s[1] as Dictionary).erase(id)
 	last_seen.erase(id)
 	if puppets.has(id):
-		if raid != null:
-			raid.remove_puppet(puppets[id])
+		_start_fade(NetEvent.NS_AVATAR, id, puppets[id], t)
 		puppets.erase(id)
 
 
 ## S4 GONE for a mob or a mob body (#266): forget it at once, and ignore it in any snapshot at or below the GONE's tick
-## (the N11 ordering rule, kept per namespace).
+## (the N11 ordering rule, kept per namespace); its puppet fades out as an avatar's does (#516).
 func _on_ns_gone(ns: int, id: int, t: int) -> void:
 	var gones: Dictionary = ns_gone_tick[ns]
 	if t <= int(gones.get(id, -1)):
@@ -550,9 +626,151 @@ func _on_ns_gone(ns: int, id: int, t: int) -> void:
 			if int(s[0]) <= t:
 				(s[1] as Dictionary).erase(id)
 		_mob_last_seen.erase(id)
-		_free_puppet(mob_puppets, id)
+	var live: Dictionary = mob_puppets if ns == NetEvent.NS_MOB else body_puppets
+	if live.has(id):
+		_start_fade(ns, id, live[id], t)
+		live.erase(id)
+
+
+# --- the GONE fade (#516, #154 H4) ------------------------------------------------------------------------------------
+
+## A puppet whose entity left sight (its GONE, stamped `t`) starts fading: frozen where it was last drawn, out of every
+## live table, at full alpha now, gone after GONE_FADE_SEC (_step_fades). It goes at once instead when this avatar's
+## raid is over (its result is in, or it is dead), when an avatar was standing in an extract zone (taken as extracted),
+## or when the death check finds the body it left (_check_fade: now if a snapshot at or after `t` is already in, else
+## at the first). Presentation only: these choose between fading and going, never a death, loot or an extract.
+func _start_fade(ns: int, id: int, puppet: Variant, t: int) -> void:
+	var key := Vector2i(ns, id)
+	_end_fade(key)
+	if not is_instance_valid(puppet):
+		return
+	var node := puppet as Node2D
+	if result != null or _viewer_dead() or (ns == NetEvent.NS_AVATAR and _in_extract(node.global_position)):
+		_drop_node(ns, node)
+		return
+	node.modulate.a = 1.0
+	fading[key] = {"node": node, "left": GONE_FADE_SEC, "tick": t, "checked": false}
+	if newest_tick >= t:
+		_check_fade(key)
+
+
+## The fade of `key` ends early when the entity died there: a mob whose body entry, or an avatar whose player-body
+## container, first shows up at or after the GONE's tick within DEATH_BODY_PX of where it was drawn (a mob's body entry
+## begins in the snapshot its GONE comes with; a KIA avatar's body lies where it fell). A death that leaves no body (a
+## vent moth, a swarm crawler past the pack's loot bodies) looks like leaving sight on the wire and fades.
+func _check_fade(key: Vector2i) -> void:
+	var rec: Dictionary = fading[key]
+	rec.checked = true
+	if not is_instance_valid(rec.node) or _died_here(key.x, (rec.node as Node2D).global_position, int(rec.tick)):
+		_end_fade(key)
+
+
+## True when a body first listed at or after tick `t` lies within DEATH_BODY_PX of `at`: a mob's body entry for a mob
+## (`ns` NS_MOB), a player-body container for an avatar (NS_AVATAR); never for a body's own GONE.
+func _died_here(ns: int, at: Vector2, t: int) -> bool:
+	if ns == NetEvent.NS_MOB:
+		for bid: int in bodies:
+			if int(_first_seen.get(Vector2i(NetEvent.NS_BODY, bid), -1)) >= t \
+					and (bodies[bid][2] as Vector2).distance_to(at) <= DEATH_BODY_PX:
+				return true
+	elif ns == NetEvent.NS_AVATAR:
+		for uid: int in containers:
+			var e: Array = containers[uid]
+			if int(e[1]) == LootContainer.Kind.PLAYER_BODY \
+					and int(_first_seen.get(Vector2i(NetEvent.NS_CONTAINER, uid), -1)) >= t \
+					and (e[2] as Vector2).distance_to(at) <= DEATH_BODY_PX:
+				return true
+	return false
+
+
+## Snapshot `t` (applied): remember the first tick each body entry and player-body container was listed.
+func _note_new_bodies(t: int) -> void:
+	for bid: int in bodies:
+		var k := Vector2i(NetEvent.NS_BODY, bid)
+		if not _first_seen.has(k):
+			_first_seen[k] = t
+	for uid: int in containers:
+		var k := Vector2i(NetEvent.NS_CONTAINER, uid)
+		if int(containers[uid][1]) == LootContainer.Kind.PLAYER_BODY and not _first_seen.has(k):
+			_first_seen[k] = t
+
+
+## Snapshot `t` (applied): this avatar dead ends every fade; otherwise each fade not yet checked whose GONE is at or
+## before `t` gets its death check.
+func _confirm_fades(t: int) -> void:
+	if _viewer_dead():
+		_end_all_fades()
+		return
+	for key: Vector2i in fading.keys():
+		if not bool(fading[key].checked) and t >= int(fading[key].tick):
+			_check_fade(key)
+
+
+## True when the newest snapshot's own combat state says this avatar is dead (0 HP).
+func _viewer_dead() -> bool:
+	return not own_combat.is_empty() and float(own_combat[0]) <= 0.0
+
+
+## True when `at` (an avatar's position) is inside one of the level's extract zones, as rule_intent tests the own body.
+## Presentation only: it only skips the fade; the server decides every extract.
+func _in_extract(at: Vector2) -> bool:
+	if raid == null or raid.level == null:
+		return false
+	for e: Dictionary in raid.level.extracts:
+		if (e.rect as Rect2).has_point(at + Vector2(0, -8)):
+			return true
+	return false
+
+
+## One client tick of every fade: alpha falls linearly from 1 to 0 over GONE_FADE_SEC, then the node goes. Nothing else
+## about the node changes: no position, pose or entry.
+func _step_fades(delta: float) -> void:
+	for key: Vector2i in fading.keys():
+		var rec: Dictionary = fading[key]
+		rec.left = float(rec.left) - delta
+		if float(rec.left) <= 0.000001 or not is_instance_valid(rec.node): # the epsilon absorbs the summed ticks' rounding
+			_end_fade(key)
+		else:
+			(rec.node as CanvasItem).modulate.a = float(rec.left) / GONE_FADE_SEC
+
+
+## Re-sighted during its fade (a snapshot entry newer than its GONE): the same node comes back at full alpha for the
+## live puppet code to pose; null when `ns`/`id` is not fading.
+func _resume_fade(ns: int, id: int) -> Node2D:
+	var key := Vector2i(ns, id)
+	if not fading.has(key):
+		return null
+	var node: Variant = fading[key].node # untyped: it may have been freed
+	fading.erase(key)
+	if not is_instance_valid(node):
+		return null
+	(node as Node2D).modulate.a = 1.0
+	return node
+
+
+## End the fade of `key` now and remove its node.
+func _end_fade(key: Vector2i) -> void:
+	if not fading.has(key):
+		return
+	var node: Variant = fading[key].node
+	fading.erase(key)
+	_drop_node(key.x, node)
+
+
+## End every fade now (this avatar's raid is over).
+func _end_all_fades() -> void:
+	for key: Vector2i in fading.keys():
+		_end_fade(key)
+
+
+## Remove a puppet node now: an avatar's through NetRaid.remove_puppet, a mob's or body's freed.
+func _drop_node(ns: int, node: Variant) -> void:
+	if not is_instance_valid(node):
+		return
+	if ns == NetEvent.NS_AVATAR and raid != null:
+		raid.remove_puppet(node as Player)
 	else:
-		_free_puppet(body_puppets, id)
+		(node as Node).queue_free()
 
 
 # --- loot mirrors (#267) -----------------------------------------------------------------------------------------------
@@ -561,8 +779,9 @@ func _on_ns_gone(ns: int, id: int, t: int) -> void:
 ## the server's uids. The local avatar's guns follow the carried ones (Main.carried_guns, as the server's), so a predicted
 ## shot uses the gun the server fires. The predicted avatar also carries the mirrored bag and wears the mirrored armor
 ## (perks included), so its weight, jump and worn-gun spread are the server avatar's, and takes the busy bits (a med or
-## armor swap in use: Player.MED_SPEED_MULT). It never steps a med or swap itself: the server's OWN starts and ends
-## them. False when it cannot be mirrored.
+## armor swap in use: Player.MED_SPEED_MULT; an attachment swap, #380: no predicted shot, _predict_shot). It never steps
+## a med or swap itself: the server's OWN starts and ends them. The bag's guns carry their mounted attachments, so the
+## local guns' stats and the scope's camera lead follow the server's. False when it cannot be mirrored.
 func _apply_own(ev: Array) -> bool:
 	var m := NetLoot.mirror_own(ev)
 	if m.is_empty():
@@ -582,6 +801,7 @@ func _apply_own(ev: Array) -> bool:
 		local.inventory = bag
 		local.med_using = int(m.busy) & NetLoot.BUSY_MED != 0
 		local.equipping = int(m.busy) & NetLoot.BUSY_EQUIP != 0
+		local.attaching = int(m.busy) & NetLoot.BUSY_ATTACH != 0 # #380: no predicted shot while the server swaps
 		local.sync_guns(Main.carried_guns(bag))
 	sync_loot_view()
 	return true
@@ -740,14 +960,12 @@ func use_quick(cat: StringName) -> bool:
 
 
 ## A client with a display, once per tick: the quick keys (QuickSlots: taps, and the wheel over the mirrored bag) send
-## their intents, and B (`swap_battery`) sends the BATTERY intent (#326).
+## their intents.
 func tick_quick_keys(delta: float) -> void:
 	if bag == null or local == null:
 		return
 	for cat in local.quick.tick(delta, local, QuickSlots.sample_keys(), bag):
 		use_quick(cat)
-	if Input.is_action_just_pressed("swap_battery") and raid != null:
-		raid.send_raid_intent({"action": RaidIntents.BATTERY}) # #326: B; the server decides, nothing is predicted
 
 
 func _free_puppet(from: Dictionary, id: int) -> void:
@@ -963,6 +1181,10 @@ func _step_cosmetics(delta: float) -> void:
 ## spread, tagged with the frame's seq, no damage; the snapshot's own state overwrites the ammo.
 func _predict_shot(f: NetInput, delta: float) -> void:
 	_pred_cd = maxf(_pred_cd - delta, 0.0)
+	if local.attaching:
+		if not (f.fire_pressed() or f.jump_pressed() or f.up_pressed()):
+			return # #380 (BUSY_ATTACH): the server's swap fires nothing, held fire included
+		local.attaching = false # this frame cancels the server's swap (Player._update_attach), and the server fires; its OWN confirms
 	var g := local.gun
 	if g == null or local.hp <= 0.0 or not f.fire_held() or not (g.auto or f.fire_pressed()):
 		return
@@ -1024,6 +1246,7 @@ func tick(delta: float) -> void:
 		raid.send_input(packet)
 	_update_puppets()
 	_update_mob_puppets()
+	_step_fades(delta)
 
 
 func _reconcile() -> void:
@@ -1098,7 +1321,9 @@ func _update_puppets() -> void:
 			continue
 		var p: Player = puppets.get(id)
 		if p == null:
-			p = raid.spawn_puppet(id)
+			p = _resume_fade(NetEvent.NS_AVATAR, id) as Player # re-sighted mid-fade: the same node, live again (#516)
+			if p == null:
+				p = raid.spawn_puppet(id)
 			puppets[id] = p
 		p.apply_puppet(entry)
 		drawn[id] = p.global_position
@@ -1133,8 +1358,9 @@ func _entry_at(id: int, t: float, snaps: Array = _snaps, pos_i := 1) -> Array:
 
 
 ## D2: draw the mobs and bodies. A mob puppet is interpolated at est_tick - INTERP_DELAY_TICKS (N5) and removed once the
-## render time has passed the last snapshot that listed it (its GONE removed it already); a body puppet stands where its
-## entry is until the entry (or its GONE) goes. est_tick advances in _update_puppets.
+## render time has passed the last snapshot that listed it (its GONE started its fade already, #516); a body puppet
+## stands where its entry is until the entry (or its GONE) goes. A mob or body re-sighted mid-fade takes back its fading
+## node. est_tick advances in _update_puppets.
 func _update_mob_puppets() -> void:
 	if est_tick < 0.0 or raid == null:
 		return
@@ -1156,7 +1382,9 @@ func _update_mob_puppets() -> void:
 		var f := NetMobs.unpack(int(e[1]))
 		var p: MobPuppet = mob_puppets.get(id)
 		if p == null:
-			p = raid.spawn_mob_puppet(int(f.kind), false)
+			p = _resume_fade(NetEvent.NS_MOB, id) as MobPuppet
+			if p == null:
+				p = raid.spawn_mob_puppet(int(f.kind), false)
 			mob_puppets[id] = p
 		p.kind = int(f.kind)
 		p.global_position = e[2]
@@ -1168,6 +1396,8 @@ func _update_mob_puppets() -> void:
 		var be: Array = bodies[id]
 		var b: MobPuppet = body_puppets.get(id)
 		if b == null:
-			b = raid.spawn_mob_puppet(int(be[1]), true)
+			b = _resume_fade(NetEvent.NS_BODY, id) as MobPuppet
+			if b == null:
+				b = raid.spawn_mob_puppet(int(be[1]), true)
 			body_puppets[id] = b
 		b.global_position = be[2]

@@ -6,6 +6,7 @@ extends SceneTree
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
 const TILE := 16
 const GROUND := 66
+const LADDER_COL := 96 # Level.fixed's ground-storey ladder, rows 44..65
 const TMP := "user://test_pad_tmp.json"
 
 var _failures := 0
@@ -27,6 +28,18 @@ func _initialize() -> void:
 	await test_trader_pad_reachable()
 	await test_workbench_and_replay_pad_reachable()
 	await test_bag_pad_focus_only_while_pad_active()
+	await test_pad_a_mounts_an_attachment_on_the_gun_in_focus()
+	await test_bag_pad_reaches_the_attachment_boxes()
+	await test_stash_pad_attachment_boxes()
+	await test_pad_a_wears_bag_armor()
+	await test_pad_a_still_moves_pouch_armor_and_other_items()
+	await test_pad_a_on_bag_armor_with_no_room_keeps_the_bag_open()
+	test_pad_bag_hint_mentions_wearing_armor()
+	await test_pad_a_wear_on_a_ladder_keeps_the_player_on_it()
+	await test_a_later_jump_still_cancels_the_wear()
+	await test_a_jump_with_no_panel_open_still_jumps()
+	await test_a_pad_press_is_just_pressed_in_exactly_the_next_tick()
+	await test_pad_y_in_the_bag_does_not_reload()
 	_cleanup()
 	Sfx.sink = null
 	print("pad tests: %d checks, %d failed" % [_checks, _failures])
@@ -320,7 +333,7 @@ func test_stash_pad_focus_only_while_pad_active() -> void:
 	pad_button(JOY_BUTTON_A)
 	pad_button(JOY_BUTTON_A, false)
 	check(scrap.owner_inventory == profile.loadout, "A on the focused stash cell moves the item to the loadout")
-	for i in Profile.STASH_SIZE.x:
+	for i in profile.stash_size().x:
 		pad_tap(JOY_BUTTON_DPAD_RIGHT)
 	f = vp.gui_get_focus_owner()
 	check(f is StashScreen.GridView and (f as StashScreen.GridView).inv == profile.loadout,
@@ -352,6 +365,7 @@ func test_trader_pad_reachable() -> void:
 	Profile.current = profile
 	profile.stash.place(worn, Vector2i.ZERO)
 	profile.credits = 500
+	profile.xp = Profile.xp_for_level(Profile.unlock_level(Profile.TRADER_STOCK.back())) # the last row is buyable (#380: a Lvl 7 attachment)
 	use_keyboard()
 	var screen := StashScreen.new()
 	root.add_child(screen)
@@ -445,14 +459,22 @@ func test_workbench_and_replay_pad_reachable() -> void:
 	var ammo := wb.row(0)
 	check(ammo.disabled and ammo.focus_mode == Control.FOCUS_NONE, "a row short of inputs takes no focus")
 	pad_tap(JOY_BUTTON_DPAD_DOWN)
-	check(vp.gui_get_focus_owner() == bench, "Down with no usable rows stays on the toggle")
+	check(vp.gui_get_focus_owner() == wb._mode_btn, "Down with no usable rows reaches the header's Salvage button (#379)")
+	pad_tap(JOY_BUTTON_DPAD_DOWN)
+	check(vp.gui_get_focus_owner() == wb._mode_btn, "and stays there")
+	pad_tap(JOY_BUTTON_DPAD_UP)
+	check(vp.gui_get_focus_owner() == bench, "Up from the Salvage button returns to the toggle")
 	for x in 2: # scrap does not stack: two 1x2 stacks
 		check(profile.stash.place(ItemStack.new(ItemRegistry.get_def(&"scrap")), Vector2i(6 + x, 0)), "scrap placed in the stash")
 	await process_frame
 	check(not ammo.disabled and ammo.focus_mode == Control.FOCUS_ALL, "a craftable row takes focus")
 	pad_tap(JOY_BUTTON_DPAD_DOWN)
+	pad_tap(JOY_BUTTON_DPAD_DOWN)
 	var first: Control = vp.gui_get_focus_owner()
-	check(first is Button and wb.is_ancestor_of(first), "Down from Workbench walks into the recipe rows")
+	check(first == ammo, "Down, Down from Workbench walks the header button, then the first usable recipe row")
+	pad_tap(JOY_BUTTON_DPAD_UP)
+	check(vp.gui_get_focus_owner() == wb._mode_btn, "Up from the first row is the header button above it")
+	ammo.grab_focus()
 	pad_tap(JOY_BUTTON_B)
 	check(vp.gui_get_focus_owner() == bench, "B from a recipe row returns to the Workbench toggle")
 	ammo.grab_focus()
@@ -466,6 +488,34 @@ func test_workbench_and_replay_pad_reachable() -> void:
 	check(Workbench.have(profile, &"ammo") == ammo_before + 60, "A on the ammo row adds 60 ammo")
 	check(ammo.disabled and ammo.focus_mode == Control.FOCUS_NONE, "with 0 scrap the row is disabled and unfocusable")
 	check(vp.gui_get_focus_owner() == bench, "focus leaves a row that just became disabled, onto the toggle")
+	# #379: salvage with the pad alone. A on the header button switches modes; a rifle (700 cr) needs A twice.
+	var rifle := ItemStack.new(ItemRegistry.get_def(&"rifle"))
+	check(profile.stash.auto_place(rifle), "a rifle in the stash")
+	await process_frame
+	wb._mode_btn.grab_focus()
+	pad_a()
+	await process_frame
+	check(wb.salvage_mode, "A on the header button opens Salvage")
+	var rifle_row: Button
+	for i in wb._rows:
+		if wb._entries[i].get("salvage") == rifle:
+			rifle_row = wb.row(i)
+	check(rifle_row != null and rifle_row.focus_mode == Control.FOCUS_ALL, "the rifle's salvage row takes pad focus")
+	rifle_row.grab_focus()
+	pad_a()
+	await process_frame
+	check(rifle.owner_inventory == profile.stash and rifle_row.text.begins_with("Sure?"), "first A only arms the rifle")
+	pad_a()
+	await process_frame
+	await process_frame # the freed row's refocus is deferred
+	check(rifle.owner_inventory == null and Workbench.have(profile, &"scrap") == 11, "second A salvages it into 11 scrap")
+	var after := vp.gui_get_focus_owner()
+	check(after != null and wb.is_ancestor_of(after), "focus stays in the panel after the row is freed (%s)" % after)
+	wb._mode_btn.grab_focus()
+	pad_a()
+	await process_frame
+	check(not wb.salvage_mode, "A on the header button returns to the recipes")
+	bench.grab_focus()
 	pad_tap(JOY_BUTTON_DPAD_LEFT)
 	check(vp.gui_get_focus_owner() == screen._trader_tab, "Left from Workbench returns to the Trader tab")
 	# AC 4: Replay tutorial hangs off the exit as on screen (left of Undock, above Start Raid); A replays the tutorial.
@@ -487,7 +537,7 @@ func test_workbench_and_replay_pad_reachable() -> void:
 	use_keyboard()
 	await process_frame
 	check(bench.focus_mode == Control.FOCUS_NONE and replay.focus_mode == Control.FOCUS_NONE, "keyboard/mouse releases bench and replay focus")
-	check(ammo.focus_mode == Control.FOCUS_NONE, "keyboard/mouse releases recipe row focus")
+	check(wb.row(0).focus_mode == Control.FOCUS_NONE and wb._mode_btn.focus_mode == Control.FOCUS_NONE, "keyboard/mouse releases recipe row and header button focus")
 	screen.queue_free()
 	Profile.current = null
 	await process_frame
@@ -528,4 +578,364 @@ func test_bag_pad_focus_only_while_pad_active() -> void:
 	pad_tap(JOY_BUTTON_B)
 	await frames(1)
 	check(not lt.bag_open and MouseCapture.captured, "B closes the bag without releasing the mouse")
+	await teardown(w)
+
+
+## #380 O2: A on an attachment in the bag grid mounts it on the gun in focus (the one the pad cursor last rested on).
+func test_pad_a_mounts_an_attachment_on_the_gun_in_focus() -> void:
+	await frames(2)
+	var w := make_world()
+	var p: Player = w.player
+	var lt: Looting = w.looting
+	var panel: LootPanel = w.panel
+	var rifle := ItemStack.new(ItemRegistry.get_def(&"rifle"))
+	var scope := ItemStack.new(ItemRegistry.get_def(&"scope"))
+	var junk := ItemStack.new(ItemRegistry.get_def(&"suppressor"))
+	p.inventory.place(rifle, Vector2i.ZERO)
+	p.inventory.place(scope, Vector2i(8, 3))
+	p.inventory.place(junk, Vector2i(9, 3))
+	await frames(10)
+	use_pad()
+	lt.open_bag()
+	await process_frame
+	pad_tap(JOY_BUTTON_DPAD_DOWN) # the cursor moves down the (1x4) rifle's cells and the rifle comes into focus
+	check(panel.focus_gun() == rifle, "the pad cursor resting on a gun puts it in focus")
+	panel.pad_cursor = scope.pos
+	pad_tap(JOY_BUTTON_A)
+	check(p.attaching and not lt.bag_open, "A on a scope starts the mount swap and closes the bag")
+	check(panel.focus_gun() == rifle and scope.owner_inventory == p.inventory, "the scope stays in the bag until the swap ends")
+	for i in 3: # the A tap also reads as just_pressed(jump) on the next physics frame: it must not cancel the swap
+		await physics_frame
+	check(p.attaching, "the swap survives the physics frames after the pad A that started it")
+	await teardown(w)
+
+
+## #380: in the bag the pad cursor reaches the three attachment boxes (Left off the bag grid's first column); B or
+## Right backs out; A on an empty box does nothing; A on a filled box starts the removal swap, which survives the
+## physics frames after that A (it also reads as jump) and applies 3 s later.
+func test_bag_pad_reaches_the_attachment_boxes() -> void:
+	await frames(2)
+	var w := make_world()
+	var p: Player = w.player
+	var lt: Looting = w.looting
+	var panel: LootPanel = w.panel
+	var rifle := ItemStack.new(ItemRegistry.get_def(&"rifle"))
+	rifle.attachments[Attachments.OPTIC] = ItemRegistry.get_def(&"scope")
+	p.inventory.place(rifle, Vector2i(1, 0))
+	await frames(10)
+	use_pad()
+	lt.open_bag()
+	await process_frame
+	pad_tap(JOY_BUTTON_DPAD_RIGHT)
+	check(panel.focus_gun() == rifle and panel.pad_att == -1, "the cursor on the rifle puts it in focus")
+	pad_tap(JOY_BUTTON_DPAD_LEFT)
+	pad_tap(JOY_BUTTON_DPAD_LEFT)
+	check(panel.pad_att == 0, "Left off the bag grid's first column lands on the MUZ box")
+	pad_tap(JOY_BUTTON_B)
+	await frames(1)
+	check(panel.pad_att == -1 and lt.bag_open and panel.pad_cursor == Vector2i.ZERO, "B backs out to the bag grid, the bag stays open")
+	pad_tap(JOY_BUTTON_DPAD_LEFT)
+	pad_tap(JOY_BUTTON_DPAD_RIGHT)
+	check(panel.pad_att == -1 and lt.bag_open, "Right backs out to the bag grid too")
+	pad_tap(JOY_BUTTON_DPAD_LEFT)
+	pad_tap(JOY_BUTTON_DPAD_UP)
+	check(panel.pad_att == 0, "Up on the first box stays there")
+	pad_tap(JOY_BUTTON_A)
+	for i in 3:
+		await physics_frame
+	check(lt.bag_open and not p.attaching and Attachments.key(rifle) == "scope", "A on the empty MUZ box does nothing")
+	pad_tap(JOY_BUTTON_DPAD_DOWN)
+	check(panel.pad_att == 1 and panel.focus_gun() == rifle, "Down walks to the OPT box, the rifle still in focus")
+	pad_tap(JOY_BUTTON_A)
+	check(p.attaching and not lt.bag_open, "A on the filled OPT box starts the removal swap and closes the bag")
+	for i in 3: # the A tap also reads as just_pressed(jump) on the next physics frame: it must not cancel the swap
+		await physics_frame
+	check(p.attaching and Attachments.key(rifle) == "scope", "the swap survives the physics frames after that A; nothing moved yet")
+	await frames(roundi(Player.ATTACH_TIME * Engine.physics_ticks_per_second) + 5)
+	check(not p.attaching and rifle.attachments.is_empty() and p.inventory.count_of(&"scope") == 1,
+			"after 3 s the scope is off the rifle and in the bag")
+	await teardown(w)
+
+
+## #380: on the stash screen the three attachment boxes are pad focus targets only while the pad is active; A on a
+## filled box detaches at once, A on an empty box does nothing, and A on an attachment in a grid mounts it on the gun
+## in focus.
+func test_stash_pad_attachment_boxes() -> void:
+	await frames(2)
+	var profile := Profile.new()
+	Profile.current = profile
+	var rifle := ItemStack.new(ItemRegistry.get_def(&"rifle"))
+	rifle.attachments[Attachments.MUZZLE] = ItemRegistry.get_def(&"suppressor")
+	profile.loadout.place(rifle, Vector2i.ZERO)
+	var scope := ItemStack.new(ItemRegistry.get_def(&"scope"))
+	profile.stash.place(scope, Vector2i.ZERO)
+	use_keyboard()
+	var screen := StashScreen.new()
+	root.add_child(screen)
+	await process_frame
+	var vp := screen.get_viewport()
+	var boxes: Array[Control] = screen._att_boxes
+	check(boxes.size() == 3 and boxes.all(func(b: Control) -> bool: return b.focus_mode == Control.FOCUS_NONE),
+			"keyboard/mouse: the three attachment boxes take no focus")
+	use_pad()
+	await process_frame
+	check(boxes.all(func(b: Control) -> bool: return b.focus_mode == Control.FOCUS_ALL), "pad: the attachment boxes are focusable")
+	var armor: Array = screen._pad_nav.filter(func(c: Control) -> bool: return c is StashScreen.ArmorSlotView)
+	(armor.back() as Control).grab_focus()
+	pad_tap(JOY_BUTTON_DPAD_RIGHT)
+	check(vp.gui_get_focus_owner() == boxes[0], "Right from the last armor box reaches the MUZ box")
+	pad_tap(JOY_BUTTON_DPAD_DOWN)
+	pad_tap(JOY_BUTTON_DPAD_DOWN)
+	check(vp.gui_get_focus_owner() == boxes[2], "Down walks the boxes to MAG")
+	pad_tap(JOY_BUTTON_DPAD_RIGHT)
+	var f := vp.gui_get_focus_owner()
+	check(f is StashScreen.GridView and (f as StashScreen.GridView).inv == profile.pouch, "Right from a box reaches the pouch")
+	pad_tap(JOY_BUTTON_DPAD_LEFT)
+	check(vp.gui_get_focus_owner() == boxes[0], "Left from the pouch returns to the boxes")
+	check(screen.focus_gun() == rifle, "the gun in focus is the loadout's rifle")
+	boxes[1].grab_focus()
+	pad_a()
+	await frames(3)
+	check(Attachments.key(rifle) == "suppressor" and profile.stash.count_of(&"scope") == 1, "A on the empty OPT box does nothing")
+	boxes[0].grab_focus()
+	pad_a()
+	await frames(3)
+	check(rifle.attachments.is_empty() and profile.loadout.count_of(&"suppressor") == 1,
+			"A on the filled MUZ box detaches the suppressor at once, into the rifle's grid")
+	var stash_grid: StashScreen.GridView = screen._pad_nav.filter(
+			func(c: Control) -> bool: return c is StashScreen.GridView and c.inv == profile.stash)[0]
+	stash_grid.grab_focus()
+	stash_grid.cursor = scope.pos
+	pad_a()
+	await frames(3)
+	check(Attachments.mounted(rifle, Attachments.OPTIC) == ItemRegistry.get_def(&"scope") and scope.owner_inventory == null,
+			"A on the scope in the stash mounts it on the rifle in focus")
+	check(Attachments.key(Profile.load_profile().loadout.items().filter(
+			func(s: ItemStack) -> bool: return s.def.id == &"rifle")[0]) == "scope", "and the change is saved")
+	use_keyboard()
+	await process_frame
+	check(boxes.all(func(b: Control) -> bool: return b.focus_mode == Control.FOCUS_NONE), "a key press makes the boxes unfocusable again")
+	screen.queue_free()
+	Profile.current = null
+	await process_frame
+
+
+# --- #394: pad A wears armor from the raid bag -------------------------------------
+
+## A raid world for the armor tests: an empty armor set, a bag grid of `bag_size`, the player settled on the floor. The
+## bag is still closed (open_bag_with_pad opens it).
+func armor_bag_world(bag_size := Vector2i(10, 6)) -> Dictionary:
+	await frames(2) # drain the previous test's A tap (it still reads as just_pressed("jump"))
+	var w := make_world()
+	var p: Player = w.player
+	p.armor = ArmorSet.new()
+	p.inventory = Inventory.new(bag_size.x, bag_size.y)
+	await frames(10) # settle on the floor
+	return w
+
+
+## Wakes the pad and opens the bag, so the bag panel holds the pad focus.
+func open_bag_with_pad(w: Dictionary) -> void:
+	use_pad()
+	w.looting.open_bag()
+	await process_frame
+
+
+func test_pad_a_wears_bag_armor() -> void:
+	var w := await armor_bag_world()
+	var p: Player = w.player
+	var lt: Looting = w.looting
+	var plate := ItemStack.new(ItemRegistry.get_def(&"plate"))
+	p.inventory.place(plate, Vector2i.ZERO)
+	await open_bag_with_pad(w)
+	var y0 := p.global_position.y
+	pad_a()
+	check(p.equipping, "pad A on bag-grid armor starts the equip")
+	check(not lt.bag_open, "pad A on bag-grid armor closes the bag")
+	await frames(3)
+	check(p.equipping, "the equip survives the next physics frames (the same A press is also jump)")
+	check(p.global_position.y >= y0 - 0.5 and p.velocity.y >= 0.0, "the starting A press does not make the player hop")
+	await teardown(w)
+
+
+func test_pad_a_still_moves_pouch_armor_and_other_items() -> void:
+	var w := await armor_bag_world()
+	var p: Player = w.player
+	var lt: Looting = w.looting
+	var panel: LootPanel = w.panel
+	var vest := ItemStack.new(ItemRegistry.get_def(&"vest"))
+	check(lt.pouch.place(vest, Vector2i.ZERO), "precondition: armor in the pouch")
+	await open_bag_with_pad(w)
+	panel.pad_grid = 1
+	panel.pad_cursor = Vector2i.ZERO
+	pad_a()
+	check(not p.equipping and vest.owner_inventory == p.inventory, "A on pouch armor moves it to the bag, no equip")
+	check(lt.bag_open, "the bag stays open after moving pouch armor")
+	var med := ItemStack.new(ItemRegistry.get_def(&"medkit"))
+	var cell := Vector2i(5, 3)
+	check(p.inventory.place(med, cell), "precondition: medkit in the bag")
+	panel.pad_grid = 0
+	panel.pad_cursor = cell
+	pad_a()
+	check(not p.equipping and med.owner_inventory == lt.pouch, "A on a non-armor bag item moves it to the pouch")
+	await teardown(w)
+
+
+func test_pad_a_on_bag_armor_with_no_room_keeps_the_bag_open() -> void:
+	var w := await armor_bag_world(Vector2i(2, 4))
+	var p: Player = w.player
+	var lt: Looting = w.looting
+	var panel: LootPanel = w.panel
+	var old := ItemStack.new(ItemRegistry.get_def(&"plate")) # 2x3 worn
+	var vest := ItemStack.new(ItemRegistry.get_def(&"vest")) # 2x2 in the bag
+	p.armor.wear(old)
+	check(p.inventory.place(vest, Vector2i.ZERO), "precondition: vest in the bag")
+	check(p.inventory.auto_place(ItemStack.new(ItemRegistry.get_def(&"cap"))), "precondition: filler in the bag")
+	check(not p.can_equip(vest), "precondition: no room in the bag for the worn plate")
+	await open_bag_with_pad(w)
+	check(panel.has_focus(), "precondition: the bag panel holds the pad focus")
+	panel.pad_grid = 0
+	panel.pad_cursor = Vector2i.ZERO
+	pad_a()
+	check(not p.equipping and lt.bag_open, "a refused swap does not equip and keeps the bag open")
+	check(p.armor.piece(&"chest") == old and vest.owner_inventory == p.inventory, "nothing moved")
+	await teardown(w)
+
+
+func test_pad_bag_hint_mentions_wearing_armor() -> void:
+	var h := LootPanel.hint_text(true, true)
+	check("wear" in h and "{" not in h,
+			"hint_text(bag, pad) says A wears armor (%s)" % h)
+	check(LootPanel.hint_text(true, false) ==
+			"click: hold  right: half  shift-click: pouch/wear/attach  drop on gun: attach  Shift+right: drop",
+			"keyboard/mouse bag hint is unchanged")
+	check(LootPanel.hint_text(false, true) ==
+			InputGlyphs.fill_for("{ui_accept}: move  {ui_cancel}/{interact}: close", true),
+			"pad container hint is unchanged")
+	check(LootPanel.hint_text(false, false) ==
+			InputGlyphs.fill_for("click: hold  right-click: half  shift-click: move  {interact}/{menu}: close", false),
+			"keyboard/mouse container hint is unchanged")
+
+
+## Pad A wearing armor on a ladder does not throw the player off it. The bag used that A, so its jump edge is
+## stripped from the input frame and no ladder jump is buffered once the bag closes (#394).
+func test_pad_a_wear_on_a_ladder_keeps_the_player_on_it() -> void:
+	var w := await armor_bag_world()
+	var p: Player = w.player
+	var lt: Looting = w.looting
+	p.global_position = Vector2(LADDER_COL * TILE + 8, GROUND * TILE)
+	p.velocity = Vector2.ZERO
+	await frames(3)
+	Input.action_press("move_up")
+	await frames(8)
+	Input.action_release("move_up")
+	await frames(2)
+	check(p.on_ladder, "precondition: the player holds the ladder")
+	var plate := ItemStack.new(ItemRegistry.get_def(&"plate"))
+	check(p.inventory.place(plate, Vector2i.ZERO), "precondition: plate in the bag")
+	await open_bag_with_pad(w)
+	pad_a()
+	check(p.equipping and not lt.bag_open, "pad A on bag armor starts the equip on the ladder and closes the bag")
+	var thrown := false
+	for i in 6:
+		await frames(1)
+		thrown = thrown or not p.on_ladder or p.velocity.y < 0.0
+	check(not thrown and p.on_ladder, "the A that started the wear does not throw the player off the ladder")
+	check(p.equipping, "the equip survives on the ladder")
+	await teardown(w)
+
+
+## A jump pressed after the wear started is the player's own: only the physics tick that saw the bag's A loses it, so a
+## pad A or a Space press on a later tick still cancels the swap (#394).
+func test_a_later_jump_still_cancels_the_wear() -> void:
+	for keyboard: bool in [false, true]:
+		var what := "Space" if keyboard else "pad A"
+		var w := await armor_bag_world()
+		var p: Player = w.player
+		var plate := ItemStack.new(ItemRegistry.get_def(&"plate"))
+		check(p.inventory.place(plate, Vector2i.ZERO), "precondition: plate in the bag")
+		await open_bag_with_pad(w)
+		pad_a()
+		await frames(2) # the tick that saw the bag's A has run; the next press lands on the tick after it
+		check(p.equipping, "the wear survives the tick of the A that started it (%s case)" % what)
+		if keyboard:
+			key_tap(KEY_SPACE)
+		else:
+			pad_a()
+		await frames(2)
+		check(not p.equipping, "a later %s press cancels the wear" % what)
+		await teardown(w)
+
+
+## With no panel open a jump press still jumps, from the pad's A and from Space (#394, #433).
+func test_a_jump_with_no_panel_open_still_jumps() -> void:
+	for keyboard: bool in [false, true]:
+		var what := "Space" if keyboard else "pad A"
+		var w := await armor_bag_world()
+		var p: Player = w.player
+		if keyboard:
+			use_keyboard()
+		else:
+			use_pad()
+		var y0 := p.global_position.y
+		if keyboard:
+			key_tap(KEY_SPACE)
+		else:
+			pad_a()
+		var rose := false
+		for i in 6:
+			await frames(1)
+			rose = rose or p.velocity.y < 0.0
+		check(rose and p.global_position.y < y0 - 1.0,
+				"%s with no panel open jumps (y %.1f from %.1f)" % [what, p.global_position.y, y0])
+		await teardown(w)
+
+
+## Pins the assumption under NetInput.consume_press (#394, #433): a pad A parsed between ticks or inside one is just
+## pressed in exactly the physics tick counted Engine.get_physics_frames() + 1 when it was parsed, and in no other.
+func test_a_pad_press_is_just_pressed_in_exactly_the_next_tick() -> void:
+	for between: bool in [true, false]:
+		var where := "between ticks" if between else "inside a tick"
+		await frames(3)
+		if between:
+			await process_frame
+		else:
+			await physics_frame
+		var seen := {Engine.get_physics_frames(): Input.is_action_just_pressed("jump")} # before the press: false
+		var expect := Engine.get_physics_frames() + 1
+		pad_button(JOY_BUTTON_A)
+		for i in 4:
+			await physics_frame
+			seen[Engine.get_physics_frames()] = Input.is_action_just_pressed("jump")
+		pad_button(JOY_BUTTON_A, false)
+		var hits: Array = []
+		for tick: int in seen:
+			if seen[tick]:
+				hits.append(tick)
+		check(hits == [expect], "a pad A parsed %s is just pressed in tick %d only (saw %s)" % [where, expect, hits])
+		await frames(2)
+
+
+## Y in the bag drops the item and never starts a reload, though one could start; with no panel open the same Y reloads
+## (the positive control, so the check is not vacuous) (#394, #433).
+func test_pad_y_in_the_bag_does_not_reload() -> void:
+	var w := await armor_bag_world()
+	var p: Player = w.player
+	var lt: Looting = w.looting
+	var med := ItemStack.new(ItemRegistry.get_def(&"medkit"))
+	check(p.inventory.place(med, Vector2i.ZERO), "precondition: a medkit in the bag")
+	check(p.inventory.auto_place(ItemStack.new(ItemRegistry.get_def(&"ammo"), 24)), "precondition: ammo in reserve")
+	p.ammo = 1
+	check(p.gun != null and p.ammo < p.gun.magazine_size and p.reserve_ammo() > 0, "precondition: a reload could start")
+	await open_bag_with_pad(w)
+	pad_tap(JOY_BUTTON_Y)
+	await frames(3)
+	check(p.inventory.with_uid(med.uid).is_empty(), "pad Y in the bag drops the item")
+	check(not p.reloading and p.ammo == 1, "pad Y in the bag does not start a reload")
+	lt.close_bag()
+	await frames(3)
+	use_pad()
+	pad_tap(JOY_BUTTON_Y)
+	await frames(3)
+	check(p.reloading, "control: pad Y with no panel open reloads")
 	await teardown(w)

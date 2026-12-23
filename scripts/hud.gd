@@ -22,6 +22,9 @@ var _vignette: Control
 ## Fading objective/extract hint (drawn by the scene's Label), the weight warning and the dev text.
 var hint := HintFeed.new()
 var _weight_label: Label
+## One-time scav kit line at raid start (#336): the issued kit or "No gun. Scav kit in mm:ss."; its own feed so the objective hint does not replace it.
+var scav_hint := HintFeed.new()
+var _scav_label: Label
 var _debug_label: Label
 ## "Esc: menu" (#186): sits under the controls hints and is gated like them.
 var _esc_hint: Label
@@ -70,6 +73,10 @@ func _ready() -> void:
 		gauge.player = _player
 		add_child(gauge)
 		move_child(gauge, _crosshair.get_index())
+	_scav_label = _make_label(104.0, Color(1.0, 0.8, 0.3)) # free row: below the esc hint (90), clear of the objective hint (20), weight (30) and debug text (44+)
+	var profile := Profile.current # not get_current(): the HUD must never load a profile as a side effect
+	if profile != null and profile.take_scav_start_notice():
+		scav_hint.set_text(ScavUi.raid_start_text(profile))
 	_weight_label = _make_label(30.0, Color(1, 0.75, 0.3))
 	_debug_label = _make_label(44.0, Color(0.9, 0.95, 1))
 	_esc_hint = _make_label(90.0, Color(0.6, 0.65, 0.7))
@@ -143,6 +150,10 @@ func _process(delta: float) -> void:
 	hint.set_text(_objective_hint())
 	hint.tick(delta)
 	_update_hint_label()
+	scav_hint.tick(delta)
+	_scav_label.text = scav_hint.text
+	_scav_label.modulate.a = scav_hint.alpha()
+	_scav_label.visible = scav_hint.alpha() > 0.0
 	_update_weight_label(_player)
 	_update_debug_label(_player)
 	_crosshair.visible = MouseCapture.captured and not _player.quick.is_open()
@@ -154,6 +165,8 @@ func _process(delta: float) -> void:
 func _objective_hint() -> String:
 	if _raid == null or _raid.is_over() or _raid.current_zone != null:
 		return ""
+	if _raid.boarding and _raid.boarders_left > 0:
+		return "Repel the boarders (%d left)" % _raid.boarders_left
 	var names := _raid.revealed_extracts()
 	return "EXTRACT: " + ", ".join(names) if not names.is_empty() else "FIND AN EXTRACT"
 
@@ -224,19 +237,23 @@ func _update_debug_label(p: Player) -> void:
 		p.hp, p.max_hp, p.weight, armor, lerpf(1.0, p.heavy_jump_factor, p.weight), lerpf(1.0, p.heavy_climb_factor, p.weight)]
 
 
+## A raid event line, top centre of `panel`, `width` wide (#107); the networked client's HUD draws it the same (#493).
+static func draw_announcement(panel: Control, width: float, text: String) -> void:
+	var font := ThemeDB.fallback_font
+	var aw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	var apos := Vector2((width - aw) / 2.0, 70.0)
+	panel.draw_string_outline(font, apos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 3, Color.BLACK)
+	panel.draw_string(font, apos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1.0, 0.85, 0.35))
+
+
 func _draw_raid() -> void:
 	if _raid == null:
 		return
-	var font := ThemeDB.fallback_font
 	var vp := _raid_panel.size
 	draw_clock(_raid_panel, _raid.time_left)
 	# Raid event announcement (#107), top centre.
 	if _raid.events != null and _raid.events.announcement_left > 0.0 and not _raid.is_over():
-		var at := _raid.events.announcement
-		var aw := font.get_string_size(at, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-		var apos := Vector2((vp.x - aw) / 2.0, 70.0)
-		_raid_panel.draw_string_outline(font, apos, at, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 3, Color.BLACK)
-		_raid_panel.draw_string(font, apos, at, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1.0, 0.85, 0.35))
+		draw_announcement(_raid_panel, vp.x, _raid.events.announcement)
 	# Extract progress bar, lower centre, while standing in an open zone.
 	if extract_shown():
 		draw_extract(_raid_panel, _raid.current_zone.zone_name, _raid.current_zone.kind, _raid.extract_fraction(),
@@ -303,6 +320,8 @@ func _draw_crosshair() -> void:
 		_crosshair.draw_rect(Rect2(m + Vector2(-8, 10), Vector2(16.0 * cp, 2)), Color(1.0, 0.7, 0.2))
 	if _player and _player.equipping:
 		_crosshair.draw_arc(m, 12.0, -PI / 2.0, -PI / 2.0 + TAU * _player.equip_progress, 16, Color(0.4, 0.8, 1.0), 1.0)
+	if _player and _player.attaching: # an attachment swap (#380): the equip ring
+		_crosshair.draw_arc(m, 12.0, -PI / 2.0, -PI / 2.0 + TAU * _player.attach_progress, 16, Color(0.4, 0.8, 1.0), 1.0)
 
 
 ## The hit and kill markers around the crosshair at `m` (CombatFeedback's timers), drawn on `canvas`. Shared with the

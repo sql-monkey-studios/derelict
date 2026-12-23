@@ -101,6 +101,7 @@ func end(o: Raid.Outcome) -> void:
 	if is_over():
 		return
 	outcome = o
+	stats.boarding = _raid.boarding
 	HitchLog.note("raid end %d" % o)
 	_settle_xp()
 	stats.elapsed = _raid.raid_duration - _raid.time_left # exact (MIA is the full duration); the debug short timer shortens it
@@ -201,7 +202,7 @@ func _strip_armor_into(body: LootContainer) -> void:
 ## Only the local run reads the profile for the level-up; another avatar's profile is not known here.
 func _settle_xp() -> void:
 	xp_earned = kill_xp
-	if outcome == Raid.Outcome.EXTRACTED:
+	if outcome == Raid.Outcome.EXTRACTED and not _raid.boarding: # a boarding win pays kill XP only
 		xp_earned += Profile.extract_xp(player.inventory)
 	if not local:
 		return

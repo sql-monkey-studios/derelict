@@ -5,17 +5,19 @@ extends RefCounted
 ## (NetEvent.NS_CONTAINER), named by its LootContainer uid, the same id a RaidIntents OPEN names it by. Encodes and checks:
 ##   container entry  [uid, kind, position: Vector2, stack count]  (snapshot index 7; kind: LootContainer.Kind; the count,
 ##                    0..COUNT_MAX, is the visible state: has loot, and how much. Only while in the viewer's sight, N7a)
-##   stack entry      [uid, item id: String, count, x, y, rotated]  (cells as two ints: x, y; -1, -1 for a worn piece or
-##                    the hand)
+##   stack entry      [uid, item id: String, count, x, y, rotated, [attachment id: String, ...]]  (cells as two ints: x,
+##                    y; -1, -1 for a worn piece or the hand. #380: the attachments mounted on a gun, in Attachments.SLOTS
+##                    order, at most one per slot; empty for anything else. Mounted ones are in no grid, so they travel
+##                    only here: a body's CONTENTS and the own-bag mirror carry them.)
 ##   grid             [width, height, [stack entry, ...]]
 ##   CONTENTS         [NetEvent.CONTENTS, tick, container uid, true, grid]  (to the peer that opened it, while open and in
 ##                    reach: on the open and on every change)
 ##                    [NetEvent.CONTENTS, tick, container uid, false]  (closed, or out of reach: the contents end)
 ##   OWN              [NetEvent.OWN, tick, bag open, open container uid (0: none), bag grid, pouch grid,
 ##                    [worn armor stack entry, ...], [held stack entry] or [], [perk per worn piece: String, "" for
-##                    none], busy bits (BUSY_MED | BUSY_EQUIP)]  (to its own peer only, on every change). The perks and
-##                    busy bits (#267 R1) let the client predict its avatar as the server moves it: a spring perk's
-##                    jump, a med's or armor swap's slowdown.
+##                    none], busy bits (BUSY_MED | BUSY_EQUIP | BUSY_ATTACH)]  (to its own peer only, on every change).
+##                    The perks and busy bits (#267 R1) let the client predict its avatar as the server moves it: a
+##                    spring perk's jump, a med's or armor swap's slowdown, no shot during an attachment swap (#380).
 ## and builds a client's mirrors (Inventory and ItemStack objects carrying the server's uids) from them. The payloads
 ## carry no Vector2 except a container entry's position, and no peer id.
 
@@ -25,12 +27,14 @@ const COUNT_MAX := 255
 const MAX_ARMOR := 4
 const KIND_MAX := LootContainer.Kind.PILE
 const ENTRY_FIELDS := 4
-const STACK_FIELDS := 6
+const STACK_FIELDS := 7
 ## OWN's busy bits: a med in use (Player.med_using), an armor swap in progress (Player.equipping). Both slow the avatar
-## (Player.MED_SPEED_MULT).
+## (Player.MED_SPEED_MULT). #380: an attachment swap in progress (Player.attaching): no slowdown, but no shot either, so
+## the predicted avatar fires none the server would refuse. A swap's progress is not mirrored (no ring online).
 const BUSY_MED := 1
 const BUSY_EQUIP := 2
-const BUSY_MAX := BUSY_MED | BUSY_EQUIP
+const BUSY_ATTACH := 4
+const BUSY_MAX := BUSY_MED | BUSY_EQUIP | BUSY_ATTACH
 const OWN_FIELDS := 10
 
 
@@ -48,7 +52,12 @@ static func valid_container_entry(e: Variant) -> bool:
 
 
 static func stack_entry(s: ItemStack) -> Array:
-	return [s.uid, str(s.def.id), s.count, s.pos.x, s.pos.y, s.rotated]
+	var atts := []
+	for slot in Attachments.SLOTS:
+		var d := Attachments.mounted(s, slot)
+		if d != null:
+			atts.append(str(d.id))
+	return [s.uid, str(s.def.id), s.count, s.pos.x, s.pos.y, s.rotated, atts]
 
 
 static func grid_entry(inv: Inventory) -> Array:
@@ -82,9 +91,10 @@ static func own(tick: int, bag_open: bool, open_uid: int, bag: Inventory, pouch:
 		[stack_entry(hand)] if hand != null else [], perks, busy]
 
 
-## `p`'s busy bits now: BUSY_MED while it uses a med, BUSY_EQUIP while it swaps armor.
+## `p`'s busy bits now: BUSY_MED while it uses a med, BUSY_EQUIP while it swaps armor, BUSY_ATTACH while it swaps an
+## attachment.
 static func busy_of(p: Player) -> int:
-	return (BUSY_MED if p.med_using else 0) | (BUSY_EQUIP if p.equipping else 0)
+	return (BUSY_MED if p.med_using else 0) | (BUSY_EQUIP if p.equipping else 0) | (BUSY_ATTACH if p.attaching else 0)
 
 
 ## The shape of a CONTENTS event (NetEvent.valid calls this): every field type-checked.
@@ -138,10 +148,23 @@ static func _valid_stack(e: Variant) -> bool:
 	return typeof(a[0]) == TYPE_INT and int(a[0]) >= 1 and typeof(a[1]) == TYPE_STRING and not str(a[1]).is_empty() \
 		and str(a[1]).length() <= MAX_ID_CHARS and typeof(a[2]) == TYPE_INT and int(a[2]) >= 1 \
 		and typeof(a[3]) == TYPE_INT and typeof(a[4]) == TYPE_INT and int(a[3]) >= -1 and int(a[4]) >= -1 \
-		and int(a[3]) < MAX_GRID and int(a[4]) < MAX_GRID and typeof(a[5]) == TYPE_BOOL
+		and int(a[3]) < MAX_GRID and int(a[4]) < MAX_GRID and typeof(a[5]) == TYPE_BOOL and _valid_attachments(a[6])
 
 
-## A loose stack from a well-formed stack entry: the item must exist and the count fit it. Null otherwise.
+## A stack entry's attachment list (#380): an Array of at most one id per slot, each a non-empty String within
+## MAX_ID_CHARS.
+static func _valid_attachments(v: Variant) -> bool:
+	if typeof(v) != TYPE_ARRAY or (v as Array).size() > Attachments.SLOTS.size():
+		return false
+	for id: Variant in v:
+		if typeof(id) != TYPE_STRING or str(id).is_empty() or str(id).length() > MAX_ID_CHARS:
+			return false
+	return true
+
+
+## A loose stack from a well-formed stack entry: the item must exist and the count fit it. Null otherwise. Its
+## attachments (#380) are the listed ids that are real attachments fitting a slot of this gun, the first one per slot;
+## any other id is dropped (a mirror only shows what the server's rules allow).
 static func mirror_stack(e: Array) -> ItemStack:
 	var def := ItemRegistry.get_def(StringName(str(e[1])))
 	if def == null:
@@ -150,6 +173,11 @@ static func mirror_stack(e: Array) -> ItemStack:
 	if not s.is_valid():
 		return null
 	s.uid = int(e[0])
+	for id: String in e[6]:
+		var att := ItemRegistry.get_def(StringName(id))
+		if att != null and att.is_attachment() and Attachments.fits(s, att, att.attach_slot) \
+				and not s.attachments.has(att.attach_slot):
+			s.attachments[att.attach_slot] = att
 	return s
 
 

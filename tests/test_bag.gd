@@ -20,6 +20,9 @@ func _initialize() -> void:
 	await test_no_pouch_without_a_profile()
 	await test_right_click_drops_a_pile_at_the_players_feet()
 	await test_e_closes_the_bag_then_opens_a_container()
+	await test_armor_slots_are_stacked_vertically_in_the_bag()
+	await test_dragging_armor_onto_its_slot_starts_the_timed_swap()
+	await test_shift_click_wears_armor_and_ctrl_click_no_longer_does()
 	Sfx.sink = null
 	print("bag tests: %d checks, %d failed" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -255,4 +258,87 @@ func test_e_closes_the_bag_then_opens_a_container() -> void:
 	await frames(1)
 	check(not lt.bag_open and lt.is_open(), "E closes the bag and opens the container in range")
 	check(w.player.looting, "the player stays busy while the container is open")
+	await teardown(w)
+
+
+func slot_center(panel: LootPanel, i: int) -> Vector2:
+	return panel.get_global_rect().position + panel.slot_rect(i).get_center()
+
+
+func cell_center(panel: LootPanel, s: ItemStack) -> Vector2:
+	return panel.get_global_rect().position + panel.grid_origin(0) + (Vector2(s.pos) + Vector2(0.5, 0.5)) * LootPanel.CELL
+
+
+func test_armor_slots_are_stacked_vertically_in_the_bag() -> void: # #309
+	var w := make_world()
+	var lt: Looting = w.looting
+	var panel: LootPanel = w.panel
+	w.player.armor = ArmorSet.new()
+	check(panel.slot_at(panel.slot_rect(0).get_center()) == &"", "no armor slots outside the bag")
+	lt.open_bag()
+	await process_frame
+	for i in ArmorSet.SLOTS.size():
+		var r := panel.slot_rect(i)
+		check(panel.slot_at(r.get_center()) == ArmorSet.SLOTS[i], "slot %d (%s) is hit at its centre" % [i, ArmorSet.SLOTS[i]])
+		if i > 0:
+			var up := panel.slot_rect(i - 1)
+			check(is_equal_approx(r.position.x, up.position.x) and r.position.y >= up.end.y,
+				"slot %d sits straight below slot %d" % [i, i - 1])
+	check(panel.slot_rect(3).end.x <= panel.grid_origin(0).x, "the slots sit left of the bag grid")
+	await teardown(w)
+
+
+func test_dragging_armor_onto_its_slot_starts_the_timed_swap() -> void: # #309
+	var w := make_world()
+	var lt: Looting = w.looting
+	var p: Player = w.player
+	var panel: LootPanel = w.panel
+	p.armor = ArmorSet.new()
+	var vest := ItemStack.new(ItemRegistry.get_def(&"vest"))
+	p.inventory.place(vest, Vector2i(2, 1))
+	await frames(2)
+	lt.open_bag()
+	await process_frame
+	click_at(cell_center(panel, vest), MOUSE_BUTTON_LEFT, false)
+	await frames(2)
+	check(panel.cursor.held == vest, "a plain click picks the vest up")
+	click_at(slot_center(panel, 0), MOUSE_BUTTON_LEFT, false) # head: wrong slot
+	await frames(2)
+	check(not p.equipping and panel.cursor.held == vest and lt.bag_open, "the vest on the head slot does nothing")
+	click_at(slot_center(panel, 1), MOUSE_BUTTON_LEFT, false) # chest
+	await frames(2)
+	check(p.equipping, "dropping the vest on the chest slot starts the swap")
+	check(panel.cursor.held == null and vest.owner_inventory == p.inventory, "the hand is empty and the vest is back in the bag until the swap ends")
+	check(p.armor.piece(&"chest") == null and not lt.bag_open, "nothing is worn yet and the bag closed")
+	p._equip_timer = 0.0 # the timer is the same one the old ctrl-click used: run it out
+	p._update_equip(0.1)
+	check(p.armor.piece(&"chest") == vest, "the swap completes into the chest slot")
+	await teardown(w)
+
+
+func test_shift_click_wears_armor_and_ctrl_click_no_longer_does() -> void: # #309
+	var w := make_world()
+	var lt: Looting = w.looting
+	var p: Player = w.player
+	var panel: LootPanel = w.panel
+	p.armor = ArmorSet.new()
+	var vest := ItemStack.new(ItemRegistry.get_def(&"vest"))
+	p.inventory.place(vest, Vector2i(2, 1))
+	await frames(2)
+	lt.open_bag()
+	await process_frame
+	for down in [true, false]: # ctrl + left click: a plain hold now
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.ctrl_pressed = true
+		e.pressed = down
+		e.position = cell_center(panel, vest)
+		e.global_position = e.position
+		root.push_input(e)
+	await frames(2)
+	check(not p.equipping and panel.cursor.held == vest, "ctrl-click only picks the armor up; it does not equip")
+	lt.release_hold()
+	click_at(cell_center(panel, vest)) # shift-click
+	await frames(2)
+	check(p.equipping and vest.owner_inventory == p.inventory, "shift-click on armor starts the timed swap")
 	await teardown(w)

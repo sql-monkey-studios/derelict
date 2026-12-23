@@ -30,8 +30,20 @@ static func entries(from: Vector2) -> Array[Dictionary]:
 			"distance": dist,
 			"km": km(dist),
 			"fuel": fuel_cost(dist),
+			"extracts": Profile.current.extract_count(d.id) if Profile.current != null else 0,
 		})
 	return out
+
+
+## Time estimate on a derelict's planet card (#414): the design's raid length, a placeholder until per-planet values.
+const RAID_TIME := "Raid: 8-15 min"
+
+
+## Third map line of a derelict (#414): "Extracted 2 times  Raid: 8-15 min"; empty for the hub.
+static func card_line(kind: StringName, extracts: int) -> String:
+	if kind != Sector.DERELICT:
+		return ""
+	return "Extracted %d %s  %s" % [extracts, "time" if extracts == 1 else "times", RAID_TIME]
 
 
 ## "17 km  fuel 20": the second line of a marker and of a map row.

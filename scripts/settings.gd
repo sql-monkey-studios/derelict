@@ -29,15 +29,17 @@ func load_file() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(path) != OK:
 		return
-	master = clampf(float(cfg.get_value("audio", "master_volume", master)), 0.0, 1.0)
-	ambience = clampf(float(cfg.get_value("audio", "ambience_volume", ambience)), 0.0, 1.0)
+	# Wrong-typed or non-finite values keep the current value (#603); see Sfx.finite_or / Sfx.bool_or.
+	master = clampf(Sfx.finite_or(cfg.get_value("audio", "master_volume", master), master), 0.0, 1.0)
+	ambience = clampf(Sfx.finite_or(cfg.get_value("audio", "ambience_volume", ambience), ambience), 0.0, 1.0)
 	if cfg.has_section_key("audio", "sfx_volume_db"):
-		var db := float(cfg.get_value("audio", "sfx_volume_db"))
-		sfx = 0.0 if db <= Sfx.MUTE_DB else clampf((db - Sfx.MIN_VOLUME_DB) / -Sfx.MIN_VOLUME_DB, 0.0, 1.0)
-	fullscreen = bool(cfg.get_value("video", "fullscreen", fullscreen))
-	integer_scale = bool(cfg.get_value("video", "integer_scale", integer_scale))
-	shake_intensity = clampf(float(cfg.get_value("video", "shake_intensity", shake_intensity)), 0.0, 1.0)
-	damage_numbers = bool(cfg.get_value("video", "damage_numbers", damage_numbers))
+		var db := Sfx.finite_or(cfg.get_value("audio", "sfx_volume_db"), NAN)
+		if not is_nan(db):
+			sfx = 0.0 if db <= Sfx.MUTE_DB else clampf((db - Sfx.MIN_VOLUME_DB) / -Sfx.MIN_VOLUME_DB, 0.0, 1.0)
+	fullscreen = Sfx.bool_or(cfg.get_value("video", "fullscreen", fullscreen), fullscreen)
+	integer_scale = Sfx.bool_or(cfg.get_value("video", "integer_scale", integer_scale), integer_scale)
+	shake_intensity = clampf(Sfx.finite_or(cfg.get_value("video", "shake_intensity", shake_intensity), shake_intensity), 0.0, 1.0)
+	damage_numbers = Sfx.bool_or(cfg.get_value("video", "damage_numbers", damage_numbers), damage_numbers)
 
 
 func save() -> void:
@@ -78,7 +80,7 @@ func apply() -> void:
 	CombatFeedback.damage_numbers = damage_numbers
 
 
-## Creates the Ambience bus (sending to Master) only when it does not exist yet.
+## The SFX slider (0..1) as dB: 0 is Sfx.MIN_VOLUME_DB (-30 dB), 1 is 0 dB, linear in dB over that range.
 func sfx_db() -> float:
 	return Sfx.MIN_VOLUME_DB * (1.0 - sfx)
 

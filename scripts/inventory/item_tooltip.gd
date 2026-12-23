@@ -12,13 +12,23 @@ static func tooltip_for(stack: ItemStack) -> String:
 		return ""
 	var d := stack.def
 	var lines: Array[String] = [d.name + ("" if stack.count <= 1 else " " + ItemIcons.count_text(stack.count))]
+	if stack.scav:
+		lines.append("Scav issue: sells for 0, can't be salvaged")
 	if d.description != "":
 		lines.append(d.description)
 	if d.heal > 0.0:
 		lines.append("Heals %d HP over %s s" % [roundi(d.heal), String.num(d.use_time, 1)])
 	if d.is_armor():
 		lines.append("Armor %d (%s)" % [roundi(d.armor), d.armor_slot])
-	if stack.count > 1:
+	if d.is_attachment(): # #380: which slot it fits and what it does
+		lines.append("%s: %s" % [Attachments.SLOT_NAMES[d.attach_slot], Attachments.entry(d.id).get("effect", "")])
+	for slot in Attachments.SLOTS: # #380: what is mounted on a gun
+		var m := Attachments.mounted(stack, slot)
+		if m != null:
+			lines.append("%s: %s" % [Attachments.SLOT_NAMES[slot], m.name])
+	if stack.scav:
+		lines.append("Value: 0 cr")
+	elif stack.count > 1:
 		lines.append("Value: %d cr each (%d total)" % [d.value, d.value * stack.count])
 	else:
 		lines.append("Value: %d cr" % d.value)

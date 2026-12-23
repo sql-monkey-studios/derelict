@@ -12,6 +12,7 @@ var _went := ""
 
 func _initialize() -> void:
 	await process_frame
+	SpaceCombat.test_spawn_count = 0 # no pirates: the overworld tests stay deterministic (#161)
 	Profile.save_path = TMP
 	Profile.current = Profile.new()
 	test_fuel_drains_only_while_thrusting()

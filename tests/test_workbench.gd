@@ -14,6 +14,7 @@ func _initialize() -> void:
 	test_recipes_balance()
 	test_craft_removes_inputs_adds_output_and_survives_save()
 	test_missing_inputs()
+	test_read_only_refuses_craft()
 	test_unlock_levels()
 	test_stash_only_inputs()
 	test_full_stash_refuses_and_changes_nothing()
@@ -24,6 +25,15 @@ func _initialize() -> void:
 	test_mid_output_failure_rolls_back()
 	test_dry_run_copy_keeps_stack_state()
 	test_panel()
+	test_salvage_yields()
+	test_salvage_never_creates()
+	test_salvage_removes_adds_and_survives_save()
+	test_salvage_refusals()
+	test_salvage_mid_output_failure_rolls_back()
+	test_salvage_panel()
+	test_salvage_perk_prompt()
+	test_salvage_rows_fit()
+	test_salvage_scav_row_reserved()
 	await test_panel_layout()
 	_cleanup()
 	print("workbench tests: %d checks, %d failed" % [_checks, _failures])
@@ -101,6 +111,17 @@ func test_craft_removes_inputs_adds_output_and_survives_save() -> void:
 	check(count(p, &"frag") == 1, "unrelated item untouched")
 	var q := Profile.load_profile()
 	check(count(q, &"scrap") == 1 and count(q, &"bandage") == 1 and count(q, &"frag") == 1, "result survives save and load")
+
+
+func test_read_only_refuses_craft() -> void:
+	var p := profile_at_level(3)
+	add(p, &"scrap", 5)
+	var recipe: Dictionary = Workbench.RECIPES[0]
+	p.read_only = true
+	check(Workbench.craft(p, recipe) == Workbench.READ_ONLY, "read_only profile: craft refused")
+	check(count(p, &"scrap") == 5 and count(p, &"ammo") == 0, "read_only: stash unchanged")
+	p.read_only = false
+	check(Workbench.craft(p, recipe) == Workbench.OK and count(p, &"scrap") == 3, "normal profile still crafts")
 
 
 func test_missing_inputs() -> void:
@@ -293,6 +314,231 @@ func test_panel_layout() -> void:
 	check(panel.visible and not trader.button_pressed, "opening Workbench closes the Trader")
 	s.free()
 	Profile.current = null
+
+
+# --- Salvage (#379) ----------------------------------------------------------------------------------------------------
+
+func yield_of(id: StringName, n := 1) -> Array:
+	return Workbench.salvage_yield(stack(id, n))
+
+
+func test_salvage_yields() -> void:
+	check(yield_of(&"pistol") == [[&"scrap", 3]], "pistol (no recipe, 200 cr) -> 50%% of value in scrap: 3 (%s)" % [yield_of(&"pistol")])
+	check(yield_of(&"rifle") == [[&"scrap", 11]], "rifle (700 cr) -> 11 scrap (%s)" % [yield_of(&"rifle")])
+	check(yield_of(&"cap") == [[&"scrap", 2]], "padded cap (120 cr) -> 2 scrap (%s)" % [yield_of(&"cap")])
+	check(yield_of(&"plate") == [[&"alien_alloy", 1]], "plate carrier (blueprint recipe: 2 alloy) -> 1 alloy (%s)" % [yield_of(&"plate")])
+	check(yield_of(&"medkit") == [[&"bandage", 1], [&"scrap", 1]], "medkit (first recipe: 3 bandage + 1 scrap) -> 1 bandage + 1 scrap, the half scrap lifted to the minimum 1 (%s)" % [yield_of(&"medkit")])
+	check(yield_of(&"frag") == [[&"scrap", 1]], "frag (3 scrap) -> 1 scrap, 50%% rounded down (%s)" % [yield_of(&"frag")])
+	check(yield_of(&"ammo", 60) == [[&"scrap", 1]], "a full batch of 60 ammo -> 1 scrap (%s)" % [yield_of(&"ammo", 60)])
+	check(yield_of(&"ammo", 30).is_empty(), "less than a batch (30 ammo) falls to the value table: 15 cr is no whole scrap")
+	var broken := stack(&"pistol")
+	broken.durability = 0.0
+	check(Workbench.salvage_yield(broken) == [[&"scrap", 3]], "a broken gun still salvages, at full yield")
+	for id in [&"scrap", &"alien_alloy", &"captain_id", &"bp_ammo_cache", &"bp_plate_carrier"]:
+		check(not Workbench.can_salvage(stack(id)), "%s never salvages" % id)
+	check(Workbench.recipe_for(&"medkit") == Workbench.RECIPES[2], "recipe_for picks the first built-in recipe")
+	check(Workbench.recipe_for(&"plate") == Blueprints.recipe(&"bp_plate_carrier"), "recipe_for falls back to blueprint recipes")
+
+
+## Crafting then salvaging must never create materials or credits, for every item and every stack size up to max_stack.
+func test_salvage_never_creates() -> void:
+	for d0: ItemDef in ItemRegistry.all():
+		var id := d0.id
+		var def := ItemRegistry.get_def(id)
+		for n in range(1, def.max_stack + 1):
+			var y := yield_of(id, n)
+			var yv := 0
+			for pair in y:
+				yv += value_of(pair[0], pair[1])
+			check(yv <= def.value * n, "%s x%d: salvage value %d <= item value %d" % [id, n, yv, def.value * n])
+			var r := Workbench.recipe_for(id)
+			if r.is_empty():
+				continue
+			for pair in y: # a recipe-made item never returns more of an input than crafting it took
+				for inp in r.inputs:
+					if inp[0] == pair[0]:
+						check(pair[1] * r.count <= inp[1] * n, "%s x%d: %d %s back <= %d x %d / %d put in" % [id, n, pair[1], pair[0], inp[1], n, r.count])
+
+
+func test_salvage_removes_adds_and_survives_save() -> void:
+	var p := Profile.new()
+	var rifle := stack(&"rifle")
+	p.stash.auto_place(rifle)
+	add(p, &"frag", 1) # unrelated item stays
+	check(Workbench.salvage_status(p, rifle) == Workbench.OK, "rifle can be salvaged")
+	check(Workbench.salvage(p, rifle) == Workbench.OK, "salvage succeeds")
+	check(count(p, &"rifle") == 0 and rifle.owner_inventory == null, "the rifle is gone")
+	check(count(p, &"scrap") == 11 and count(p, &"frag") == 1, "11 scrap added, the frag untouched")
+	var q := Profile.load_profile()
+	check(count(q, &"rifle") == 0 and count(q, &"scrap") == 11 and count(q, &"frag") == 1, "one step: the save has the scrap and no rifle (no dupe on load)")
+	check(Workbench.salvage(p, rifle) == Workbench.NOT_IN_STASH, "the same stack can't be salvaged twice")
+
+
+func test_salvage_refusals() -> void:
+	var p := Profile.new()
+	var gun := stack(&"pistol")
+	p.loadout.auto_place(gun)
+	check(Workbench.salvage(p, gun) == Workbench.NOT_IN_STASH and count(p, &"scrap") == 0, "stash only: a loadout gun is refused")
+	var alloy := stack(&"alien_alloy")
+	p.stash.auto_place(alloy)
+	check(Workbench.salvage(p, alloy) == Workbench.NOT_SALVAGEABLE_REASON and alloy.owner_inventory == p.stash, "materials are refused and stay")
+	var mirror := Profile.new()
+	var r := stack(&"rifle")
+	mirror.stash.auto_place(r)
+	mirror.read_only = true
+	check(Workbench.salvage(mirror, r) != Workbench.OK and r.owner_inventory == mirror.stash, "a client mirror never salvages")
+	# full: a rifle's 4 freed cells hold 2 of its 11 scrap
+	var f := Profile.new()
+	var rifle := stack(&"rifle")
+	f.stash.place(rifle, Vector2i.ZERO)
+	while f.stash.auto_place(stack(&"alien_alloy")):
+		pass
+	var snap := _snapshot(f)
+	check(Workbench.salvage_status(f, rifle) == Workbench.FULL, "11 scrap don't fit a full stash: FULL")
+	check(Workbench.salvage(f, rifle) == Workbench.FULL and _snapshot(f) == snap, "refused, nothing changed")
+
+
+func test_salvage_mid_output_failure_rolls_back() -> void:
+	var p := Profile.new()
+	var rifle := stack(&"rifle")
+	rifle.durability = 9.0
+	p.stash.auto_place(rifle)
+	var snap := _snapshot(p)
+	Workbench.fail_output_at = 3 # the fourth scrap fails after three were placed
+	var res := Workbench.salvage(p, rifle)
+	Workbench.fail_output_at = -1
+	check(res == Workbench.FULL and _snapshot(p) == snap, "forced failure: the rifle is back, no scrap left behind")
+	check(rifle.owner_inventory == p.stash and rifle.durability == 9.0, "the same rifle, state kept")
+
+
+func test_salvage_panel() -> void:
+	var p := Profile.new()
+	var rifle := stack(&"rifle")
+	var cap := stack(&"cap")
+	p.stash.auto_place(rifle)
+	p.stash.auto_place(cap)
+	add(p, &"scrap", 1) # a material: never listed
+	var panel := WorkbenchPanel.new()
+	panel.setup(p)
+	check(not panel.salvage_mode and panel.row(0).text.contains("Ammo"), "opens on the recipes")
+	panel.set_salvage_mode(true)
+	check(panel.salvage_mode and panel._rows.size() == 2, "salvage mode lists the rifle and the cap, not the scrap (%d rows)" % panel._rows.size())
+	check(panel.row(0).text == "Salvage Rifle\n-> 11 Scrap", "row shows the item and its yield: " + panel.row(0).text)
+	check(Workbench.needs_confirm(rifle) and not Workbench.needs_confirm(cap), "rifle (700 cr) needs a confirm, cap (120 cr) does not")
+	var perked := stack(&"cap")
+	perked.perk = &"pockets"
+	check(Workbench.needs_confirm(perked), "a cheap piece with a rolled perk still needs a confirm")
+	panel.row(0).pressed.emit()
+	check(rifle.owner_inventory == p.stash and panel.row(0).text.begins_with("Sure? Rifle"), "first press only arms: " + panel.row(0).text)
+	root.add_child(panel)
+	panel.visible = false
+	panel.visible = true
+	check(panel.row(0).text.begins_with("Salvage Rifle"), "closing the panel disarms it: " + panel.row(0).text)
+	panel.row(0).pressed.emit()
+	root.remove_child(panel)
+	panel.row(1).pressed.emit() # the cap: no confirm, and pressing another row disarms the rifle
+	check(cap.owner_inventory == null and count(p, &"scrap") == 3, "one press salvages the cheap cap (2 scrap)")
+	check(panel.row(0).text.begins_with("Salvage Rifle"), "the rifle is disarmed again: " + panel.row(0).text)
+	panel.row(0).pressed.emit()
+	panel.row(0).pressed.emit()
+	check(rifle.owner_inventory == null and count(p, &"scrap") == 14, "two presses salvage the rifle (+11 scrap)")
+	check(panel._rows.is_empty(), "nothing left to salvage")
+	check(panel._status.text == "Salvaged Rifle", "the last salvage keeps its feedback: " + panel._status.text)
+	panel.set_salvage_mode(true)
+	check(panel._status.text == "Nothing to salvage in the stash", "entering with an empty list says so: " + panel._status.text)
+	panel.set_salvage_mode(false)
+	check(panel._rows.size() == Workbench.RECIPES.size(), "back to the recipes")
+	panel.free()
+
+
+func test_salvage_perk_prompt() -> void:
+	var p := Profile.new()
+	var perked := stack(&"cap")
+	perked.perk = &"pockets"
+	var plain := stack(&"rifle")
+	p.stash.auto_place(perked)
+	p.stash.auto_place(plain)
+	var panel := WorkbenchPanel.new()
+	panel.setup(p)
+	panel.set_salvage_mode(true)
+	panel.row(0).pressed.emit()
+	check(panel._status.text == "Press again to salvage Padded Cap (loses its perk)", "perked arm prompt: " + panel._status.text)
+	root.add_child(panel)
+	panel.visible = false
+	panel.visible = true
+	check(not panel._status.text.contains("Press again"), "reopening drops the stale armed prompt: " + panel._status.text)
+	panel.row(0).pressed.emit()
+	check(perked.owner_inventory == p.stash, "a single press after reopening only re-arms, it does not salvage")
+	root.remove_child(panel)
+	panel.row(1).pressed.emit()
+	check(panel._status.text == "Press again to salvage Rifle", "an unperked piece has no perk warning: " + panel._status.text)
+	panel.row(1).pressed.emit()
+	check(panel._status.text == "Salvaged Rifle" and perked.owner_inventory == p.stash, "salvaging the rifle keeps the perked cap")
+	panel.row(0).pressed.emit()
+	panel.row(0).pressed.emit()
+	check(panel._status.text == "Salvaged Padded Cap", "the last row's feedback survives the empty list: " + panel._status.text)
+	panel.free()
+
+
+## #455: the 8-row cap must not hide the scav reason row; without a scav stack all 8 rows stay salvageable.
+func test_salvage_scav_row_reserved() -> void:
+	var p := Profile.new()
+	var placed := 0
+	for i in 10:
+		placed += 1 if p.stash.auto_place(stack(&"pistol")) else 0
+	check(placed >= WorkbenchPanel.SALVAGE_ROWS + 1, "stash holds 9+ salvageable stacks (%d)" % placed)
+	var panel := WorkbenchPanel.new()
+	panel.setup(p)
+	panel.salvage_mode = true
+	var plain_rows := panel._make_entries()
+	check(plain_rows.size() == WorkbenchPanel.SALVAGE_ROWS, "no scav stack: %d rows (%d)" % [WorkbenchPanel.SALVAGE_ROWS, plain_rows.size()])
+	var all_salv := true
+	for e: Dictionary in plain_rows:
+		all_salv = all_salv and Workbench.can_salvage(e.salvage)
+	check(all_salv, "no scav stack: every row is salvageable")
+	var kit := stack(&"pistol")
+	kit.scav = true
+	check(p.stash.auto_place(kit), "scav stack placed")
+	var rows := panel._make_entries()
+	check(rows.size() <= WorkbenchPanel.SALVAGE_ROWS, "with a scav stack the total stays within the cap (%d)" % rows.size())
+	var scav_rows := 0
+	for e: Dictionary in rows:
+		scav_rows += 1 if e.salvage.scav else 0
+	check(scav_rows == 1, "the scav reason row is listed (%d)" % scav_rows)
+	panel.salvage_mode = false
+	panel.set_salvage_mode(true)
+	var scav_idx := -1
+	for i in panel._entries.size():
+		if panel._entries[i].salvage.scav:
+			scav_idx = i
+	check(scav_idx >= 0 and panel.row(scav_idx).disabled and panel.row(scav_idx).text.contains("Scav issue"), "the scav row is disabled with the reason")
+	panel.free()
+
+
+func test_salvage_rows_fit() -> void:
+	var panel := WorkbenchPanel.new()
+	panel.setup(Profile.new())
+	var b := Button.new()
+	b.add_theme_font_size_override("font_size", 8)
+	var font := b.get_theme_font("font")
+	for d0: ItemDef in ItemRegistry.all():
+		var id := d0.id
+		var s := stack(id, ItemRegistry.get_def(id).max_stack)
+		if not Workbench.can_salvage(s):
+			continue
+		for armed in [false, true]:
+			panel._armed = s if armed else null
+			for line in panel.salvage_text(s).split("\n"):
+				var w := font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
+				check(w <= 168 - 8.0, "salvage row line fits: \"%s\" is %.0f px of 160" % [line, w])
+	for d0: ItemDef in ItemRegistry.all(): # the armed status prompt wraps to at most two lines of the panel width (#410)
+		if not Workbench.can_salvage(stack(d0.id)):
+			continue
+		var t := "Press again to salvage %s (loses its perk)" % d0.name
+		var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
+		check(w <= 2 * (168 - 8.0), "perk prompt for %s wraps within two lines (%.0f px)" % [d0.name, w])
+	b.free()
+	panel.free()
 
 
 func _snapshot(p: Profile) -> Array:

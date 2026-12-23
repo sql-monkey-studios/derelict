@@ -64,6 +64,18 @@ func _start(seed_value: int, duration: float, capture := false) -> bool:
 	B = H.B
 	a_id = H.a_id
 	b_id = H.b_id
+	# #358: NetRaid.surge_origin() is the first live peer in the server's peer dictionary, and which of A and B connects
+	# first is up to ENet. The scenarios treat A as that peer (B moves without moving the drop), so A is the first peer.
+	if ok and not S.server.peers.is_empty() and S.server.peers.keys()[0] == b_id:
+		var t := A
+		A = B
+		B = t
+		var tid := a_id
+		a_id = b_id
+		b_id = tid
+	if not ok:
+		print("FAIL: setup failed (seed %d): the harness did not start the server and both clients" % seed_value)
+		_failures += 1
 	return ok
 
 
@@ -116,9 +128,14 @@ func scenario_breach(seed_value: int) -> void:
 	var zones: Array[ExtractZone] = S.rules.zones
 	check(RaidEvents.roll(seed_value) == RaidEvents.Kind.BREACH and S.events != null and S.events.kind == RaidEvents.Kind.BREACH,
 		"the seed rolls a hull breach and the mobless server runs the event")
-	var idx := zones.find(S.events.breached_zone)
+	var idx := zones.find(S.events.breached_zone) if S.events != null else -1
 	check(idx >= 0 and zones[idx].breached and not zones[idx].is_open,
 		"AC1: the server's breached zone (%d) is breached and shut at the start (raid clock %.2f s)" % [idx, RAID_SEC - S.rules.time_left])
+	if idx < 0:
+		print("FAIL: AC1: the server has no breached zone (index %d), so the rest of the breach checks cannot run" % idx)
+		_failures += 1
+		_end()
+		return
 	var n_breached := 0
 	for z in zones:
 		n_breached += 1 if z.breached else 0
@@ -136,7 +153,7 @@ func scenario_breach(seed_value: int) -> void:
 		if B.client_zones[i].breached:
 			other_idx = i
 	check(client_idx == idx and other_idx == idx, "AC2: the client's breached index (%d) equals the server's (%d), on both clients" % [client_idx, idx])
-	var shown_ok := idx >= 0
+	var shown_ok := true
 	for i in cz.size():
 		shown_ok = shown_ok and cz[i].visible == (i == idx and not cz[i].concealed)
 	check(shown_ok, "AC2: no client zone is drawn but the breached one, and that one only when it is not hidden (%s)" % zones[idx].kind)
@@ -276,8 +293,8 @@ func scenario_supply() -> void:
 	check(crate.global_position == RaidEvents.supply_spot(S.level, lvl_seed, _drop_origin) and crate.global_position == spot_expected,
 		"AC3: the crate stands at RaidEvents.supply_spot for the drop-time origin (%s, %.0f px away)"
 		% [crate.global_position, crate.global_position.distance_to(_drop_origin)])
-	var expect := Inventory.new()
-	LootTable.fill_vault(expect, LootTable.seed_for(S.level.loot_seed, 400))
+	var expect := Inventory.new(LootContainer.CRATE_GRID.x, LootContainer.CRATE_GRID.y) # the crate's own grid: a roll that does not fit is dropped
+	LootTable.fill_vault(expect, LootTable.seed_for(S.level.loot_seed, 400), false)
 	check(crate.kind == LootContainer.Kind.CRATE and not crate.inventory.items().is_empty()
 		and _stack_defs(crate.inventory) == _stack_defs(expect), "AC3: the crate holds the vault table's contents for its seed")
 	check(not S.server.container_relevant(b_id, crate),

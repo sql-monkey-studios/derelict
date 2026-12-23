@@ -215,8 +215,9 @@ static func save_settings() -> void:
 static func load_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(settings_path) == OK:
-		enabled = bool(cfg.get_value("audio", "ambience", true))
-		volume = clampf(float(cfg.get_value("audio", "ambience_volume", 1.0)), 0.0, 1.0)
+		# A malformed or missing key keeps the current value (#605).
+		enabled = Sfx.bool_or(cfg.get_value("audio", "ambience", enabled), enabled)
+		volume = clampf(Sfx.finite_or(cfg.get_value("audio", "ambience_volume", volume), volume), 0.0, 1.0)
 	apply_volume()
 
 

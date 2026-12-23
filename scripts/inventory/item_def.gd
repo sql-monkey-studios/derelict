@@ -97,3 +97,23 @@ static func make_armor(p_id: StringName, p_name: String, p_size: Vector2i, p_wei
 	d.max_durability = p_durability
 	d.value = p_value
 	return d
+
+
+# --- weapon attachments (#380) --------------------------------------------
+## An attachment item: the gun slot it fits (Attachments.MUZZLE / OPTIC / MAG); empty = not an attachment.
+@export var attach_slot: StringName = &""
+## A gun item: the attachment slots it has (Attachments.GUN_SLOTS: pistol muzzle and mag; SMG and rifle all three).
+## Empty = takes none.
+@export var attach_slots: Array[StringName] = []
+
+
+## True for an attachment item (one with a slot it fits).
+func is_attachment() -> bool:
+	return attach_slot != &""
+
+
+## An attachment for `slot` (1x1, single, no durability: attachments never wear, Q74).
+static func make_attachment(p_id: StringName, p_name: String, p_weight: float, p_value: int, p_slot: StringName) -> ItemDef:
+	var d := make(p_id, p_name, Vector2i.ONE, p_weight, 1, p_value)
+	d.attach_slot = p_slot
+	return d

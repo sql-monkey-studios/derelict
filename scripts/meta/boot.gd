@@ -31,6 +31,13 @@ static func net_decision(net: Dictionary) -> String:
 
 
 ## Headless runs (CI smoke, agents) save to their own profile so they never clobber the player's real one.
+## An abandoned boarding that lost hold stacks leaves the same stash notice a lost boarding does (#631). Client-side
+## only: the profile (also resolved on the dedicated server) never writes the static ShipState.
+static func apply_abandoned_notice(profile: Profile) -> void:
+	if not profile.abandoned_hold_loss.is_empty():
+		ShipState.last_notice = Profile.hold_loss_notice(profile.abandoned_hold_loss)
+
+
 static func profile_path_for(display_server: String) -> String:
 	return HEADLESS_PROFILE if display_server == "headless" else Profile.save_path
 
@@ -53,6 +60,7 @@ func _ready() -> void:
 	var existed := FileAccess.file_exists(Profile.save_path)
 	var profile := Profile.get_current()
 	var abandoned := profile.resolve_abandoned_raid()
+	apply_abandoned_notice(profile)
 	if abandoned and (show_summary_headless or DisplayServer.get_name() != "headless"):
 		_show_abandoned_summary(RaidStats.for_abandoned(profile.abandoned_loss), existed)
 		return

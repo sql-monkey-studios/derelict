@@ -276,7 +276,7 @@ func test_death_drops_a_creature_body_with_no_gun() -> void:
 		var body: LootContainer = bodies[0]
 		var ids := body.inventory.items().map(func(s: ItemStack) -> StringName: return s.def.id)
 		check(body.kind == LootContainer.Kind.CREATURE_BODY, "it is a creature body")
-		check(not ids.is_empty() and ids.all(func(id: StringName) -> bool: return id in [&"scrap", &"alien_alloy"]),
+		check(not ids.is_empty() and ids.all(func(id: StringName) -> bool: return id in [&"scrap", &"alien_alloy"] or Blueprints.is_blueprint(id)), # a common blueprint may ride along (#378)
 			"the body holds scrap or alien alloy and no gun (%s)" % [ids])
 	if bodies.size() == 1:
 		var again := LootContainer.crawler_body(LootTable.seed_for(7, 200))

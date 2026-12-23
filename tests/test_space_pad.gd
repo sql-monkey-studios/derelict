@@ -13,6 +13,7 @@ var _checks := 0
 
 func _initialize() -> void:
 	await process_frame
+	SpaceCombat.test_spawn_count = 0 # no pirates (#161)
 	test_wav()
 	await test_space_map_calls()
 	test_not_in_raid_code()

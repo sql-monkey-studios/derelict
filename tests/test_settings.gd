@@ -24,7 +24,10 @@ func _initialize() -> void:
 	test_damage_numbers_toggle()
 	test_integer_scale_lock()
 	test_save_keeps_other_sections()
+	test_sfx_mute_and_clamp()
+	test_malformed_settings_recover()
 	test_controls_list_reads_input_map()
+	await test_controls_pad_settings_rows()
 	await test_esc_opens_and_closes_in_a_raid()
 	await test_raid_keeps_ticking_while_menu_is_open()
 	await test_debug_true_pause()
@@ -220,6 +223,62 @@ func test_controls_list_reads_input_map() -> void:
 			check(false, "binding text for %s is empty" % r[0])
 
 
+## Pad rows with no pad button; the minimap is a hold of View (#347), and there is no manual battery swap.
+const PAD_UNBOUND := {}
+# Controls rows whose action a Settings page control covers on a pad (PauseMenu.PAD_SETTINGS).
+const PAD_SETTINGS_ROWS := ["Screen shake", "Ambience", "SFX volume down", "SFX volume up"]
+
+
+func _row_text(rows: Array, label: String) -> String:
+	for r in rows:
+		if r[0] == label:
+			return String(r[1])
+	return "<missing row %s>" % label
+
+
+func test_controls_pad_settings_rows() -> void:
+	var s := fresh()
+	var menu := PauseMenu.new()
+	menu.settings = s
+	root.add_child(menu)
+	await process_frame
+	menu._show("settings")
+	var texts := [] # the Settings page's control labels (not the page header or the Back button)
+	for c in menu._body.get_children().slice(1):
+		if c is Label or c is CheckBox:
+			texts.append(c.text)
+		for d in c.get_children():
+			if d is Label or d is CheckBox:
+				texts.append(d.text)
+	menu._show("controls")
+	check(menu._body.has_theme_constant_override("separation"), "the controls page tightens its rows")
+	menu._show("main")
+	check(not menu._body.has_theme_constant_override("separation"), "leaving the controls page restores the row spacing")
+	menu.free()
+	s.free()
+	var pad := PauseMenu.controls(true)
+	for label in PAD_SETTINGS_ROWS:
+		var t := _row_text(pad, label)
+		check(t.begins_with("Settings"), "pad row %s reads Settings (got %s)" % [label, t])
+		var control := t.trim_prefix("Settings: ")
+		check(texts.has(control), "pad row %s points at a real Settings control '%s'" % [label, control])
+	for r in pad:
+		if not PAD_SETTINGS_ROWS.has(r[0]):
+			check(not String(r[1]).begins_with("Settings"), "pad row %s is not a Settings row" % r[0])
+	check(_row_text(pad, "Jump") != "unbound" and not _row_text(pad, "Jump").begins_with("Settings"), "pad Jump still shows a pad button")
+	check(_row_text(pad, "Fire") != "unbound" and not _row_text(pad, "Fire").begins_with("Settings"), "pad Fire still shows a pad button")
+	for label in PAD_UNBOUND:
+		check(_row_text(pad, label) == PAD_UNBOUND[label], "pad row %s reads %s" % [label, PAD_UNBOUND[label]])
+	var kbm := PauseMenu.controls(false)
+	for r in kbm:
+		check(String(r[1]) != "unbound" and not String(r[1]).begins_with("Settings"), "keyboard row %s shows a key (%s)" % [r[0], r[1]])
+	check(_row_text(pad, "Minimap") == "Hold View" and _row_text(pad, "Inventory") == "View", "pad: Inventory is View, Minimap is Hold View (#347)")
+	check(_row_text(pad, "Swap battery") == "<missing row Swap battery>", "no Swap battery row (#347)")
+	for label in PAD_SETTINGS_ROWS + ["Minimap"]:
+		var k := _row_text(kbm, label)
+		check(k.strip_edges() != "" and k != "?", "keyboard row %s shows a key (%s)" % [label, k])
+
+
 # --- pause menu in a raid ---------------------------------------------------------
 
 func make_world(with_menu := true) -> Dictionary:
@@ -344,3 +403,193 @@ func test_settings_page_drives_settings() -> void:
 	menu.queue_free()
 	s.free()
 	CombatFeedback.shake_scale = 1.0
+
+
+func _write_sfx_db(db: float) -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("audio", "sfx_volume_db", db)
+	cfg.save(TEST_PATH)
+
+
+func _load_sfx(db: float) -> float:
+	_clean()
+	_write_sfx_db(db)
+	var s: Node = SettingsScript.new()
+	s.path = TEST_PATH
+	s.load_file()
+	var v: float = s.sfx
+	s.free()
+	return v
+
+
+func test_sfx_mute_and_clamp() -> void:
+	var was_muted := Sfx.is_muted()
+	var was_db := Sfx.volume_db()
+	check(_load_sfx(Sfx.MUTE_DB) == 0.0, "sfx_volume_db = MUTE_DB loads sfx 0.0")
+	check(_load_sfx(-45.0) == 0.0, "sfx_volume_db = -45 clamps to sfx 0.0")
+	check(_load_sfx(6.0) == 1.0, "sfx_volume_db = +6 clamps to sfx 1.0")
+	var s := fresh()
+	s.sfx = 0.0
+	s.save()
+	var cfg := ConfigFile.new()
+	cfg.load(TEST_PATH)
+	check(float(cfg.get_value("audio", "sfx_volume_db", 0.0)) == Sfx.MUTE_DB, "save() with sfx 0.0 writes MUTE_DB")
+	s.apply()
+	check(Sfx.is_muted(), "apply() with sfx 0.0 mutes the SFX bus")
+	s.sfx = 1.0
+	s.apply()
+	check(not Sfx.is_muted(), "apply() with sfx 1.0 unmutes the SFX bus")
+	s.free()
+	_restore_sfx(was_muted, was_db)
+
+
+func _restore_sfx(was_muted: bool, was_db: float) -> void:
+	var i := AudioServer.get_bus_index(Sfx.BUS)
+	if i != -1:
+		AudioServer.set_bus_mute(i, was_muted)
+		if not was_muted:
+			AudioServer.set_bus_volume_db(i, was_db)
+
+
+# --- malformed settings.cfg (#603) ---------------------------------------------------
+
+## Writes TEST_PATH with an unrelated section and key plus `values` ("section/key" -> value).
+func _write_cfg(values: Dictionary) -> void:
+	_clean()
+	var cfg := ConfigFile.new()
+	cfg.set_value("other", "keep", 7)
+	cfg.set_value("audio", "unrelated_key", "x")
+	for k in values:
+		var parts := String(k).split("/")
+		cfg.set_value(parts[0], parts[1], values[k])
+	cfg.save(TEST_PATH)
+
+
+func _settings_from(values: Dictionary) -> Node:
+	_write_cfg(values)
+	var s: Node = SettingsScript.new()
+	s.path = TEST_PATH
+	s.load_file()
+	return s
+
+
+## ConfigFile.set_value(key, null) erases the key, so null must be written as raw cfg text (#605).
+func _test_raw_null_values() -> void:
+	_clean()
+	var f := FileAccess.open(TEST_PATH, FileAccess.WRITE)
+	f.store_string("[audio]\nmaster_volume=null\nambience_volume=null\nambience=null\nsfx_volume_db=null\n[video]\nshake_intensity=null\nfullscreen=null\ninteger_scale=null\ndamage_numbers=null\nscreen_shake=null\n")
+	f.close()
+	var s: Node = SettingsScript.new()
+	s.path = TEST_PATH
+	s.master = 0.4
+	s.ambience = 0.3
+	s.shake_intensity = 0.2
+	s.fullscreen = true
+	s.integer_scale = false
+	s.damage_numbers = false
+	Sfx.set_volume_db(-12.0)
+	s.load_file()
+	check(is_equal_approx(s.master, 0.4) and is_equal_approx(s.ambience, 0.3) and is_equal_approx(s.shake_intensity, 0.2),
+			"raw null: Settings numbers keep their current values")
+	check(s.fullscreen and not s.integer_scale and not s.damage_numbers, "raw null: Settings booleans keep their current values")
+	check(is_equal_approx(s.sfx, s.sfx_from_bus()), "raw null: Settings sfx keeps the current volume")
+	s.free()
+	Ambience.volume = 0.5
+	Ambience.enabled = false
+	Ambience.load_settings()
+	check(is_equal_approx(Ambience.volume, 0.5) and not Ambience.enabled, "raw null: Ambience keeps the current values")
+	Sfx.set_volume_db(-12.0)
+	Sfx.load_settings()
+	check(Sfx.volume_db() == -12.0 and not Sfx.is_muted(), "raw null: Sfx keeps -12 dB")
+
+
+func test_malformed_settings_recover() -> void:
+	var was_muted := Sfx.is_muted()
+	var was_db := Sfx.volume_db()
+	var bad_numbers: Array = ["loud", [1, 2], {"a": 1}, NAN, INF, -INF, true, null]
+	for bad in bad_numbers:
+		var label := var_to_str(bad).replace("\n", " ")
+		var s := _settings_from({"audio/master_volume": bad, "audio/ambience_volume": bad, "audio/sfx_volume_db": bad,
+				"video/shake_intensity": bad})
+		check(is_equal_approx(s.master, 1.0) and is_equal_approx(s.ambience, 1.0) and is_equal_approx(s.shake_intensity, 1.0),
+				"Settings: %s volume and shake values keep their defaults" % label)
+		check(is_equal_approx(s.sfx, s.sfx_from_bus()), "Settings: %s sfx_volume_db keeps the current sfx" % label)
+		s.free()
+		_write_cfg({"audio/ambience_volume": bad, "audio/ambience": bad})
+		Ambience.volume = 0.5
+		Ambience.enabled = false
+		Ambience.load_settings()
+		# `true` is a valid bool for the ambience toggle, so it legitimately enables it.
+		check(is_equal_approx(Ambience.volume, 0.5) and Ambience.enabled == (bad is bool and bad), "Ambience: %s keeps the current values" % label)
+		_write_cfg({"audio/sfx_volume_db": bad})
+		Sfx.set_volume_db(-12.0)
+		Sfx.load_settings()
+		check(Sfx.volume_db() == -12.0 and not Sfx.is_muted(), "Sfx: %s keeps -12 dB (got %.1f)" % [label, Sfx.volume_db()])
+		Sfx.set_volume_db(-12.0)
+		AudioServer.set_bus_mute(AudioServer.get_bus_index(Sfx.BUS), true)
+		Sfx.load_settings()
+		check(Sfx.is_muted(), "Sfx: %s keeps a muted bus muted" % label)
+	var bad_bools: Array = ["yes", 1, 0.0, [true], {"a": true}, null]
+	for bad in bad_bools:
+		var label := var_to_str(bad).replace("\n", " ")
+		var s := _settings_from({"video/fullscreen": bad, "video/integer_scale": bad, "video/damage_numbers": bad})
+		check(not s.fullscreen and s.integer_scale and s.damage_numbers, "Settings: %s booleans keep their defaults" % label)
+		s.free()
+		_write_cfg({"video/screen_shake": bad, "audio/ambience": bad})
+		CombatFeedback.shake_enabled = true
+		CombatFeedback.load_settings()
+		check(CombatFeedback.shake_enabled, "CombatFeedback: %s screen_shake keeps the default" % label)
+		Ambience.enabled = true
+		Ambience.load_settings()
+		check(Ambience.enabled, "Ambience: %s ambience toggle keeps the default" % label)
+	var mixed := _settings_from({"audio/master_volume": "loud", "audio/ambience_volume": 0.5, "video/fullscreen": 1,
+			"video/shake_intensity": 0.25})
+	check(is_equal_approx(mixed.master, 1.0) and is_equal_approx(mixed.ambience, 0.5) and is_equal_approx(mixed.shake_intensity, 0.25),
+			"valid keys still load when a sibling key is malformed")
+	mixed.free()
+	var hi := _settings_from({"audio/master_volume": 7.0, "audio/ambience_volume": -3, "video/shake_intensity": 99})
+	check(is_equal_approx(hi.master, 1.0) and hi.ambience == 0.0 and is_equal_approx(hi.shake_intensity, 1.0),
+			"Settings: out-of-range values clamp to 0..1")
+	hi.free()
+	_write_cfg({"audio/sfx_volume_db": 999})
+	Sfx.load_settings()
+	check(Sfx.volume_db() == 0.0, "Sfx: +999 dB clamps to 0 dB")
+	_write_cfg({"audio/sfx_volume_db": -50})
+	Sfx.load_settings()
+	check(Sfx.volume_db() == Sfx.MIN_VOLUME_DB and not Sfx.is_muted(), "Sfx: -50 dB clamps to MIN_VOLUME_DB")
+	_write_cfg({"audio/sfx_volume_db": Sfx.MUTE_DB})
+	Sfx.load_settings()
+	check(Sfx.is_muted(), "Sfx: MUTE_DB still mutes")
+	_write_cfg({"audio/sfx_volume_db": -1000.0})
+	Sfx.load_settings()
+	check(Sfx.is_muted(), "Sfx: below MUTE_DB still mutes")
+	_test_raw_null_values()
+	# A file with none of our sections keeps every default.
+	_clean()
+	var only_other := ConfigFile.new()
+	only_other.set_value("other", "keep", 7)
+	only_other.save(TEST_PATH)
+	var m: Node = SettingsScript.new()
+	m.path = TEST_PATH
+	m.load_file()
+	check(is_equal_approx(m.master, 1.0) and m.integer_scale and not m.fullscreen and m.damage_numbers, "missing sections keep the Settings defaults")
+	Ambience.volume = 1.0
+	Ambience.enabled = true
+	Ambience.load_settings()
+	CombatFeedback.shake_enabled = true
+	CombatFeedback.load_settings()
+	check(is_equal_approx(Ambience.volume, 1.0) and Ambience.enabled and CombatFeedback.shake_enabled, "missing sections keep the per-feature defaults")
+	m.free()
+	# Unrelated sections and keys survive a save after a malformed load.
+	var s2 := _settings_from({"audio/master_volume": NAN, "video/fullscreen": "yes"})
+	s2.save()
+	var back := ConfigFile.new()
+	back.load(TEST_PATH)
+	check(back.get_value("other", "keep", 0) == 7 and back.get_value("audio", "unrelated_key", "") == "x",
+			"save() after a malformed load keeps unrelated sections and keys")
+	check(is_finite(float(back.get_value("audio", "master_volume", NAN))), "save() rewrites master_volume as a finite number")
+	s2.free()
+	Ambience.volume = 1.0
+	Ambience.enabled = true
+	CombatFeedback.shake_enabled = true
+	_restore_sfx(was_muted, was_db)

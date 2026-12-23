@@ -353,6 +353,16 @@ func test_pause_menu_pages_fit_the_viewport() -> void:
 		check(r.position.x >= 0.0 and r.position.y >= 0.0 and r.end.x <= 640.0 and r.end.y <= 360.0,
 				"the pause menu %s page panel %s is inside 640x360" % [page, r])
 		_check_text_inside_viewport("pause menu " + page, menu)
+	var prev_device := InputDevice.current
+	InputDevice.current = InputDevice.PAD
+	menu._show("controls")
+	await process_frame
+	await process_frame
+	var pr: Rect2 = menu._panel.get_global_rect()
+	check(pr.position.x >= 0.0 and pr.position.y >= 0.0 and pr.end.x <= 640.0 and pr.end.y <= 360.0,
+			"the pause menu controls page (pad) panel %s is inside 640x360" % pr)
+	_check_text_inside_viewport("pause menu controls (pad)", menu)
+	InputDevice.current = prev_device
 	menu.free()
 
 

@@ -1,17 +1,4 @@
 {
-  "hooks": {
-    "SessionStart": [
-      {
-        "hooks": [
-          {
-            "command": "f=\"$CLAUDE_PROJECT_DIR/tools/agents/hive-join.sh\"; [ -f \"$f\" ] && bash \"$f\"; exit 0",
-            "timeout": 8,
-            "type": "command"
-          }
-        ]
-      }
-    ]
-  },
   "permissions": {
     "ask": [],
     "deny": []

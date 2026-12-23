@@ -172,12 +172,28 @@ static func save_settings() -> void:
 	cfg.save(settings_path)
 
 
-## Applies the saved SFX volume, if any (called at start by main.gd).
+## A numeric settings value: `v` only when it is an int or float and finite, else `default`. Settings files are
+## hand-editable, so a wrong type, NaN or inf must never reach a bus (#603). The one guard all four loaders share.
+static func finite_or(v: Variant, default: float) -> float:
+	if (v is int or v is float) and is_finite(float(v)):
+		return float(v)
+	return default
+
+
+## A boolean settings value: `v` only when it is a bool, else `default` (#603).
+static func bool_or(v: Variant, default: bool) -> bool:
+	return v if v is bool else default
+
+
+## Applies the saved SFX volume, if any (called at start by main.gd). A missing, wrong-typed or non-finite
+## sfx_volume_db leaves the current volume and mute state unchanged, like Settings.load_file (#605).
 static func load_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(settings_path) != OK:
 		return
-	var db := float(cfg.get_value("audio", "sfx_volume_db", 0.0))
+	var db := finite_or(cfg.get_value("audio", "sfx_volume_db", NAN), NAN)
+	if is_nan(db):
+		return
 	if db <= MUTE_DB:
 		set_volume_db(MIN_VOLUME_DB)
 		AudioServer.set_bus_mute(AudioServer.get_bus_index(BUS), true)

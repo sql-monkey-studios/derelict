@@ -24,14 +24,15 @@ extends Node2D
 ## MIA (the clock), and its result is settled at the next tick (_settle): the loaner kit stripped on an extract, the
 ## server profile updated (resolve_raid), the RaidResultSink handed its RaidStats, and a RESULT event sent to that peer
 ## only; an extracted avatar leaves the world. A peer that disconnects mid-raid leaves its avatar standing in the raid
-## (Q23 minus reconnect). When every run has ended, raid_finished; a real server then disconnects its peers and exits.
+## (Q23), where the same player id can take it back within RECONNECT_WINDOW_SEC (#363). When every run has ended,
+## raid_finished; a real server then disconnects its peers and exits.
 ##
 ## Started by Boot from the launch flags (NetLaunch), or by a test that sets `config` and `standalone = false`.
 
 ## Bump when the wire format or the raid rules change; a client refuses a server with another version.
 ## #268 D2: a peer's RAID_STATE goes every this many snapshots outside an extract zone (20 Hz snapshots: one a second).
 const STATE_EVERY := 20
-const PROTOCOL_VERSION := 14 # v14 (#326): the combat own-state carries the server's battery charge and swap progress (a seventh and eighth field) and the BATTERY raid intent: new shapes a v13 peer would refuse as malformed, so the bump refuses it at the hello; v13 (#269 D2): a puppet entry carries the avatar's flashlight state (a ninth field) and the combat own-state carries the local one (a sixth): new shapes a v12 peer would refuse as malformed, so the bump refuses it at the hello; v12 (#268 D2): the raid_info carries the server's remaining raid time (a seventh field) and the RAID_STATE event (the clock and the peer's own extract progress): new shapes a v11 peer would refuse, so the bump refuses it at the hello; v11 (#268, #36 S6): the RESULT event (a peer's own raid result) and the POWER and PAY raid intents: new shapes a v10 peer would refuse, so the bump refuses it at the hello; v10 (#267 D3): grenades and their blasts (the PROJ_GRENADE spawn and entry forms, the EXPLOSION event, the BLAST cue), the actor-only REFUSED event, and the MED and THROW raid intents: new event shapes a v9 client would refuse as malformed mid-raid, so the bump refuses it at the hello; still v10 after the #267 review (R1, unreleased): raid intents travel as JSON instead of var_to_bytes, and OWN adds the worn pieces' perks and the busy bits (10 fields); v9 (#267 D2): networked doors: door entries in the snapshot (index 8), the door namespace's GONE (a new snapshot shape, which a v8 client would refuse as malformed mid-raid: the bump refuses it cleanly at the hello); v8 (#267): networked loot: raid intent packets, container entries in the snapshot (index 7), the container namespace's GONE, the CONTENTS and OWN events; v7 (#266): server mobs: mob and body entries in the snapshot, namespaced GONE, mob shots (shooter namespace and projectile kind), the ACID cue, the map-wide SOUND form (the captain's BOSS_ROAR); v6 (#265): GONE, BULLET_ENTER and SOUND events, snapshots filtered by sight; v5 (#264): v3 input frames, N11 events, combat own-state in the snapshot; v4 (#156): the hello carries a login credential (Steam ticket or dev name), not an id; v3 (#155): profile push and intents
+const PROTOCOL_VERSION := 19 # v19 (#494): the BEACON event (the supply drop's crate position and sound flag) and the SCREECH map-wide cue: shapes a v18 client would refuse as malformed mid-raid, so the bump refuses it at the hello; v18 (#457): the BLACKOUT event (the blackout's start and end, one bool): a new event shape a v17 client would refuse as malformed mid-raid, so the bump refuses it at the hello; v17 (#493): the ANNOUNCE event (a raid event's line, by id): a new event shape a v16 client would refuse as malformed mid-raid, so the bump refuses it at the hello; v16 (#380): a stack entry carries the attachments mounted on a gun (a seventh field) and OWN's busy bits gain BUSY_ATTACH (4), with the ATTACH raid intent: shapes a v15 peer would refuse as malformed, so the bump refuses it at the hello; v15 (#364): the raid_info carries the rooms the server's layout avoided (an eighth field), which the client assembles with so both maps match: a shape a v14 peer would refuse as malformed, so the bump refuses it at the hello; v14 (#326): the combat own-state carries the server's battery charge and swap progress (a seventh and eighth field) and the BATTERY raid intent: new shapes a v13 peer would refuse as malformed, so the bump refuses it at the hello; v13 (#269 D2): a puppet entry carries the avatar's flashlight state (a ninth field) and the combat own-state carries the local one (a sixth): new shapes a v12 peer would refuse as malformed, so the bump refuses it at the hello; v12 (#268 D2): the raid_info carries the server's remaining raid time (a seventh field) and the RAID_STATE event (the clock and the peer's own extract progress): new shapes a v11 peer would refuse, so the bump refuses it at the hello; v11 (#268, #36 S6): the RESULT event (a peer's own raid result) and the POWER and PAY raid intents: new shapes a v10 peer would refuse, so the bump refuses it at the hello; v10 (#267 D3): grenades and their blasts (the PROJ_GRENADE spawn and entry forms, the EXPLOSION event, the BLAST cue), the actor-only REFUSED event, and the MED and THROW raid intents: new event shapes a v9 client would refuse as malformed mid-raid, so the bump refuses it at the hello; still v10 after the #267 review (R1, unreleased): raid intents travel as JSON instead of var_to_bytes, and OWN adds the worn pieces' perks and the busy bits (10 fields); v9 (#267 D2): networked doors: door entries in the snapshot (index 8), the door namespace's GONE (a new snapshot shape, which a v8 client would refuse as malformed mid-raid: the bump refuses it cleanly at the hello); v8 (#267): networked loot: raid intent packets, container entries in the snapshot (index 7), the container namespace's GONE, the CONTENTS and OWN events; v7 (#266): server mobs: mob and body entries in the snapshot, namespaced GONE, mob shots (shooter namespace and projectile kind), the ACID cue, the map-wide SOUND form (the captain's BOSS_ROAR); v6 (#265): GONE, BULLET_ENTER and SOUND events, snapshots filtered by sight; v5 (#264): v3 input frames, N11 events, combat own-state in the snapshot; v4 (#156): the hello carries a login credential (Steam ticket or dev name), not an id; v3 (#155): profile push and intents
 ## The client's first message is a reliable custom packet (SceneMultiplayer.send_bytes, not an RPC, so the input RPC
 ## stays the only any_peer method): HELLO_MAGIC, the protocol version (u32), the credential kind (u8: NetAuth.KIND_*),
 ## the credential length (u16) and credential (a Steam auth ticket, or the dev-login name as UTF-8), then the debug token
@@ -45,6 +46,9 @@ const HELLO_TIMEOUT_SEC := 5.0
 ## A refused peer is sent its reject code, then disconnected this long after (so the code arrives first).
 const REJECT_GRACE_SEC := 0.3
 const MAX_PEERS := 8
+## #363 (Q23): a peer that dropped mid-raid gets its held avatar back when the same player id logs in again within this
+## many seconds of server time (physics ticks); after it the avatar stays held until its death or the raid's end (KIA).
+const RECONNECT_WINDOW_SEC := 120.0
 ## N1: ENet's default packet throttle interval and acceleration (ENET_PEER_PACKET_THROTTLE_INTERVAL and _ACCELERATION),
 ## kept when _unthrottle sets the deceleration to 0.
 const THROTTLE_INTERVAL_MS := 5000
@@ -157,6 +161,12 @@ var mobs_node: Node2D
 ## Server: the raid's seeded event (#107; #266 D3, #327: the surge, hull breach and supply drop act), ticked with the
 ## server.
 var events: RaidEvents
+## Server (#457): whether the blackout is running, as last sent (set only by `_on_blackout_changed`).
+var blackout_on := false
+## Server (#494): where the supply drop's crate landed (Vector2.INF before a drop); what a joiner is told.
+var beacon_at := Vector2.INF
+## Client (#494): the one beacon light, built on the server's BEACON event and kept for the raid, as offline's is.
+var client_beacon: PointLight2D
 ## Client (#327): the level's extract zones as this client builds them (display only; _build_client_zones).
 var client_zones: Array[ExtractZone] = []
 ## Client (#327): the index into client_zones (and level.extracts) the hull breach closes, or -1.
@@ -230,7 +240,7 @@ func start_server(bind: String, port: int, seed_value: int) -> Error:
 			print("NET: steam login is not configured (set %s and %s); every Steam ticket is refused"
 				% [SteamWebValidator.ENV_APP_ID, SteamWebValidator.ENV_KEY])
 		auth = web
-	_build_level(seed_value if seed_value >= 0 else randi() & 0x7fffffff)
+	_build_level(seed_value if seed_value >= 0 else randi() & 0x7fffffff, profiles.known_last_rooms())
 	server.raid_seed = level.layout_seed
 	# #267 R1: a fresh loot roll every raid, as Main's randi() offline, but from a crypto RNG: the layout seed is public
 	# (raid_info), so a predictable loot seed would let a client derive every container's contents. Never sent or
@@ -283,6 +293,73 @@ func _spawn_events(duration: float) -> void:
 	if mobs_node != null:
 		var none: Array[Player] = []
 		events.surge_spawned.connect(func(at: Array) -> void: MobSpawner.spawn_surge(mobs_node, level, at, none))
+	events.announced_line.connect(_send_line)
+	events.blackout_changed.connect(_on_blackout_changed)
+	events.screeched.connect(func() -> void: server.map_wide_cue(NetEvent.SCREECH))
+	events.supply_dropped.connect(_on_supply_dropped)
+
+
+## Server (#457): the blackout's start or end goes out once per change, to every live peer
+## (NetServer.blackout_event). A repeated value (a forced blackout during one) sends nothing.
+func _on_blackout_changed(active: bool) -> void:
+	if server == null or active == blackout_on:
+		return
+	blackout_on = active
+	server.blackout_event(active)
+
+
+## Server (#494): the drop's crate was placed: record where and send the beacon, with its sound, to every live peer.
+func _on_supply_dropped(at: Vector2) -> void:
+	if server == null:
+		return
+	beacon_at = at
+	server.beacon_event(at)
+
+
+## Server (#494): a peer that enters or reattaches after the drop is told where the beacon is, with no sound, right
+## after its raid_info. Nothing is sent before a drop.
+func _send_beacon_state(entity_id: int) -> void:
+	if beacon_at != Vector2.INF and server != null:
+		_send(entity_id, &"event", NetEvent.beacon(server.tick, beacon_at, false))
+
+
+## Client (#494): the server's beacon: build offline's light over the crate, or move the one already built (a second
+## event never adds a second light). Built in any client, lit level or not, as offline builds it. A debug forced
+## second drop moves the one light to the newest crate, where offline leaves both lights.
+func _on_beacon(at: Vector2) -> void:
+	if is_instance_valid(client_beacon):
+		client_beacon.global_position = at + RaidEvents.BEACON_OFFSET
+	else:
+		client_beacon = RaidEvents.make_beacon(level, at)
+
+
+## Server (#457): a peer that enters or reattaches during a blackout is told it is on, right after its raid_info
+## (a state, not a one-shot). `entity_id` is the avatar's id, which `_send` resolves to its Peer.
+func _send_blackout_state(entity_id: int) -> void:
+	if blackout_on and server != null:
+		_send(entity_id, &"event", NetEvent.blackout(server.tick, true))
+
+
+## Server (#493): a line that fires now goes to every remote peer in the raid that has not extracted or finished its run
+## (a held, disconnected avatar has no link). A line that fired before a peer entered is never replayed to it,
+## outside the standing line.
+func _send_line(line: int) -> void:
+	if server == null:
+		return
+	for id: int in server.peers:
+		var p: NetServer.Peer = server.peers[id]
+		var live := p.remote and p.in_raid and not p.disconnected and not p.kia and not p.extracted
+		if live and (p.run == null or not p.run.is_over()):
+			_send(id, &"event", NetEvent.announce(server.tick, line))
+
+
+## Client (#457): the server's blackout is on or off: hide or show the level's emergency lights and drop or restore the
+## Ambience drone. Display only: the only writer of `client.blackout` is the BLACKOUT event.
+func _apply_blackout(on: bool) -> void:
+	if tint != null:
+		RaidEvents.show_lights(tint.get_meta("lights"), not on)
+	if ambience != null:
+		ambience.blackout = on
 
 
 ## Server (#268): the raid's length: Raid.duration_for(level), unless a debug build's --net-raid-duration (or a test's
@@ -403,8 +480,9 @@ func _unthrottle(id: int) -> void:
 func _on_peer_packet(id: int, bytes: PackedByteArray) -> void:
 	if not is_server():
 		return
-	if server.peers.has(id):
-		_on_intent_packet(id, bytes)
+	var entity := server.entity_of(id) # #363: a live link's avatar (the entity id may differ from the transport id)
+	if entity != 0:
+		_on_intent_packet(entity, bytes)
 		return
 	if not _unaccepted.has(id):
 		return # a peer that is neither waiting nor accepted
@@ -446,15 +524,34 @@ func _on_peer_packet(id: int, bytes: PackedByteArray) -> void:
 	if not ProfileStore.valid_id(player_id):
 		_refuse_peer(id, "bad player id", "bad_hello")
 		return
+	var held: NetServer.Peer = null
 	for other: NetServer.Peer in server.peers.values():
-		if other.player_id == player_id:
-			_refuse_peer(id, "player id in use", "in_use")
+		if other.player_id == player_id: # #485: the first match decides, never dictionary order
+			if not other.disconnected:
+				_refuse_peer(id, "player id in use", "in_use")
+				return
+			held = other
+			break
+	if held != null: # #363 (Q23): the same login within the window gets its avatar back; identity is the validated id only
+		if raid_over or (rules != null and rules.time_left <= 0.0): # #485: after the end this is a late join, not a settled run
+			_refuse_peer(id, "the raid is over", "raid_over")
 			return
+		if not _reattachable(held):
+			_refuse_peer(id, "player already had a run in this raid", "played")
+			return
+		if server.peers.has(id) or server.links.has(id): # ENet reissued another avatar's id: a retry gets another one
+			_refuse_peer(id, "transport id is an avatar's id", "in_use")
+			return
+		_reattach(held, id)
+		return
 	if _had_run.has(player_id): # #268 F2 (T1): one run per player per raid; a settled player cannot come back for its body
 		_refuse_peer(id, "player already had a run in this raid", "played")
 		return
 	if raid_over or (rules != null and rules.time_left <= 0.0): # #268 F2 (T4): a late joiner would only go MIA at once
 		_refuse_peer(id, "the raid is over", "raid_over")
+		return
+	if server.peers.has(id): # #363: ENet reissued a held avatar's id to a new peer; a retry gets another one
+		_refuse_peer(id, "transport id is a held avatar's id", "in_use")
 		return
 	print("NET: login accepted for peer %d (%s)" % [id, "debug" if int(hello[1]) == NetAuth.KIND_DEV else "steam"])
 	var opened := profiles.open(player_id, true)
@@ -479,8 +576,37 @@ func _on_peer_packet(id: int, bytes: PackedByteArray) -> void:
 			p.pre_raid[s.def.id] = int(p.pre_raid.get(s.def.id, 0)) + s.count
 		avatar.items_used.connect(_on_items_used.bind(id))
 	_send(id, &"raid_info", [PROTOCOL_VERSION, level.layout_seed, id, server.tick, level.room_ids, token,
-		rules.time_left if rules != null else 0.0]) # the clock as it stands now: a late joiner starts right
+		rules.time_left if rules != null else 0.0, level.avoid_rooms]) # the clock as it stands now: a late joiner starts right
+	var standing := events.standing_line() if events != null else 0 # #493: first entry only; _reattach sends none
+	if standing != 0:
+		_send(id, &"event", NetEvent.announce(server.tick, standing))
+	_send_blackout_state(id)
+	_send_beacon_state(id)
 	push_profile(id)
+
+
+## #363 (P3, P6): a held (disconnected) avatar may be taken back: still in the raid, not dead, extracted or settled, and
+## inside RECONNECT_WINDOW_SEC (server ticks, inclusive) of its drop.
+func _reattachable(p: NetServer.Peer) -> bool:
+	if not p.disconnected or not p.in_raid or p.kia or p.extracted or p.run == null or p.run.is_over():
+		return false
+	return server.tick - p.disconnected_tick <= int(RECONNECT_WINDOW_SEC * Engine.physics_ticks_per_second)
+
+
+## #363: transport peer `net` takes over the held avatar `p` (NetServer.reattach), told as on a first join (raid_info with
+## the entity id, the clock as it stands, the profile). No profile open, no abandoned-raid resolve, no new avatar or loan
+## (P7): this is the same run.
+func _reattach(p: NetServer.Peer, net: int) -> void:
+	server.reattach(p.id, net)
+	_state_n.erase(p.id)
+	_state_zone.erase(p.id)
+	print("NET: peer %d reattached to its avatar" % net)
+	var token: String = config.get("token", "") if OS.is_debug_build() else ""
+	_send(p.id, &"raid_info", [PROTOCOL_VERSION, level.layout_seed, p.id, server.tick, level.room_ids, token,
+		rules.time_left if rules != null else 0.0, level.avoid_rooms])
+	_send_blackout_state(p.id)
+	_send_beacon_state(p.id)
+	push_profile(p.id)
 
 
 ## An accepted peer's intent. A raid intent (#267, NetIntent.RAID_MAGIC) is queued for the next server tick
@@ -521,15 +647,16 @@ func _send(id: int, kind: StringName, payload: Variant) -> void:
 			server.note_snapshot(payload)
 		if capture_outbox:
 			server.record_outbox(p, kind, payload)
+	var net := p.net_id if p != null else id # #363: the avatar's current transport id
 	match kind:
 		&"snapshot":
-			_net_snapshot.rpc_id(id, payload)
+			_net_snapshot.rpc_id(net, payload)
 		&"event", &"contents", &"own", &"result", &"raid_state":
-			_net_event.rpc_id(id, payload)
+			_net_event.rpc_id(net, payload)
 		&"raid_info":
-			_net_raid_info.rpc_id(id, payload)
+			_net_raid_info.rpc_id(net, payload)
 		&"profile":
-			_net_profile.rpc_id(id, payload)
+			_net_profile.rpc_id(net, payload)
 		_:
 			push_error("NetRaid._send: unknown kind %s" % kind)
 
@@ -555,6 +682,7 @@ func resolve_raid(id: int, kind: StringName, xp := -1) -> bool:
 func _apply_result(p: NetServer.Peer, kind: StringName, xp: int) -> void:
 	if p.avatar != null and is_instance_valid(p.avatar):
 		p.profile.battery_charge = p.avatar.battery.charge # #326: the charge a raider leaves with, as main.gd saves it offline
+	p.profile.last_rooms = level.room_ids.duplicate() # #364: as RoomHistory offline; the apply_* below saves it
 	if kind == &"extract":
 		var earned := Profile.extract_xp(p.raid_inventory) if xp < 0 else xp
 		p.profile.apply_extract(p.raid_inventory)
@@ -599,10 +727,14 @@ func _validate_ticket(ticket: PackedByteArray) -> Dictionary:
 ## Refuse `id`: tell it why (a reject code, so the client can show a message), then disconnect. `why` is the server log
 ## line and never holds a credential.
 func _refuse_peer(id: int, why: String, code := "") -> void:
-	refused += 1
-	print("NET: refused peer %d (%s)" % [id, why])
 	_unaccepted.erase(id)
 	_validating.erase(id)
+	# #363, #485: no live transport link behind this id (the connection already dropped; ENet may since have reissued the
+	# id to nobody, or it is a held avatar's old id): there is nothing to tell or disconnect, so no log line and no count.
+	if is_inside_tree() and not id in multiplayer.get_peers():
+		return
+	refused += 1
+	print("NET: refused peer %d (%s)" % [id, why])
 	if code.is_empty() or not is_inside_tree():
 		_mp().disconnect_peer(id)
 		return
@@ -620,30 +752,36 @@ func _on_peer_disconnected(id: int) -> void:
 		return
 	_unaccepted.erase(id)
 	_validating.erase(id)
-	var gone: NetServer.Peer = server.peers.get(id)
-	if gone != null and gone.disconnected:
+	var entity := server.entity_of(id) # #363: a drop for a transport id with no live link touches no avatar
+	if entity == 0:
 		return
-	if gone != null and gone.looting != null and is_instance_valid(gone.looting):
+	server.links.erase(id)
+	var gone: NetServer.Peer = server.peers.get(entity)
+	if gone == null or gone.disconnected:
+		return
+	if gone.looting != null and is_instance_valid(gone.looting):
 		gone.looting.release_hold() # #267 R1: as at death, a held stack goes back (its grid, bag or pouch) first
-	if gone != null and gone.in_raid:
-		# Q23 minus reconnect (#268): the avatar stays in the raid, in the world and killable, standing still with no
-		# input; the peer and its open profile stay until its result (KIA at its death, or KIA when the clock ends), and
-		# nothing is sent to it. No reconnect (#156): its player id stays in use.
+	if gone.in_raid:
+		# Q23 (#268): the avatar stays in the raid, in the world and killable, standing still with no input; the peer and
+		# its open profile stay until its result (KIA at its death, or KIA when the clock ends), and nothing is sent to
+		# it. The same player id may take it back (#363, reattach) until RECONNECT_WINDOW_SEC after this tick.
 		gone.disconnected = true
+		gone.disconnected_tick = server.tick
 		if gone.run != null:
 			gone.run.progress_frozen = true # a disconnected avatar never extracts (Q23): it stays until killed or the clock ends
 		gone.remote = false
+		gone.net_id = 0 # #485: no transport link while held (nothing is sent: remote is false); a reattach sets the new one
 		gone.buffer.clear()
 		gone.raid_queue.clear()
 		gone.held = gone.held.neutral()
 		gone.empty_streak = NetServer.HELD_DECAY_TICKS
 		print("NET: peer %d left mid-raid; its avatar stays in the raid" % id)
 		return
-	if gone != null and gone.profile != null:
+	if gone.profile != null:
 		profiles.close(gone.player_id)
-	_state_n.erase(id)
-	_state_zone.erase(id)
-	var avatar := server.remove_peer(id)
+	_state_n.erase(entity)
+	_state_zone.erase(entity)
+	var avatar := server.remove_peer(entity)
 	if avatar != null:
 		_out_of_world.erase(avatar)
 		avatar.queue_free()
@@ -829,6 +967,17 @@ func _on_result_received(stats: RaidStats) -> void:
 	add_child(summary)
 	summary.setup(stats)
 	summary.continued.connect(leave_to_menu)
+	_wire_reconcile() # #689: the server's overflow, if any, opens the reconcile step; the choices go back as intents
+
+
+## Client (#689): the result screen asks the SERVER to keep, drop or leave behind overflow; it changes nothing locally and
+## shows only the profile the server pushes back.
+func _wire_reconcile() -> void:
+	summary.on_keep = func(inv: String, cell: Vector2i) -> void: send_intent(NetIntent.keep(inv, cell))
+	summary.on_discard = func(inv: String, cell: Vector2i) -> void: send_intent(NetIntent.discard(inv, cell))
+	summary.on_leave_all = func() -> void: send_intent(NetIntent.leave_overflow())
+	if profile != null:
+		summary.sync_reconcile(profile)
 
 
 ## Client (#268 D2): the result screen's Continue. Disconnects cleanly (no local profile write: the server saved) and goes
@@ -856,12 +1005,16 @@ func _on_profile(data: Variant) -> void:
 	p.read_only = true
 	profile = p
 	profiles_received += 1
+	if summary != null and summary.on_keep.is_valid():
+		summary.sync_reconcile(p) # the server's answer to a keep / discard / leave (#689)
 
 
-## True when `info` is a well-formed raid_info: [version: int, seed: int, peer id: int, tick: int, room ids, token: String, time left: float].
+## True when `info` is a well-formed raid_info: [version: int, seed: int, peer id: int, tick: int, room ids, token: String, time left: float, avoided room ids].
 static func _valid_raid_info(info: Variant) -> bool:
-	if typeof(info) != TYPE_ARRAY or (info as Array).size() != 7:
+	if typeof(info) != TYPE_ARRAY or (info as Array).size() != 8:
 		return false
+	if not _string_list(info[7]) or info[7].size() > ProfileStore.MAX_AVOID_ROOMS or not Array(info[7]).all(ProfileStore.valid_id):
+		return false # the avoid list is capped and holds only room ids (#411)
 	if typeof(info[6]) != TYPE_FLOAT or not is_finite(float(info[6])) or float(info[6]) < 0.0:
 		return false
 	for i in 4:
@@ -869,12 +1022,17 @@ static func _valid_raid_info(info: Variant) -> bool:
 			return false
 	if typeof(info[5]) != TYPE_STRING:
 		return false
-	if typeof(info[4]) == TYPE_PACKED_STRING_ARRAY:
+	return _string_list(info[4])
+
+
+## True when `v` is a packed string array or an array of strings.
+static func _string_list(v: Variant) -> bool:
+	if typeof(v) == TYPE_PACKED_STRING_ARRAY:
 		return true
-	if typeof(info[4]) != TYPE_ARRAY:
+	if typeof(v) != TYPE_ARRAY:
 		return false
-	for room: Variant in info[4]:
-		if typeof(room) != TYPE_STRING:
+	for s: Variant in v:
+		if typeof(s) != TYPE_STRING:
 			return false
 	return true
 
@@ -892,7 +1050,7 @@ func _on_raid_info(info: Variant) -> void:
 	if not token.is_empty() and str(info[5]) != token:
 		_refuse("NET: token mismatch")
 		return
-	_build_level(int(info[1]))
+	_build_level(int(info[1]), PackedStringArray(info[7]))
 	if PackedStringArray(info[4]) != level.room_ids:
 		_refuse("NET: map mismatch")
 		return
@@ -903,6 +1061,7 @@ func _on_raid_info(info: Variant) -> void:
 	client = NetClient.new(self, avatar)
 	client.time_left = float(info[6])
 	client.result_received.connect(_on_result_received)
+	client.beacon_received.connect(_on_beacon)
 	if standalone and DisplayServer.get_name() != "headless":
 		camera = GameCamera.new()
 		camera.target_path = avatar.get_path()
@@ -993,8 +1152,8 @@ func build_loot_ui() -> void:
 ## an extract shows open when it is not conditional); combat feedback (CombatFeedback: shot shake and a casing per
 ## predicted shot, the hurt vignette and shake from DAMAGE, a hit marker on this client's own strikes) drawn by the net
 ## HUD; and a PauseMenu in its networked mode. Idempotent; never on the server. Not built in a headless client unless a
-## test calls it. Left out: blackout (RaidEvents does not reach clients), LairLights and StalkerDread (no client captain
-## or stalker node), damage numbers (the server sends the shooter no amount).
+## test calls it. The blackout follows the server's BLACKOUT event (_apply_blackout). Left out: LairLights and
+## StalkerDread (no client captain or stalker node), damage numbers (the server sends the shooter no amount).
 func build_presentation() -> void:
 	if client == null or presentation_built:
 		return
@@ -1016,6 +1175,8 @@ func build_presentation() -> void:
 		ambience.name = "Ambience"
 		ambience.setup(level, avatar, tint.get_meta("lights"))
 		add_child(ambience)
+	client.blackout_changed.connect(_apply_blackout)
+	_apply_blackout(client.blackout) # a presentation built mid-blackout starts dark
 	minimap = Minimap.new()
 	minimap.setup(level, avatar, fog, null)
 	if client_breach >= 0:
@@ -1090,7 +1251,11 @@ func remove_puppet(p: Player) -> void:
 func _net_input(packet: Variant) -> void:
 	if not multiplayer.is_server() or server == null:
 		return
-	server.receive(multiplayer.get_remote_sender_id(), packet)
+	var entity := server.entity_of(multiplayer.get_remote_sender_id()) # #363: only a live link is an avatar
+	if entity == 0:
+		server.ignored += 1
+		return
+	server.receive(entity, packet)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1393,11 +1558,11 @@ func _report_tick() -> void:
 
 # --- shared -------------------------------------------------------------------
 
-func _build_level(seed_value: int) -> void:
+func _build_level(seed_value: int, avoid := PackedStringArray()) -> void:
 	level = Level.new()
 	level.name = "Level"
 	level.layout_seed = seed_value
-	level.avoid_rooms = PackedStringArray()
+	level.avoid_rooms = avoid
 	level.smuggler = true
 	add_child(level)
 	avatars_node = Node2D.new()

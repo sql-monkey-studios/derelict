@@ -20,6 +20,7 @@ func _initialize() -> void:
 	await test_arc()
 	await test_bounce()
 	await test_platforms_are_ignored()
+	await test_advance()
 	await test_fuse()
 	await test_falloff()
 	await test_cover_blocks()
@@ -420,3 +421,49 @@ func test_loot_table() -> void:
 			found = true
 			check(int(e.weight) == 6, "frag sits in the crate table at weight 6")
 	check(found, "frag is in the crate loot table")
+
+
+# --- Grenade.advance, the shared flight step (#638) -----------------------------------
+
+func test_advance() -> void:
+	var w := make_world()
+	add_box(w, Rect2(0, -100, 20, 100), Layers.WORLD) # a wall at x 0..20, standing on the floor
+	await frames(2)
+	var space := w.get_world_2d().direct_space_state
+	var grav := 600.0
+
+	# Free space: semi-implicit Euler. Gravity is added to the velocity first, then the point moves by the NEW velocity.
+	var free := Grenade.advance(space, Vector2(-200, -200), Vector2(100, -50), grav, DT)
+	var want_v := Vector2(100, -50 + grav * DT)
+	check((free[1] as Vector2).is_equal_approx(want_v), "free flight: vy gains g*dt, vx is untouched (%s)" % free[1])
+	check((free[0] as Vector2).is_equal_approx(Vector2(-200, -200) + want_v * DT), "free flight: moves by the updated velocity * dt (%s)" % free[0])
+	check(not (free[0] as Vector2).is_equal_approx(Vector2(-200, -200) + Vector2(100, -50) * DT), "free flight: the old-velocity position would differ, so the order is observable")
+
+	# Floor at MAX_SPEED with a typical physics delta: reflect the normal part scaled by RESTITUTION, stay SKIN off, no tunnelling.
+	var down := Vector2(0, Grenade.MAX_SPEED)
+	var hit := Grenade.advance(space, Vector2(-100, -1), down, grav, DT)
+	var vy_in := Grenade.MAX_SPEED + grav * DT
+	check(is_equal_approx((hit[1] as Vector2).y, -Grenade.RESTITUTION * vy_in), "floor: normal speed %.1f leaves scaled by RESTITUTION (got %.2f)" % [vy_in, (hit[1] as Vector2).y])
+	check(is_equal_approx((hit[0] as Vector2).y, -Grenade.SKIN), "floor: rests exactly SKIN above the surface (y %.3f)" % (hit[0] as Vector2).y)
+	check(is_equal_approx((hit[1] as Vector2).x, 0.0) and is_equal_approx((hit[0] as Vector2).x, -100.0), "floor: a vertical drop gains no sideways motion")
+	var slide := Grenade.advance(space, Vector2(-100, -1), Vector2(80, Grenade.MAX_SPEED), grav, DT)
+	check(is_equal_approx((slide[1] as Vector2).x, 80.0), "floor: the tangential component is kept at full speed (%.2f)" % (slide[1] as Vector2).x)
+	var tunnelled := false
+	for i in 40: # start heights 0.2..8 px above the floor, the far end beyond one step's reach (7.2 px)
+		var r := Grenade.advance(space, Vector2(-100, -float(i + 1) * 0.2), down, grav, DT)
+		if (r[0] as Vector2).y >= 0.0: # ended on or below the surface
+			tunnelled = true
+	check(not tunnelled, "floor: no start height within a step's reach lets it pass through at MAX_SPEED")
+
+	# Wall: the horizontal normal part flips and is scaled by RESTITUTION too; the vertical part (plus gravity) is kept.
+	var wall := Grenade.advance(space, Vector2(-1, -50), Vector2(Grenade.MAX_SPEED, 30), grav, DT)
+	check(is_equal_approx((wall[1] as Vector2).x, -Grenade.RESTITUTION * Grenade.MAX_SPEED), "wall: vx reflects scaled by RESTITUTION (%.2f)" % (wall[1] as Vector2).x)
+	check(is_equal_approx((wall[1] as Vector2).y, 30.0 + grav * DT), "wall: vy keeps its value, gravity included (%.2f)" % (wall[1] as Vector2).y)
+	check(is_equal_approx((wall[0] as Vector2).x, -Grenade.SKIN), "wall: rests SKIN off the face (x %.3f)" % (wall[0] as Vector2).x)
+
+	# Pure function: same inputs, same outputs, for a hit and a miss.
+	for case in [[Vector2(-100, -1), down], [Vector2(-200, -200), Vector2(100, -50)]]:
+		var a := Grenade.advance(space, case[0], case[1], grav, DT)
+		var b := Grenade.advance(space, case[0], case[1], grav, DT)
+		check(a[0] == b[0] and a[1] == b[1], "identical inputs give identical results (%s)" % [a])
+	await teardown(w)

@@ -1,0 +1,116 @@
+extends SceneTree
+## Headless MobPuppet tests (#675): the hit flash on an HP drop (and not on an equal or higher HP), the fog sample points
+## of a live puppet vs a dead one, and that every NetMobs kind (live and dead) runs _draw. Run:
+## godot --headless --path . -s tests/test_mob_puppet.gd
+## Exits 1 on any failure.
+
+var _failures := 0
+var _checks := 0
+var _draws := 0
+
+
+func _initialize() -> void:
+	await process_frame
+	test_hit_flash()
+	test_fog_points()
+	await test_every_kind_draws()
+	print("mob puppet tests: %d checks, %d failed" % [_checks, _failures])
+	quit(1 if _failures > 0 else 0)
+
+
+func check(cond: bool, msg: String) -> void:
+	_checks += 1
+	if cond:
+		print("PASS: " + msg)
+	else:
+		_failures += 1
+		printerr("FAIL: " + msg)
+
+
+func entry(hp: float, anim := 0, facing := 1) -> Dictionary:
+	return {"hp": hp, "anim": anim, "facing": facing}
+
+
+func test_hit_flash() -> void:
+	var p := MobPuppet.new()
+	p.apply(entry(1.0))
+	check(p._flash == 0.0, "the first state at full HP does not flash")
+	p.apply(entry(1.0))
+	check(p._flash == 0.0, "an equal HP does not flash")
+	p.apply(entry(0.6))
+	check(is_equal_approx(p._flash, MobPuppet.FLASH_SEC), "a lower HP flashes for FLASH_SEC")
+	check(is_equal_approx(p.hp, 0.6), "apply stores the new HP")
+	p._flash = 0.0
+	p.apply(entry(0.9))
+	check(p._flash == 0.0, "a higher HP (a heal) does not flash")
+	p.apply(entry(0.9 - 0.0005))
+	check(p._flash == 0.0, "an HP drop under the 0.001 jitter margin does not flash")
+	p.apply(entry(0.5, 2, -1))
+	check(p._flash > 0.0 and p.anim == 2 and p.facing == -1.0, "apply takes anim and facing along with the flash")
+	p._process(MobPuppet.FLASH_SEC + 0.01)
+	check(p._flash <= 0.0, "the flash runs out after FLASH_SEC")
+	p.free()
+
+
+func test_fog_points() -> void:
+	var at := Vector2(100, 200)
+	for k in range(NetMobs.Kind.GUNNER, NetMobs.KIND_MAX + 1):
+		var p := MobPuppet.new()
+		p.kind = k
+		p.position = at
+		var live := p.fog_sample_points()
+		check(live == NetMobs.sample_points(k, at) and live.size() > 0, "live kind %d reports its NetMobs sample points" % k)
+		p.dead = true
+		var body := p.fog_sample_points()
+		check(body == NetMobs.body_points(at), "dead kind %d reports the body points" % k)
+		p.free()
+	var s := MobPuppet.new()
+	s.kind = NetMobs.Kind.STALKER
+	s.position = at
+	var c := MobPuppet.new()
+	c.kind = NetMobs.Kind.CRAWLER
+	c.position = at
+	check(s.fog_sample_points() != c.fog_sample_points(), "kinds differ in their sample points (the kind is used)")
+	check(c.fog_sample_points() != NetMobs.body_points(at), "a live crawler's points are not a body's")
+	s.free()
+	c.free()
+
+
+func test_every_kind_draws() -> void:
+	for k in range(NetMobs.Kind.GUNNER, NetMobs.KIND_MAX + 1):
+		for dead in [false, true]:
+			for facing in [1, -1]:
+				var p := MobPuppet.new()
+				p.kind = k
+				p.dead = dead
+				p.apply(entry(0.5, 1, facing))
+				p.draw.connect(func(): _draws += 1)
+				root.add_child(p)
+				var before := _draws
+				await process_frame
+				await process_frame
+				check(_draws > before, "kind %d dead=%s facing=%d runs _draw" % [k, dead, facing])
+				p.queue_free()
+	# a flashing puppet and a captain at each phase's HP also draw
+	for hp in [1.0, 0.6, 0.3, 0.05]:
+		var c := MobPuppet.new()
+		c.kind = NetMobs.Kind.CAPTAIN
+		c.apply(entry(hp))
+		c.draw.connect(func(): _draws += 1)
+		root.add_child(c)
+		var before := _draws
+		await process_frame
+		await process_frame
+		check(_draws > before, "captain at hp %.2f draws" % hp)
+		c.queue_free()
+	var f := MobPuppet.new()
+	f.kind = NetMobs.Kind.STALKER
+	f.apply(entry(1.0))
+	f.apply(entry(0.2))
+	f.draw.connect(func(): _draws += 1)
+	root.add_child(f)
+	var b := _draws
+	await process_frame
+	await process_frame
+	check(_draws > b, "a flashing stalker draws")
+	f.queue_free()

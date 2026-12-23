@@ -5,7 +5,7 @@ extends TileMapLayer
 ## from layout_seed; Main rolls the seed and the rooms to avoid before the level is ready. Level.fixed() builds the old
 ## hand-placed 160x68 map instead, a debug layout that tests with fixed coordinates use as their fixture.
 
-enum Layout { ASSEMBLED, FIXED }
+enum Layout { ASSEMBLED, FIXED, BOARDING }
 
 const TILE := 16
 ## Map size in tiles, set by the last Level built (the fog, minimap and line of sight size their grids from it).
@@ -31,6 +31,8 @@ var room_pool: Array[RoomChunk] = []
 var cells := RoomLayout.DEFAULT_CELLS
 ## False: no paid smuggler extract on this map (the guided raid, #103).
 var smuggler := true
+## Boarding layout (#161): how many boarders (pirate scavengers) the shuttle interior spawns.
+var boarders := 2
 ## Distinct room ids this map uses (empty for the fixed layout).
 var room_ids := PackedStringArray()
 ## The assembly behind this map (null for the fixed layout).
@@ -143,8 +145,60 @@ func _build_map() -> void:
 	clear()
 	if layout == Layout.FIXED:
 		_build_fixed()
+	elif layout == Layout.BOARDING:
+		_build_boarding()
 	else:
 		_build_assembled()
+
+
+## The boarding map (#161): one chunk, the shuttle interior. The first `boarders` `m` spots get a scavenger; there are
+## no other spawns, crates, doors, lair or vault, and no power switch (Raid builds none in a boarding).
+func _build_boarding() -> void:
+	var room := RoomChunk.parse(FileAccess.get_file_as_string(Boarding.SHUTTLE_PATH))
+	W = room.width()
+	H = room.height()
+	room_layout = null
+	room_ids = PackedStringArray()
+	for y in H:
+		for x in W:
+			var c := Vector2i(x, y)
+			match room.at(x, y):
+				"#":
+					set_cell(c, 0, T_SOLID)
+				"-":
+					set_cell(c, 0, T_LADDER_TOP if room.at(x, y + 1) == "H" else T_PLATFORM)
+				"H":
+					set_cell(c, 0, T_LADDER)
+	var p := room.cells_of("P")
+	player_spawn = _feet(p[0])
+	power_switch_pos = Vector2.ZERO
+	var spots := _all_feet(room.cells_of("m"))
+	spots.resize(mini(boarders, spots.size()))
+	scav_spawns = spots
+	mob_spawns = []
+	crawler_spawns = []
+	spitter_spawns = []
+	brute_spawns = []
+	swarm_spawns = []
+	swarm_sizes = []
+	moth_spawns = []
+	crate_spawns = []
+	door_spawns = []
+	vent_spawns = []
+	lair_rect = Rect2()
+	vault_rect = Rect2()
+	vault_crate_spawns = []
+	enemy_spawn = scav_spawns[0] if not scav_spawns.is_empty() else player_spawn
+	emergency_lights = []
+	for t in room.cells_of("L"):
+		emergency_lights.append(Vector2(t) * TILE + Vector2(TILE, TILE) / 2.0)
+	var xs := room.cells_of("X")
+	extracts = []
+	if not xs.is_empty():
+		var first := xs[0]
+		extracts.append({"name": Boarding.COCKPIT,
+			"rect": Rect2(Vector2(first.x, first.y - 2) * TILE, Vector2(xs.size(), 3) * TILE),
+			"conditional": true, "kind": "conditional", "hidden": false})
 
 
 func _build_assembled() -> void:

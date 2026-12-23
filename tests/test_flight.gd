@@ -17,6 +17,7 @@ var _ships: Array[ShipState] = []
 
 func _initialize() -> void:
 	await process_frame
+	SpaceCombat.test_spawn_count = 0 # no pirates: the flight tests stay deterministic (#161)
 	Profile.save_path = TMP
 	Profile.current = Profile.new()
 	test_each_key_fires_its_jet_and_thrusts_the_opposite_way()

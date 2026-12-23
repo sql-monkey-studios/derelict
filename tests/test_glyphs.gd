@@ -95,6 +95,8 @@ func test_fill_and_pseudo_actions() -> void:
 	check(InputGlyphs.fill_for("{interact} open  {inventory} bag", true) == "X open  View bag", "fill swaps pad labels")
 	check(InputGlyphs.label_for(&"menu", false) == "Esc" and InputGlyphs.label_for(&"menu", true) == "Menu", "menu is Esc / Menu")
 	check(InputGlyphs.label_for(&"move", false) == "A / D" and InputGlyphs.label_for(&"move", true) == "L Stick", "move is A / D / L Stick")
+	check(InputGlyphs.fill_for("{continue}", false) == "Enter / Space / Esc / R", "continue is the key list (#344)")
+	check(InputGlyphs.fill_for("{continue}", true) == "A / B / Menu", "continue is the pad list (#344)")
 	check(InputGlyphs.fill_for("no tokens", true) == "no tokens", "text without tokens is unchanged")
 
 

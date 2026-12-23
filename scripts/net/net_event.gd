@@ -8,8 +8,8 @@ extends RefCounted
 ##   BULLET_DESPAWN [kind, tick, bullet id]
 ##   DAMAGE         [kind, tick, amount, direction: Vector2]  (to the victim only; no attacker or source: N7a)
 ##   DEATH          [kind, tick]                               (to the victim)
-##   GONE           [kind, tick, entity id]  (#265 S3: the entity left this peer's sight; the client hides it at once and
-##                  ignores it in any snapshot at or below its tick: the N11 ordering rule)
+##   GONE           [kind, tick, entity id]  (#265 S3: the entity left this peer's sight; the client ends its puppet at once
+##                  (the node fades out, #516) and ignores it in any snapshot at or below its tick: the N11 ordering rule)
 ##   BULLET_ENTER   [kind, tick, bullet id, position: Vector2, velocity: Vector2]  (#265 N6: a bullet whose shooter this
 ##                  peer cannot see, from where it enters its sight; no shooter id and no seq)
 ##   SOUND          [kind, tick, cue, position: Vector2]  (#265 N7: a positional cue, e.g. an unseen gunshot; no entity id)
@@ -50,6 +50,17 @@ extends RefCounted
 ## is &"raid_state"; a display figure: the clock never ends a raid on a client):
 ##   RAID_STATE     [kind, tick, time left (s), extract progress (s), extract time (s), zone name, zone kind]  (the zone
 ##                  fields are "" while the avatar stands in no open zone)
+## Protocol 17 (#493) adds the raid event announcement, to every remote peer in the raid (the _send kind is &"event"):
+##   ANNOUNCE       [kind, tick, line id (a RaidEvents.Line, a fixed message; never text)]  (the client formats it from
+##                  RaidEvents.line_text, the breach line with its own breached zone's name)
+## Protocol 18 (#457) adds the blackout, to every live peer in the raid (the _send kind is &"event"):
+##   BLACKOUT       [kind, tick, on: bool]  (the lights go out (true) or come back (false): one event per edge; a peer
+##                  that joins or reattaches mid-blackout is sent one true)
+## Protocol 19 (#494) adds the supply-drop beacon (to every live peer, the _send kind is &"event") and the surge's
+## screech (a map-wide SOUND cue, SCREECH, sent at the surge trigger like the captain's roar):
+##   BEACON         [kind, tick, at: Vector2, sound: bool]  (the crate's position: the client builds offline's light
+##                  there; `sound` is true for the live drop and false for the state a peer that joins or reattaches
+##                  after the drop is sent)
 
 const BULLET_SPAWN := 1
 const BULLET_HIT := 2
@@ -65,6 +76,9 @@ const EXPLOSION := 11
 const REFUSED := 12
 const RESULT := 13
 const RAID_STATE := 14
+const ANNOUNCE := 15
+const BLACKOUT := 16
+const BEACON := 17
 
 ## SOUND cues: a small int naming what was heard, never who made it. ACID (#266): a spitter's lob. BOSS_ROAR (#266 D3):
 ## the captain's roar at a phase change and at its death, heard map-wide offline; on the wire a map-wide cue, so it never
@@ -74,10 +88,12 @@ const ACID := 2
 const BOSS_ROAR := 3
 ## BLAST (#267 D3): a grenade's explosion out of the hearer's sight.
 const BLAST := 4
-const CUES := [GUNSHOT, ACID, BOSS_ROAR, BLAST]
+## SCREECH (#494): the infestation surge's screech at its trigger, heard map-wide offline; a map-wide cue on the wire.
+const SCREECH := 5
+const CUES := [GUNSHOT, ACID, BOSS_ROAR, BLAST, SCREECH]
 ## Cues sent positionally (the 4-field SOUND) and map-wide (the 3-field SOUND, no position); no cue has both forms.
 const POSITIONAL_CUES := [GUNSHOT, ACID, BLAST]
-const MAP_WIDE_CUES := [BOSS_ROAR]
+const MAP_WIDE_CUES := [BOSS_ROAR, SCREECH]
 
 ## Entity namespaces (#266): an avatar is named by its ENet peer id, a mob and a mob body each by a small per-raid id.
 const NS_AVATAR := 0
@@ -153,6 +169,21 @@ static func result(tick: int, st: RaidStats) -> Array:
 		kills.append([str(k), int(st.kills_by_type[k])])
 	return [RESULT, tick, int(st.outcome), st.exit_name, st.exit_kind, float(st.exit_time_left), int(st.item_value), items,
 		int(st.xp_gained), int(st.levels_gained), int(st.level_after), kills, float(st.elapsed), st.killer, st.event_line]
+
+
+## A raid event line (#493): `line` is a RaidEvents.Line id, never text; the client formats it (RaidEvents.line_text).
+static func announce(tick: int, line: int) -> Array:
+	return [ANNOUNCE, tick, line]
+
+
+## The blackout starting (`on`) or ending (#457).
+static func blackout(tick: int, on: bool) -> Array:
+	return [BLACKOUT, tick, on]
+
+
+## The supply drop's beacon at `at`, with its sound when `sound` (#494).
+static func beacon(tick: int, at: Vector2, sound: bool) -> Array:
+	return [BEACON, tick, at, sound]
 
 
 ## The server's raid clock and this peer's own extract progress (#268 D2): `time_left` seconds on the raid clock,
@@ -324,6 +355,12 @@ static func valid(ev: Variant) -> bool:
 			return _valid_result(a)
 		RAID_STATE:
 			return _valid_raid_state(a)
+		ANNOUNCE:
+			return a.size() == 3 and typeof(a[2]) == TYPE_INT and RaidEvents.is_line(int(a[2]))
+		BLACKOUT:
+			return a.size() == 3 and typeof(a[2]) == TYPE_BOOL
+		BEACON:
+			return a.size() == 4 and _is_vec(a[2]) and typeof(a[3]) == TYPE_BOOL
 	return false
 
 

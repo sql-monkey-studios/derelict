@@ -4,10 +4,9 @@ extends SceneTree
 ## In process on tests/net_harness.gd (server S and clients A and B over real ENet on 127.0.0.1), seed 4242, mobs off:
 ##   units: protocol 14, the BATTERY intent (no fields), the combat own-state's battery charge and swap progress
 ##   AC1: the light on for N server ticks drains the server charge by exactly what an offline FlashlightBattery drains
-##   AC4: a BATTERY intent with an extra field is malformed and changes nothing
-##   AC3: BATTERY above the low threshold is STATE, with no spare NOT_USABLE (even in a debug build): both counted, nothing changes
+##   AC4: a forged battery intent (none exists since #347) is malformed and changes nothing
 ##   AC2: at 0 the server light is off, the other client's puppet shows it off, and a V press is refused until a swap
-##   AC3: the BATTERY intent with a spare restores the charge and consumes one spare
+##   AC3: an empty battery with a spare swaps by itself on the server and restores the charge and consumes one spare
 ##   AC5: the client's local battery (and the HUD gauge over it) shows the server's charge and swap progress
 ##   lit raid: a server avatar in a lit level is not fitted and its charge does not fall with the light on
 ##   save: the charge a raider leaves with is in its server profile once its result is applied, on extract and on KIA
@@ -58,8 +57,7 @@ func test_units() -> void:
 	print("-- units")
 	check(NetRaid.PROTOCOL_VERSION >= 14, "protocol 14 or later (own state: battery charge and swap progress; %d)" % NetRaid.PROTOCOL_VERSION)
 	check(Player.COMBAT_STATE_FIELDS == 8, "the combat own-state has 8 fields")
-	check(RaidIntents.FIELDS.has(RaidIntents.BATTERY) and (RaidIntents.FIELDS[RaidIntents.BATTERY] as Dictionary).is_empty(),
-		"BATTERY is a raid intent with no fields")
+	check(not RaidIntents.FIELDS.has(&"battery"), "#347: there is no BATTERY raid intent: the server swaps by itself")
 	var p := (preload("res://scenes/player.tscn").instantiate() as Player)
 	p.battery.charge = 0.25
 	var c := p.combat_state()
@@ -133,9 +131,7 @@ func scenario_forged_and_refused() -> void:
 	av.battery.charge = 0.9
 	av.inventory.auto_place(ItemStack.new(ItemRegistry.get_def(&"battery"), 2))
 	await H.ticks(2)
-	await _forge(a_id, {"action": RaidIntents.BATTERY}, RaidIntents.STATE, "a BATTERY above the low threshold (with a spare)")
-	await _forge(a_id, {"action": RaidIntents.BATTERY, "charge": 1.0}, RaidIntents.MALFORMED, "a BATTERY with an extra \"charge\" field")
-	await _forge(a_id, {"action": RaidIntents.BATTERY, "charge": 1.0, "swapping": true}, RaidIntents.MALFORMED, "a BATTERY with two extra fields")
+	await _forge(a_id, {"action": "battery"}, RaidIntents.MALFORMED, "a forged battery intent (no such intent since #347)")
 	# AC4: a forged input frame (an extra field, the S2.3 style) while the battery sits mid-charge. The light is off, so
 	# the charge is static: any change would be the frame's doing.
 	var rejected0: int = S.server.rejected
@@ -149,13 +145,8 @@ func scenario_forged_and_refused() -> void:
 			av.inventory.remove(s)
 	av.battery.charge = 0.01
 	await H.ticks(2)
-	await _forge(a_id, {"action": RaidIntents.BATTERY}, RaidIntents.NOT_USABLE, "a BATTERY with no spare in the bag")
-	var dbg: Node = root.get_node("/root/Debug")
-	var was: bool = dbg.enabled
-	dbg.enabled = true # a debug build offline gives a free spare; a server avatar must not get it
-	check(DebugGate.on(), "the debug gate is on for the next check, so it cannot pass vacuously")
-	await _forge(a_id, {"action": RaidIntents.BATTERY}, RaidIntents.NOT_USABLE, "a BATTERY with no spare in the bag, debug on (DebugGate.on() = %s)" % str(DebugGate.on()))
-	dbg.enabled = was
+	await H.ticks(2)
+	check(not av.battery.swapping and av.battery.charge == 0.01, "a low battery with no spare does nothing")
 
 
 func scenario_empty_and_swap() -> void:
@@ -185,17 +176,8 @@ func scenario_empty_and_swap() -> void:
 	# swap from a spare
 	av.inventory.auto_place(ItemStack.new(ItemRegistry.get_def(&"battery"), 2))
 	await H.ticks(3)
-	var applied0 := _peer(a_id).raid_applied
-	A.send_raid_intent({"action": RaidIntents.BATTERY})
-	await H.wait(func() -> bool: return av.battery.swapping, "the server to start the swap")
-	check(_peer(a_id).raid_applied == applied0 + 1, "the BATTERY intent was applied")
-	var state0 := _rejected(a_id, RaidIntents.STATE)
-	var spares0 := _spares(av.inventory)
-	A.send_raid_intent({"action": RaidIntents.BATTERY}) # a second swap while one is running
-	await H.wait(func() -> bool: return _rejected(a_id, RaidIntents.STATE) == state0 + 1, "the second BATTERY to be refused")
-	check(_rejected(a_id, RaidIntents.STATE) == state0 + 1 and _peer(a_id).raid_applied == applied0 + 1 and av.battery.swapping
-		and av.battery.charge == 0.0 and _spares(av.inventory) == spares0,
-		"AC3: a BATTERY sent while a swap runs is STATE, counted, and changes nothing")
+	await H.wait(func() -> bool: return av.battery.swapping, "the server to start the swap by itself (#347)")
+	check(av.battery.swapping and av.battery.charge == 0.0, "AC3: an empty battery with a spare swaps in on the server with no client action")
 	await H.ticks(int(LightTuning.BATTERY_SWAP_TIME * 60.0 * 0.5))
 	await H.wait(func() -> bool: return A.client.local.battery.swapping and A.client.local.battery.swap_progress > 0.0, "the client to show the swap")
 	var lp := A.client.local.battery.swap_progress
@@ -223,15 +205,14 @@ func scenario_swap_loses_spare() -> void:
 	print("-- AC3 a spare removed mid-swap")
 	var av := H.avatar(a_id)
 	av.flashlight_on = false # the charge holds still
-	av.battery.charge = 0.1
+	av.battery.charge = 0.0
 	check(_spares(av.inventory) >= 1 and not av.battery.debug_free, "setup: a spare in the bag, no debug freebie")
-	A.send_raid_intent({"action": RaidIntents.BATTERY})
 	await H.wait(func() -> bool: return av.battery.swapping, "the server to start the swap")
 	for st in av.inventory.items():
 		if st.def.id == FlashlightBattery.ITEM:
 			av.inventory.remove(st)
 	await H.wait(func() -> bool: return not av.battery.swapping, "the swap to finish", 10.0)
-	check(av.battery.charge == 0.1 and _spares(av.inventory) == 0,
+	check(av.battery.charge == 0.0 and _spares(av.inventory) == 0,
 		"AC3: with the spare gone mid-swap nothing refills (charge %.3f) and no spare is used" % av.battery.charge)
 
 

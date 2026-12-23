@@ -11,7 +11,13 @@ static func last() -> PackedStringArray:
 		return Profile.current.last_rooms
 	if not FileAccess.file_exists(path):
 		return PackedStringArray()
-	return FileAccess.get_file_as_string(path).strip_edges().split(",", false)
+	# Hand-edited files may carry stray spaces, newlines or empty entries: keep trimmed, non-empty ids only.
+	var ids := PackedStringArray()
+	for part in FileAccess.get_file_as_string(path).split(","):
+		var id := part.strip_edges()
+		if not id.is_empty():
+			ids.append(id)
+	return ids
 
 
 ## Stores this raid's rooms. With a profile they are saved with its next save (Main saves at raid start).

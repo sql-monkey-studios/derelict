@@ -15,6 +15,7 @@ extends Mob
 enum Tactic { TO_COVER, HOLD, PEEK, RELOAD }
 
 const COLOR := Color(0.62, 0.55, 0.38) # patched tan coveralls
+const PIRATE_COLOR := Color(0.62, 0.3, 0.3) # a boarder (#161): the same raider in red
 ## How far (tiles) along its floor it looks for cover, and how far it steps out to peek.
 const COVER_TILES := 10
 const PEEK_TILES := 4
@@ -43,6 +44,8 @@ const GUNFIRE_RANGE := 480.0
 ## The level whose tiles it reads for cover; found as its sibling "Level" when not set.
 var level: Level
 var gun: GunDef
+## A boarder from a pirate ship (#161): only changes the tint and the kill label.
+var pirate := false
 ## Rounds in the magazine, and spare rounds.
 var rounds := 0
 var reserve := 0
@@ -83,7 +86,7 @@ func _exit_tree() -> void:
 
 ## Name on the raid summary (#139).
 func kill_label() -> String:
-	return "Scavenger"
+	return "Pirate" if pirate else "Scavenger"
 
 
 func xp_reward() -> int:
@@ -435,9 +438,10 @@ func _draw() -> void:
 		draw_rect(Rect2(8 * facing - 3, -7, 6, 5), COLOR.darkened(0.2))
 		return
 	var off := Vector2(randf_range(-_shake, _shake), 0.0)
-	var col := Color.WHITE if _flash > 0.0 else COLOR
+	var base := PIRATE_COLOR if pirate else COLOR
+	var col := Color.WHITE if _flash > 0.0 else base
 	draw_rect(Rect2(Vector2(-6, -30) + off, SIZE), col)
-	draw_rect(Rect2(Vector2(-6, -30) + off, Vector2(12, 4)), COLOR.darkened(0.35)) # hood
+	draw_rect(Rect2(Vector2(-6, -30) + off, Vector2(12, 4)), base.darkened(0.35)) # hood
 	# goggles: amber on patrol, red once it has noticed you
 	var eye_col := Color(1, 0.85, 0.2) if state == State.PATROL else Color(1, 0.2, 0.15)
 	draw_rect(Rect2(Vector2(0 if facing > 0 else -5, -25) + off, Vector2(5, 2)), eye_col)

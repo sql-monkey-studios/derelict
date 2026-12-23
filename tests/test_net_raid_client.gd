@@ -69,9 +69,10 @@ func test_units() -> void:
 	for b: Array in bad:
 		refused = refused and not NetEvent.valid(b)
 	check(refused, "malformed raid state events (short, negative, NaN, int for float, number for text, long text) are refused")
-	var info := [NetRaid.PROTOCOL_VERSION, 1, 2, 3, PackedStringArray(), "", 12.5]
+	var info := [NetRaid.PROTOCOL_VERSION, 1, 2, 3, PackedStringArray(), "", 12.5, PackedStringArray()]
 	check(NetRaid._valid_raid_info(info) and not NetRaid._valid_raid_info(info.slice(0, 6))
-		and not NetRaid._valid_raid_info(info.slice(0, 6) + [-1.0]) and not NetRaid._valid_raid_info(info.slice(0, 6) + [5]),
+		and not NetRaid._valid_raid_info(info.slice(0, 6) + [-1.0, PackedStringArray()]) and not NetRaid._valid_raid_info(info.slice(0, 6) + [5, PackedStringArray()])
+		and not NetRaid._valid_raid_info(info.slice(0, 7)) and not NetRaid._valid_raid_info(info.slice(0, 7) + [[1]]),
 		"a raid_info needs the clock: a finite non-negative float as its seventh field")
 
 

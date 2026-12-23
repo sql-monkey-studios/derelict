@@ -23,6 +23,8 @@ extends SceneTree
 ##   doors: E at the locked vault door sends the DOOR intent; the REFUSED reply reaches A only (A's vault door shows its
 ##     message, B's does not, though B stands beside it); A closes a normal door and both clients, in sight of it, play
 ##     its closing sound
+##   #409: a vest picked up from A's pouch and dropped on the chest slot sends WEAR_HELD; the server starts the timed
+##     swap from the pouch and the vest ends up worn (scenario_wear_held_pouch)
 ## The #267 review fixes (R1): F8, a drag across a new OWN mirror still sends every cell it covered (the panel names its
 ## grids at send time); F2, a mob killed by A's grenade credits A's run; F4, the forged speed is a string (raid intents
 ## are JSON on the wire, where 200 and 200.0 are one number).
@@ -60,6 +62,7 @@ func _initialize() -> void:
 	if await _start():
 		if _pick_crates():
 			await scenario_panel()
+			await scenario_wear_held_pouch()
 			await scenario_meds()
 			await scenario_forged()
 			await scenario_grenade()
@@ -286,6 +289,45 @@ func scenario_panel() -> void:
 	await H.wait(func() -> bool: return not panel.visible and not A.looting.bag_open, "A's bag to close")
 	check(A.looting.intents_applied == 0 and A.looting.intents_rejected == 0 and _rejections(a_id) == 0,
 		"A's client session applied no intent itself; the server applied every one and rejected none")
+
+
+## #409: A holds armor picked up from its pouch and drops it on its slot: the server starts the timed swap, as for a
+## bag piece. A stays armored afterwards (the vest is worn); only its pouch is put back as it was.
+func scenario_wear_held_pouch() -> void:
+	print("-- pouch armor dropped on its slot (#409)")
+	var panel := A.loot_panel
+	var av := H.avatar(a_id)
+	if av.armor == null:
+		av.armor = ArmorSet.new()
+	var vest := ItemStack.new(ItemRegistry.get_def(&"vest"))
+	var pouch := _peer(a_id).pouch
+	var aside: Array[ItemStack] = pouch.items() # the 2x2 pouch needs room for the 2x2 vest: park what it holds
+	for it in aside:
+		pouch.remove(it)
+	check(pouch.auto_place(vest), "fixture: a vest in A's server-side pouch")
+	await H.wait(func() -> bool: return not A.client.pouch.with_uid(vest.uid).is_empty(), "the vest in A's pouch mirror")
+	if not A.looting.bag_open:
+		A.looting.open_bag()
+		await H.wait(func() -> bool: return panel.visible and A.looting.bag_open, "A's bag to open")
+	var ms: ItemStack = A.client.pouch.with_uid(vest.uid)[0]
+	_click(panel, 1, ms.pos, MOUSE_BUTTON_LEFT)
+	await H.wait(func() -> bool: return panel.cursor.held != null and panel.cursor.held.uid == vest.uid,
+		"the hand mirror (a pouch vest)")
+	sent.clear()
+	check(not av.equipping and A.looting.wear_held(panel.cursor, &"chest") and sent.size() == 1
+		and sent[0].action == RaidIntents.WEAR_HELD and sent[0].held == vest.uid and sent[0].slot == &"chest",
+		"the drop on the chest slot sends WEAR_HELD naming the held vest (%s)" % [sent])
+	await H.wait(func() -> bool: return av.equipping, "the server avatar to start equipping")
+	check(av.equipping and _peer(a_id).looting.hold.held == null and vest.owner_inventory == pouch,
+		"the server avatar is equipping the pouch vest, still in the pouch, and its hand is empty")
+	await H.wait(func() -> bool: return panel.cursor.held == null, "A's hand empty")
+	A.looting.close_bag()
+	await H.wait(func() -> bool: return not A.looting.bag_open, "A's bag to close")
+	await H.wait(func() -> bool: return not av.equipping, "the swap to finish")
+	check(av.armor.piece(&"chest") == vest and pouch.with_uid(vest.uid).is_empty(),
+		"the vest is worn on the server and left the pouch")
+	for it in aside: # leave A's pouch as it was for the scenarios after this one
+		check(pouch.auto_place(it), "A's parked pouch item is back (%s)" % it.def.id)
 
 
 ## F8: A holds a bag stack and drags it over two free bag cells; a new OWN mirror (a server-side change to A's pouch)

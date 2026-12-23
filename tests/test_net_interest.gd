@@ -8,6 +8,9 @@ extends SceneTree
 ## ground truth: the server casts one segment per point instead (N7), and every scenario below checks it against the
 ## polygon.
 ##   units: GONE / BULLET_ENTER / SOUND shapes, the N13 rect, and the N7a leak checker catching every clause
+##   scoped sight (#380, O8): a scope on the gun in A's hand, on the server's own copy, grows A's N13 rect by the scope's
+##     look-ahead (160 for 80): B just past A's unscoped rect becomes relevant and A draws it; B's own rect stays the
+##     base; with the scoped gun gone, A's rect is the base again
 ##   ray rule: at the spawn and with the wall up, the server's point_in_sight and relevant agree with the fog polygon at
 ##     every point of a grid over A's N13 rect and a little past it, and for B placed along its row
 ##   S3.1: a solid box in the server's world walls B off from A; while hidden B moves and shoots; no payload in A's outbox
@@ -73,6 +76,7 @@ func _initialize() -> void:
 	test_leak_checker_units()
 	if await _start():
 		check_n13_rect()
+		await scenario_scoped_sight()
 		await scenario_hidden_behind_wall()
 		await scenario_walk_out_and_late_snapshot()
 		await scenario_unseen_shot()
@@ -347,6 +351,45 @@ func check_n13_rect() -> void:
 	_check_ray_rule_agrees("at the spawn", a_id, b_id)
 
 
+## #380 (O8): the server grows A's N13 rect for the scope on the gun in A's hand, read from the server's own copy of A's
+## bag (the test puts a scoped SMG there; A's input selects it). B, 40 px past A's unscoped rect on the open floor, is
+## then relevant to A and drawn by A; B's own rect (its pistol) stays the base. With the scoped gun gone it is hidden
+## again. B goes back to the spawn afterwards.
+func scenario_scoped_sight() -> void:
+	print("-- scoped sight (#380)")
+	if _abort:
+		return
+	var av_a := H.avatar(a_id)
+	var av_b := H.avatar(b_id)
+	var b_home := av_b.global_position
+	var bare := NetServer.sight_rect(av_a)
+	av_b.global_position = Vector2(bare.end.x + 40.0, b_home.y)
+	av_b.velocity = Vector2.ZERO
+	await H.wait(func() -> bool: return not A.client.puppets.has(b_id), "A to drop B past its unscoped rect")
+	check(not S.server.relevant(a_id, b_id) and not A.client.puppets.has(b_id),
+		"fixture: B, 40 px past A's unscoped rect, is not relevant to A and A does not draw it")
+	var smg := ItemStack.new(ItemRegistry.get_def(&"smg"))
+	smg.attachments[Attachments.OPTIC] = ItemRegistry.get_def(&"scope")
+	check(av_a.inventory.auto_place(smg), "fixture: a scoped SMG in A's server bag")
+	A.client.input_override.slot = 1 # the kit's pistol, then the SMG
+	await H.wait(func() -> bool: return av_a.gun != null and av_a.gun.id == &"smg", "A's scoped SMG in hand on the server")
+	await H.wait(func() -> bool: return A.client.puppets.has(b_id), "A to draw B with the scope")
+	var eye := av_a.global_position + av_a.shoulder_local()
+	check(NetServer.sight_rect(av_a) == Rect2(eye - Vector2(512, 372), Vector2(1024, 744)) and S.server.relevant(a_id, b_id)
+		and A.client.puppets.has(b_id),
+		"scoped: A's rect is 640x360 grown by 32 + 160 px on each side (%s); B is relevant to A and A draws it"
+		% NetServer.sight_rect(av_a))
+	check(NetServer.sight_rect(av_b).size == N13_SIZE, "scoped: B's own rect (no scope in hand) stays %s" % N13_SIZE)
+	av_a.inventory.remove(smg)
+	A.client.input_override.slot = 0
+	await H.wait(func() -> bool: return not A.client.puppets.has(b_id), "A to drop B once the scope is gone")
+	check(av_a.gun.id == &"pistol" and NetServer.sight_rect(av_a).size == N13_SIZE and not S.server.relevant(a_id, b_id),
+		"with the scoped gun gone A's rect is the base again and B is not relevant")
+	av_b.global_position = b_home
+	av_b.velocity = Vector2.ZERO
+	await H.settle()
+
+
 ## N7: the server's ray rule against the fog polygon (the ground truth). Every point of a grid over `viewer`'s N13 rect
 ## and 28 px past it (off the tile lines) must get the same answer from NetServer.point_in_sight, and `entity`, placed at
 ## each grid column on its own row, the same answer from NetServer.relevant. `entity` is put back where it was before any
@@ -408,6 +451,10 @@ func scenario_hidden_behind_wall() -> void:
 		_abort = true
 		return
 	check(not A.client.puppets.has(b_id), "S3.2: the GONE removed A's B puppet at once (wall)")
+	var fade_key := Vector2i(NetEvent.NS_AVATAR, b_id)
+	var faded: Variant = A.client.fading[fade_key].node if A.client.fading.has(fade_key) else null
+	check(is_instance_valid(faded) and not (faded as Node).is_queued_for_deletion(),
+		"#516: its node fades out instead of vanishing (no longer live: no entry reaches it)")
 	_check_ray_rule_agrees("the wall up", a_id, b_id)
 	var t0: int = int(_gones(A.client, b_id)[-1][1]) # the GONE's own tick opens the interval (that GONE is exempt)
 	var seen := {"hidden": true} # a lambda captures locals by value: share a Dictionary
@@ -417,6 +464,8 @@ func scenario_hidden_behind_wall() -> void:
 	var sounds0 := A.client.sound_log.size()
 	B.client.input_override.move_x = 1.0
 	await H.ticks(20)
+	check(not A.client.fading.has(fade_key) and (not is_instance_valid(faded) or (faded as Node).is_queued_for_deletion()),
+		"#516: 20 ticks on, the fade (%.2f s) is over and B's node is gone" % NetClient.GONE_FADE_SEC)
 	B.client.input_override.move_x = -1.0
 	await H.ticks(20)
 	B.client.input_override.move_x = 0.0
@@ -812,4 +861,6 @@ func scenario_disconnect_gone() -> void:
 	await H.wait(func() -> bool: return not S.server.peers.has(b_id), "B's result to close its peer")
 	check(_gones(A.client, b_id).size() == g0 + 1 and at_once and not S.server.peers.has(b_id),
 		"GONE on leaving the raid: B's left-behind avatar killed, A got one GONE for it and dropped the puppet at once")
-	check(_gones(A.client, b_id).size() == 3, "one GONE per time B left A's sight (wall, walk-out, its death): %d" % _gones(A.client, b_id).size())
+	check(_gones(A.client, b_id).size() == 5,
+		"one GONE per time B left A's sight (past the unscoped rect and again once the scope went, #380; wall, walk-out, its death): %d"
+		% _gones(A.client, b_id).size())

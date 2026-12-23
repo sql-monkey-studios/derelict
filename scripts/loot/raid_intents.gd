@@ -23,7 +23,13 @@ const BAG := &"bag" ## open: bool. Open or close the actor's own bag (Tab).
 const TRANSFER := &"transfer" ## item: int, from: grid. Quick-move between the open container and the bag.
 const BAG_MOVE := &"bag_move" ## item: int, from: grid. Quick-move between the bag and the pouch (bag open).
 const DROP := &"drop" ## item: int, from: grid. Drop a bag or pouch stack at the actor's feet as a pile (bag open).
-const WEAR := &"wear" ## item: int, from: grid. Start wearing an armor piece from the bag or pouch (bag open).
+## item: int, from: grid. Start wearing an armor piece from the bag or pouch (bag open). A started swap closes the bag
+## (#434).
+const WEAR := &"wear"
+## held: int, slot: StringName. Drag the held armor piece onto its armor slot (bag open, #309): the hand puts it back
+## in its grid (bag or pouch), then the timed swap starts from there (WEAR, #409). Refused unless the hand holds
+## armor made for that slot. A started swap closes the bag (#434).
+const WEAR_HELD := &"wear_held"
 const CELL := &"cell" ## grid, cell: Vector2i, right: bool, item: int, held: int. A click with the cursor (#179).
 const PAINT := &"paint" ## targets: Array of [grid, Vector2i], one_each: bool, held: int. A drag with a held stack.
 const RELEASE := &"release" ## The held stack goes back (origin, bag, pouch), else to the floor. Always allowed.
@@ -32,8 +38,10 @@ const MED := &"med" ## item: int. Start using that med from the bag (0: the best
 ## item: int, speed: float. Throw one of that throwable from the bag along the avatar's aim; the speed (the offline
 ## cursor distance, a control like the aim) is clamped to Grenade.MIN_SPEED..MAX_SPEED.
 const THROW := &"throw"
-## No fields (#326). Swap a spare battery from the bag into the flashlight (B): the charge must be low, a swap not running.
-const BATTERY := &"battery"
+## gun: int, item: int, slot: StringName (#380). Start the timed attachment swap (Player.start_attach) on that gun in
+## the bag (bag open): mount attachment `item` (a stack in the bag or the pouch) in `slot`, or with item 0 remove what is
+## in `slot` into the bag. NOT_ATTACHABLE when the gun has no such slot or the attachment is made for another one.
+const ATTACH := &"attach"
 ## A networked server only (#268, #36 S6): raid-rule intents, applied by NetServer with the shared raid's rules (reach and
 ## sight checked there), never by a Looting session. POWER: flip the level's one power switch. PAY: zone: int, pay the
 ## smuggler at that zone (its 1-based index in the raid's extract zones, the level's extract order).
@@ -56,13 +64,14 @@ const FIELDS := {
 	BAG_MOVE: {"item": TYPE_INT, "from": TYPE_STRING_NAME},
 	DROP: {"item": TYPE_INT, "from": TYPE_STRING_NAME},
 	WEAR: {"item": TYPE_INT, "from": TYPE_STRING_NAME},
+	WEAR_HELD: {"held": TYPE_INT, "slot": TYPE_STRING_NAME},
 	CELL: {"grid": TYPE_STRING_NAME, "cell": TYPE_VECTOR2I, "right": TYPE_BOOL, "item": TYPE_INT, "held": TYPE_INT},
 	PAINT: {"targets": TYPE_ARRAY, "one_each": TYPE_BOOL, "held": TYPE_INT},
 	RELEASE: {},
 	DOOR: {"door": TYPE_INT, "open": TYPE_BOOL},
 	MED: {"item": TYPE_INT},
 	THROW: {"item": TYPE_INT, "speed": TYPE_FLOAT},
-	BATTERY: {},
+	ATTACH: {"gun": TYPE_INT, "item": TYPE_INT, "slot": TYPE_STRING_NAME},
 	POWER: {},
 	PAY: {"zone": TYPE_INT},
 }
@@ -84,10 +93,13 @@ const BLOCKED := &"blocked"
 const NOT_USABLE := &"not_usable" ## a MED naming no med, a THROW naming no throwable: Player would refuse it
 ## A networked server only (#268): a smuggler payment the payer's server profile cannot cover.
 const FUNDS := &"funds"
+## An ATTACH (#380) naming a slot the gun does not have (a pistol has no optic) or an attachment made for another slot.
+const NOT_ATTACHABLE := &"not_attachable"
 
 
 ## Validates `intent` for `actor` and applies it. False (and counted on the actor) when it is rejected; then nothing
 ## changed. An accepted intent returns what the action returns (a quick-move that only partly fits is false).
+## A started WEAR, WEAR_HELD or ATTACH also closes the bag (#434, #444).
 static func apply(actor: Looting, intent: Variant) -> bool:
 	if actor == null:
 		return false
@@ -97,7 +109,12 @@ static func apply(actor: Looting, intent: Variant) -> bool:
 		actor.last_rejection = why
 		return false
 	actor.intents_applied += 1
-	return _apply(actor, intent)
+	var done := _apply(actor, intent)
+	# #434: this closes the bag only when the swap really started, so a refused one leaves it open (apply also runs
+	# offline, and the server runs it for a networked client).
+	if done and actor.bag_open and (intent.action == WEAR or intent.action == WEAR_HELD or intent.action == ATTACH):
+		actor._leave_bag()
+	return done
 
 
 ## The rejection reason for `intent` (OK when it would be applied). Changes nothing.
@@ -161,6 +178,16 @@ static func validate(actor: Looting, intent: Variant) -> StringName:
 				return why
 			if a == WEAR and not ArmorSet.fits(_stack(actor, from, intent.item)):
 				return NOT_WEARABLE # the same armor test Player.can_equip starts with
+		WEAR_HELD:
+			if not alive:
+				return DEAD
+			if not actor.bag_open or actor.hold == null or intent.held == 0:
+				return STATE
+			var why := _holds(actor, intent.held)
+			if why != OK:
+				return why
+			if not ArmorSet.fits(actor.hold.held, intent.slot):
+				return NOT_WEARABLE
 		CELL:
 			if not alive:
 				return DEAD
@@ -219,7 +246,7 @@ static func validate(actor: Looting, intent: Variant) -> StringName:
 		MED: # what Player.start_med re-checks
 			if not alive:
 				return DEAD
-			if p.med_using or p.equipping or p.reloading or p.hp >= p.max_hp:
+			if p.med_using or p.equipping or p.attaching or p.reloading or p.hp >= p.max_hp:
 				return STATE
 			if intent.item == 0:
 				return OK if p.best_med() != null else STATE
@@ -232,7 +259,7 @@ static func validate(actor: Looting, intent: Variant) -> StringName:
 		THROW: # what Player.throw_grenade re-checks
 			if not alive:
 				return DEAD
-			if p.looting or p.med_using or p.equipping or p.reloading:
+			if p.looting or p.med_using or p.equipping or p.attaching or p.reloading:
 				return STATE
 			if not is_finite(intent.speed):
 				return MALFORMED
@@ -241,13 +268,33 @@ static func validate(actor: Looting, intent: Variant) -> StringName:
 				return why
 			if _stack(actor, GRID_BAG, intent.item).def.quick_category != ItemDef.QUICK_THROW:
 				return NOT_USABLE
-		BATTERY: # what FlashlightBattery.start_swap re-checks
+		ATTACH: # what Player.start_attach re-checks (#380)
 			if not alive:
 				return DEAD
-			if p.battery.swapping or not p.battery.is_low():
+			if not actor.bag_open:
 				return STATE
-			if not p.battery.has_spare(p.inventory):
-				return NOT_USABLE
+			var why := _owns(actor, actor.bag(), intent.gun)
+			if why != OK:
+				return why
+			var gun := _stack(actor, GRID_BAG, intent.gun)
+			var slot: StringName = intent.slot
+			if not Attachments.slots_for(gun.def).has(slot):
+				return NOT_ATTACHABLE
+			if intent.item == 0:
+				if Attachments.mounted(gun, slot) == null:
+					return STATE # nothing to remove
+			else:
+				var from := GRID_BAG if not actor.bag().with_uid(intent.item).is_empty() else GRID_POUCH
+				var src := grid(actor, from)
+				if src == null:
+					return NOT_OWNED
+				why = _owns(actor, src, intent.item)
+				if why != OK:
+					return why
+				if not Attachments.fits(gun, _stack(actor, from, intent.item).def, slot):
+					return NOT_ATTACHABLE
+			if p.attaching or p.equipping or p.med_using or p.reloading:
+				return STATE
 		POWER, PAY: # the server's raid rules decide these (NetServer, #268); a Looting session never applies one
 			return STATE
 	return OK
@@ -380,6 +427,13 @@ static func _apply(actor: Looting, intent: Dictionary) -> bool:
 			return actor.last_drop != null
 		WEAR:
 			return actor.player.start_equip(_stack(actor, intent.from, intent.item))
+		WEAR_HELD:
+			var uid: int = intent.held
+			actor._release_hold() # the piece goes back into a grid first; the swap starts from it (#409)
+			var found := actor.player.inventory.with_uid(uid)
+			if found.is_empty() and actor.pouch != null:
+				found = actor.pouch.with_uid(uid)
+			return not found.is_empty() and actor.player.start_equip(found[0])
 		CELL:
 			var inv := grid(actor, intent.grid)
 			return actor.hold.right(inv, intent.cell) if intent.right else actor.hold.left(inv, intent.cell)
@@ -403,8 +457,13 @@ static func _apply(actor: Looting, intent: Dictionary) -> bool:
 		THROW:
 			var speed := clampf(intent.speed, Grenade.MIN_SPEED, Grenade.MAX_SPEED)
 			return actor.player.throw_grenade(speed, _stack(actor, GRID_BAG, intent.item)) != null
-		BATTERY:
-			return actor.player.battery.start_swap(actor.player.inventory)
+		ATTACH:
+			var gun := _stack(actor, GRID_BAG, intent.gun)
+			var item: ItemStack = null
+			if intent.item != 0:
+				var from := GRID_BAG if not actor.bag().with_uid(intent.item).is_empty() else GRID_POUCH
+				item = _stack(actor, from, intent.item)
+			return actor.player.start_attach(gun, item, intent.slot)
 	return false
 
 

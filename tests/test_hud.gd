@@ -11,6 +11,7 @@ func _initialize() -> void:
 	await test_hp_bar_fill()
 	await test_hp_bar_animation()
 	test_hint_fades_and_reappears()
+	test_hint_clear_reshow_and_tick_edges()
 	await test_hud_text_trim()
 	await test_no_debug_text_when_off()
 	await test_extract_bar_smuggler()
@@ -92,6 +93,49 @@ func test_hint_fades_and_reappears() -> void:
 	check(h.alpha() == 0.0, "the same hint does not reappear")
 	h.set_text("EXTRACT: A, B")
 	check(h.alpha() == 1.0, "a changed hint reappears")
+
+
+func test_hint_clear_reshow_and_tick_edges() -> void:
+	var h := HintFeed.new()
+	h.set_text("EXTRACT: A")
+	h.set_text("")
+	check(h.alpha() == 0.0, "clearing a showing hint drops alpha to 0 at once")
+	h.tick(1.0)
+	h.tick(HintFeed.SHOW_TIME)
+	check(h.alpha() == 0.0, "a cleared hint stays at alpha 0 after further ticks")
+	h.set_text("EXTRACT: A")
+	check(h.alpha() == 1.0, "setting the previous text after a clear shows it fully")
+
+	var m := HintFeed.new()
+	m.set_text("A")
+	m.tick(HintFeed.SHOW_TIME + HintFeed.FADE_TIME / 2.0)
+	check(m.alpha() > 0.0 and m.alpha() < 1.0, "mid-fade the hint is partly visible (%.2f)" % m.alpha())
+	m.set_text("B")
+	check(m.alpha() == 1.0, "changing the text mid-fade restores full alpha")
+	m.tick(HintFeed.SHOW_TIME - 0.1)
+	check(m.alpha() == 1.0, "the restarted hint is still full just before SHOW_TIME")
+	m.tick(0.2 + HintFeed.FADE_TIME) # overshoot by 0.1 s so the check does not hinge on float rounding at exactly 0
+	check(m.alpha() == 0.0, "the restarted hint is gone after SHOW_TIME + FADE_TIME")
+
+	var e := HintFeed.new()
+	e.set_text("A")
+	e.tick(HintFeed.SHOW_TIME + HintFeed.FADE_TIME / 2.0)
+	var before := e.alpha()
+	e.tick(0.0)
+	check(e.alpha() == before, "tick(0) changes nothing")
+	e.tick(100.0)
+	check(e.alpha() == 0.0, "a delta larger than the whole timer gives alpha 0, not negative")
+	e.tick(1.0e12)
+	check(e.alpha() == 0.0, "a huge delta still gives alpha 0")
+	check(e.text == "A", "a fully faded hint keeps its text")
+	e.tick(5.0)
+	check(e.alpha() == 0.0, "a faded hint stays at alpha 0 across further ticks")
+	e.set_text("A")
+	check(e.alpha() == 0.0, "the same text does not re-show a faded hint")
+	var f := HintFeed.new()
+	f.set_text("A")
+	f.tick(1.0e12)
+	check(f.alpha() >= 0.0 and f.alpha() <= 1.0, "alpha stays within 0..1 after a huge tick")
 
 
 func test_hud_text_trim() -> void:

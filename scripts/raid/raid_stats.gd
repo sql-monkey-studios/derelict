@@ -16,6 +16,8 @@ const MAX_ITEM_LINES := 8
 var outcome: Raid.Outcome
 ## True for a raid quit mid-way (#40): resolved at the next launch, so time and kills are not known.
 var abandoned := false
+## True for a boarding (#161): the title and exit line are the boarding's own. Set by the run from its raid.
+var boarding := false
 ## Seconds the raid ran (Raid sets it when the raid ends).
 var elapsed := 0.0
 ## Kills by mob label ("Gunner" -> 2).
@@ -142,6 +144,8 @@ func is_extracted() -> bool:
 
 
 func title() -> String:
+	if boarding:
+		return "BOARDERS REPELLED" if is_extracted() else "BOARDED: PIRATES RAIDED YOUR HOLD"
 	match outcome:
 		Raid.Outcome.EXTRACTED:
 			return "EXTRACTED"
@@ -182,6 +186,10 @@ func time_text() -> String:
 
 ## "Exited via GROUND EAST, the smuggler (paid 250 cr), with 24:10 left." ("" when no exit was recorded.)
 func exit_line() -> String:
+	if boarding: # before the empty-exit_name return: a timeout win has no exit
+		if not is_extracted():
+			return ""
+		return "Boarders repelled at the cockpit" if exit_name == Boarding.COCKPIT else "The boarders gave up"
 	if exit_name == "":
 		return ""
 	var how: String = {"open": "an open exit", "conditional": "the powered exit",

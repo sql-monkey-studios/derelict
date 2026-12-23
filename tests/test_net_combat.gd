@@ -492,12 +492,18 @@ func scenario_b_dies() -> void:
 	print("-- b_dies")
 	var p: NetServer.Peer = S.server.peers[b_id]
 	var av_b := p.avatar
+	# #516: frames A's puppet of B spends fading; its death (the player body with the GONE) ends it at once.
+	var fade_key := Vector2i(NetEvent.NS_AVATAR, b_id)
+	var fade := {"frames": 0} # a lambda captures locals by value: share a Dictionary
+	var watch_fade := func() -> void: fade.frames = int(fade.frames) + (1 if A.client.fading.has(fade_key) else 0)
+	physics_frame.connect(watch_fade)
 	for k in 4:
 		if p.kia:
 			break
 		await _hit_b()
 	check(av_b.hp == 0.0 and p.kia, "B is at 0 HP and killed in action (HP %.1f)" % av_b.hp)
 	if not p.kia:
+		physics_frame.disconnect(watch_fade)
 		return
 	await H.wait(func() -> bool: return _count(B.client, NetEvent.DEATH) == 1, "B's death event")
 	check(_count(B.client, NetEvent.DEATH) == 1 and _count(A.client, NetEvent.DEATH) == 0, "the death event went to B only")
@@ -527,6 +533,11 @@ func scenario_b_dies() -> void:
 					listed += 1
 	check(after > 0 and listed == 0, "none of A's %d snapshots since the death lists B" % after)
 	await H.wait(func() -> bool: return not A.client.puppets.has(b_id), "A's puppet of the dead B to go")
+	await H.ticks(3)
+	physics_frame.disconnect(watch_fade)
+	check(int(fade.frames) <= 1 and not A.client.fading.has(fade_key),
+		"#516: a death is no fade: A's puppet of the dead B went at once, its player body where it fell (faded %d frames, a fade is %d)"
+			% [int(fade.frames), ceili(NetClient.GONE_FADE_SEC * Engine.physics_ticks_per_second)])
 	check(S.server.peers.has(b_id) and B.client != null and B.client.newest_tick > b_tick
 		and B.multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
 		and B.client.own_combat.size() == Player.COMBAT_STATE_FIELDS and float(B.client.own_combat[0]) == 0.0,

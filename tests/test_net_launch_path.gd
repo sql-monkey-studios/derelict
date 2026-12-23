@@ -13,6 +13,7 @@ var _went := ""
 
 func _initialize() -> void:
 	await process_frame
+	SpaceCombat.test_spawn_count = 0 # no pirates (#161)
 	Profile.save_path = TMP
 	Profile.current = Profile.new()
 	test_dev_join_shape()

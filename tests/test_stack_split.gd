@@ -31,6 +31,7 @@ func _initialize() -> void:
 	await test_transfer_with_freed_current()
 	await test_stash_save_while_holding()
 	test_failed_pick_keeps_origin()
+	test_release_or_drop()
 	if FileAccess.file_exists(TMP):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(TMP))
 	print("stack split tests: %d checks, %d failed" % [_checks, _failures])
@@ -619,3 +620,35 @@ func test_stash_save_while_holding() -> void:
 	check(held_before and not screen.cursor.is_holding() and total(&"battery", [loaded.stash, loaded.loadout, loaded.pouch]) == before, "stash: leaving the tree while holding releases and saves")
 	screen.free()
 	Profile.current = null
+
+
+func test_release_or_drop() -> void:
+	var dropped: Array[ItemStack] = []
+	var ok_drop := func(s: ItemStack) -> bool:
+		dropped.append(s)
+		return true
+	var bad_drop := func(_s: ItemStack) -> bool: return false
+	# fits: no drop call
+	var inv := Inventory.new(6, 3)
+	inv.place(stack(&"battery", 4), Vector2i(0, 0))
+	var cur := StackCursor.new()
+	cur.left(inv, Vector2i(0, 0))
+	check(cur.release_or_drop([], ok_drop) and dropped.is_empty() and not cur.is_holding() and total(&"battery", [inv]) == 4, "release_or_drop: a stack that fits goes back and drop is never called")
+	check(StackCursor.new().release_or_drop([], ok_drop) and dropped.is_empty(), "release_or_drop: an empty hand is true without dropping")
+	# does not fit: the origin was refilled after the pick and there are no fallbacks
+	var pebble := ItemDef.make(&"pebble_470", "Pebble", Vector2i.ONE, 0.1)
+	var home := Inventory.new(1, 1)
+	home.place(ItemStack.new(pebble, 1), Vector2i(0, 0))
+	var cur2 := StackCursor.new()
+	cur2.left(home, Vector2i(0, 0))
+	home.place(ItemStack.new(pebble, 1), Vector2i(0, 0))
+	check(cur2.is_holding() and not home.auto_place(ItemStack.new(pebble, 1)), "fixture: the held stack has nowhere to go")
+	var held := cur2.held
+	check(cur2.release_or_drop([], ok_drop) and dropped.size() == 1 and dropped[0] == held and not cur2.is_holding(), "release_or_drop: a stack that does not fit is dropped and the hand emptied")
+	# invalid Callable / failing drop keep the stack (push_error is expected; run_all only greps SCRIPT ERROR/FAIL:)
+	var cur3 := StackCursor.new()
+	cur3.left(home, Vector2i(0, 0))
+	home.place(ItemStack.new(pebble, 1), Vector2i(0, 0))
+	var h3 := cur3.held
+	check(cur3.is_holding() and not cur3.release_or_drop([], Callable()) and cur3.held == h3, "release_or_drop: an invalid Callable returns false and keeps the stack")
+	check(not cur3.release_or_drop([], bad_drop) and cur3.held == h3 and cur3.is_holding(), "release_or_drop: a drop returning false returns false and keeps the stack")

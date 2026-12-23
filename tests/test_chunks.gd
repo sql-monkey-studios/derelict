@@ -30,6 +30,9 @@ func _initialize() -> void:
 	test_twenty_seeds_show_at_least_24_distinct_rooms()
 	test_last_raid_rooms_are_remembered_without_a_profile()
 	test_last_raid_rooms_are_remembered_in_the_profile()
+	test_hand_edited_history_file_yields_trimmed_non_empty_ids()
+	test_remember_empty_and_overwrite_without_a_profile()
+	test_profile_last_rooms_are_returned_untouched()
 	await test_main_avoids_last_raids_rooms_and_remembers_this_raids()
 	test_the_pool_has_at_least_8_big_rooms_2_per_shape()
 	test_big_rooms_appear_across_seeds()
@@ -476,6 +479,47 @@ func test_last_raid_rooms_are_remembered_in_the_profile() -> void:
 	Profile.current = null
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TMP_PROFILE))
 	Profile.save_path = old_path
+
+
+func _write_history(text: String) -> void:
+	var f := FileAccess.open(TMP_HISTORY, FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+
+
+func test_hand_edited_history_file_yields_trimmed_non_empty_ids() -> void:
+	_use_temp_history()
+	Profile.current = null
+	_write_history("a, b")
+	check(RoomHistory.last() == PackedStringArray(["a", "b"]), "'a, b' reads back as [a, b]")
+	_write_history(",a,,b,")
+	check(RoomHistory.last() == PackedStringArray(["a", "b"]), "',a,,b,' reads back as [a, b]")
+	_write_history(" cargo_bay ,\n engine_vent \n")
+	check(RoomHistory.last() == PackedStringArray(["cargo_bay", "engine_vent"]), "padding and newlines are trimmed")
+	_write_history("")
+	check(RoomHistory.last().is_empty(), "an empty file gives no ids")
+	_write_history("  \n ,  , ")
+	check(RoomHistory.last().is_empty(), "a whitespace-only file gives no ids")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TMP_HISTORY))
+
+
+func test_remember_empty_and_overwrite_without_a_profile() -> void:
+	_use_temp_history()
+	Profile.current = null
+	RoomHistory.remember(PackedStringArray(["a", "b"]))
+	RoomHistory.remember(PackedStringArray(["c"]))
+	check(RoomHistory.last() == PackedStringArray(["c"]), "a second remember() overwrites the first")
+	RoomHistory.remember(PackedStringArray())
+	check(RoomHistory.last().is_empty(), "remember(empty) then last() is empty")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TMP_HISTORY))
+
+
+func test_profile_last_rooms_are_returned_untouched() -> void:
+	_use_temp_history()
+	Profile.current = Profile.new()
+	Profile.current.last_rooms = PackedStringArray([" a", "b "])
+	check(RoomHistory.last() == PackedStringArray([" a", "b "]), "with a profile last() returns last_rooms as stored")
+	Profile.current = null
 
 
 func test_main_avoids_last_raids_rooms_and_remembers_this_raids() -> void:

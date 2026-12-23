@@ -18,6 +18,7 @@ const INTENT_MAGIC := 0x49
 const MAX_BYTES := 256
 const INVENTORIES := ["stash", "loadout", "pouch"]
 const SELL_FROM := ["stash", "pouch"]
+const RECONCILE := ["keep", "discard", "leave_overflow"]
 const RAID_MAGIC := 0x4C
 const MAX_RAID_BYTES := 8192
 ## The largest magnitude a JSON number may have to stand for an int id or cell: past 2^53 a double is no longer exact.
@@ -37,6 +38,25 @@ static func move(inv: String, cell: Vector2i, to_pouch := false) -> PackedByteAr
 
 static func buy(item_id: String) -> PackedByteArray:
 	return _encode({"t": "buy", "id": item_id})
+
+
+## Ask for the next stash upgrade (#688). No tier or price on the wire: the server's own tier says which one, and it charges.
+static func upgrade_stash() -> PackedByteArray:
+	return _encode({"t": "upgrade_stash"})
+
+
+## Reconcile an extract that overflowed the stash (#689): keep one overflow stack (inv "loadout" or "pouch"), drop one stack
+## from any inventory, or leave all the remaining overflow behind. The server decides whether anything is pending and fits.
+static func keep(inv: String, cell: Vector2i) -> PackedByteArray:
+	return _encode({"t": "keep", "inv": inv, "x": cell.x, "y": cell.y})
+
+
+static func discard(inv: String, cell: Vector2i) -> PackedByteArray:
+	return _encode({"t": "discard", "inv": inv, "x": cell.x, "y": cell.y})
+
+
+static func leave_overflow() -> PackedByteArray:
+	return _encode({"t": "leave_overflow"})
 
 
 ## Test and tooling seam: any dictionary, framed as an intent packet.
@@ -157,7 +177,9 @@ static func _cell(v: Variant) -> Variant:
 
 
 ## The validated intent as a Dictionary with exactly its type's fields (cells as Vector2i), or {} when malformed.
-static func decode(b: PackedByteArray) -> Dictionary:
+## `stash_size` is the sending player's own server-side stash size (Profile.stash_size(), #688), never anything the client
+## said; the default is the smallest (tier 0) grid, so a caller that forgets it is stricter, not looser.
+static func decode(b: PackedByteArray, stash_size := Profile.STASH_BASE_SIZE) -> Dictionary:
 	if b.size() < 3 or b.size() > MAX_BYTES or b[0] != INTENT_MAGIC:
 		return {}
 	var json := JSON.new() # not JSON.parse_string: that logs an engine error for every malformed packet a client sends
@@ -166,22 +188,34 @@ static func decode(b: PackedByteArray) -> Dictionary:
 	var d: Dictionary = json.data
 	match d.get("t"):
 		"sell":
-			if d.size() == 4 and d.get("inv") in SELL_FROM and _cell_ok(d, d.get("inv")):
+			if d.size() == 4 and d.get("inv") in SELL_FROM and _cell_ok(d, d.get("inv"), stash_size):
 				return {"t": "sell", "inv": d["inv"], "cell": Vector2i(int(d["x"]), int(d["y"]))}
 		"move":
-			if d.size() == 5 and d.get("inv") in INVENTORIES and _cell_ok(d, d.get("inv")) \
+			if d.size() == 5 and d.get("inv") in INVENTORIES and _cell_ok(d, d.get("inv"), stash_size) \
 					and typeof(d.get("pouch")) == TYPE_BOOL:
 				return {"t": "move", "inv": d["inv"], "cell": Vector2i(int(d["x"]), int(d["y"])), "pouch": d["pouch"]}
 		"buy":
 			var id: Variant = d.get("id")
 			if d.size() == 2 and typeof(id) == TYPE_STRING and Profile.TRADER_STOCK.has(StringName(id)):
 				return {"t": "buy", "id": StringName(id)}
+		"upgrade_stash":
+			if d.size() == 1:
+				return {"t": "upgrade_stash"}
+		"keep":
+			if d.size() == 4 and d.get("inv") in ["loadout", "pouch"] and _cell_ok(d, d.get("inv"), stash_size):
+				return {"t": "keep", "inv": d["inv"], "cell": Vector2i(int(d["x"]), int(d["y"]))}
+		"discard":
+			if d.size() == 4 and d.get("inv") in INVENTORIES and _cell_ok(d, d.get("inv"), stash_size):
+				return {"t": "discard", "inv": d["inv"], "cell": Vector2i(int(d["x"]), int(d["y"]))}
+		"leave_overflow":
+			if d.size() == 1:
+				return {"t": "leave_overflow"}
 	return {}
 
 
 ## x and y are whole numbers inside the named inventory's grid.
-static func _cell_ok(d: Dictionary, inv: String) -> bool:
-	var size: Vector2i = {"stash": Profile.STASH_SIZE, "loadout": Profile.LOADOUT_SIZE, "pouch": Profile.POUCH_SIZE}[inv]
+static func _cell_ok(d: Dictionary, inv: String, stash_size: Vector2i) -> bool:
+	var size: Vector2i = {"stash": stash_size, "loadout": Profile.LOADOUT_SIZE, "pouch": Profile.POUCH_SIZE}[inv]
 	for k in ["x", "y"]:
 		var v: Variant = d.get(k)
 		if typeof(v) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(v)) or float(v) != floorf(float(v)):
@@ -192,18 +226,29 @@ static func _cell_ok(d: Dictionary, inv: String) -> bool:
 ## Apply a decoded intent to `profile`. True when it changed something (the Profile method succeeded).
 ## The loadout may have grown rows (pockets armor), so a cell is looked up in the live inventory.
 static func apply(profile: Profile, intent: Dictionary) -> bool:
-	match intent.get("t"):
+	var t: Variant = intent.get("t")
+	if profile.overflow_pending != (t in RECONCILE):
+		return false # while an extract's overflow is unresolved only the reconcile intents apply, and they apply only then (#689)
+	match t:
+		"keep":
+			return profile.keep_overflow(_stack(profile, intent["inv"], intent["cell"]))
+		"discard":
+			return profile.discard_item(_stack(profile, intent["inv"], intent["cell"]))
+		"leave_overflow":
+			return profile.settle_overflow() > 0
 		"sell":
 			var s := _stack(profile, intent["inv"], intent["cell"])
 			if s == null:
 				return false
-			profile.sell(s) # a stack found in the stash or pouch always sells (a worthless one pays 0)
-			return true
+			profile.sell(s) # a worthless stack sells for 0 and stays; a fitted gun sells with its attachments (#687)
+			return s.owner_inventory == null
 		"move":
 			var s := _stack(profile, intent["inv"], intent["cell"])
 			return s != null and profile.quick_move(s, intent["pouch"])
 		"buy":
 			return profile.buy(intent["id"])
+		"upgrade_stash":
+			return profile.upgrade_stash() # the server's own tier, credits and alloy decide (#688)
 	return false
 
 

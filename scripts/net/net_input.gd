@@ -38,6 +38,11 @@ var aim := 0.0
 ## The selected weapon slot, 0..Player.MAX_SLOTS - 1 (v3).
 var slot := 0
 
+## The physics tick whose sample loses the consumed edges (#394, #433).
+static var _consumed_frame := -1
+## The jump, up and reload edges the consumed press made, cleared from that tick's sample (#394, #433).
+static var _consumed_edges := 0
+
 
 func jump_held() -> bool:
 	return buttons & JUMP_HELD != 0
@@ -192,7 +197,9 @@ static func sample_local(player: Player) -> NetInput:
 	return f
 
 
-## The local player's controls read from the global Input right now: axes, buttons and the selected slot, no aim.
+## The local player's controls read from the global Input right now: axes, buttons and the selected slot, no aim. It
+## also clears the edges `consume_press` stamped for this tick, so a press the open panel used is never sampled (#394,
+## #433).
 ## The weapon keys and the flashlight still act through Player._unhandled_input offline, so `slot` is the slot those
 ## events already selected and the flashlight bit only records the press.
 static func sample_controls(player: Player) -> NetInput:
@@ -219,8 +226,38 @@ static func sample_controls(player: Player) -> NetInput:
 		f.buttons |= MELEE_PRESSED
 	if Input.is_action_just_pressed("flashlight"):
 		f.buttons |= FLASHLIGHT_PRESSED
+	if Engine.get_physics_frames() == _consumed_frame:
+		f.buttons &= ~_consumed_edges # the open panel used that press (consume_press)
 	f.slot = player.slot
 	return f
+
+
+## The open bag or loot panel used `event`, a pad button press (LootPanel._pad_gui_input, #394, #433): the jump, up and
+## reload edges it made (whichever of those actions it is bound to: A is jump, Y is reload) never reach the game. Godot
+## 4.6 reports a press as just pressed to exactly one physics tick: the one counted Engine.get_physics_frames() + 1 when
+## the press was parsed, whether that was between ticks or inside one (the count goes up before a tick's physics runs).
+## The panel handles the press in that same dispatch, so it stamps that tick: sample_controls clears the edges from that
+## tick's sample and never later, and a press on any later tick is a real one. Offline play, client prediction and the
+## server all read that one sampled frame, so none of them jumps; nothing new is sent. The strip masks that action's
+## edge for the whole tick, so a different real press of the same action in that same tick (~16 ms) is dropped too:
+## Godot reports one just-pressed per action per tick, so the two cannot be told apart.
+static func consume_press(event: InputEvent) -> void:
+	if not event.is_pressed() or event.is_echo():
+		return
+	var edges := 0
+	if event.is_action(&"jump"):
+		edges |= JUMP_PRESSED
+	if event.is_action(&"move_up"):
+		edges |= UP_PRESSED
+	if event.is_action(&"reload"):
+		edges |= RELOAD_PRESSED
+	if edges == 0:
+		return
+	var tick := Engine.get_physics_frames() + 1 # the tick that sees this press as just pressed
+	if _consumed_frame != tick:
+		_consumed_edges = 0
+	_consumed_frame = tick
+	_consumed_edges |= edges
 
 
 ## The aim angle from `shoulder` toward `target`, as Player._update_aim computes it: unchanged (`current`) when the

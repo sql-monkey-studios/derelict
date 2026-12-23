@@ -22,7 +22,7 @@ extends SceneTree
 ##   loaner: B (the kit) takes a crate item and extracts in an open zone: its profile banked the item and none of the
 ##     kit's stacks
 ##   N7a: every result payload in an outbox is that peer's own; each connected client got exactly its own result
-##   S6.3 (T1, #268 F2): once C's result is settled, C's player id is refused if it logs in to the same raid again
+##   S6.3 (T1, #268 F2, #363): C's window lapsed, so its login is refused played while it stays held; once C's result is settled, C's player id is refused if it logs in to the same raid again
 ##   F2 (T2, T6): F and G join with the kit and a bandage of their own in the pouch. F throws a real frag (a THROW
 ##     intent); its blast kills a wounded G: the kill is F's ({"Player": 1}) and G's killer "another player". G's own
 ##     pouch bandage survives the death; the kit bandage it parked beside it does not. F reloads through all its kit
@@ -91,6 +91,8 @@ func _initialize() -> void:
 	H.arm_watchdog(WATCHDOG_SEC)
 	await process_frame
 	test_units()
+	test_avoid_last_rooms()
+	test_avoid_list_is_capped_and_validated()
 	H.loadouts["a"] = _fixture_a
 	H.raid_duration = RAID_SEC
 	if await _start():
@@ -167,6 +169,90 @@ func test_units() -> void:
 	check(NetIntent.decode_raid(NetIntent.encode_raid({"action": RaidIntents.PAY, "zone": 2, "credits": 0})) == null
 		and NetIntent.decode_raid(NetIntent.encode_raid({"action": RaidIntents.POWER, "on": true})) == null,
 		"a PAY or POWER carrying anything more (credits, an outcome) is malformed")
+
+
+func test_avoid_last_rooms() -> void:
+	print("-- #364 avoid last rooms")
+	var dir := "user://test_364_profiles"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+	var store := ProfileStore.new()
+	store.dir = dir
+	var small := Vector2i(4, 2)
+	var first := RoomLayout.assemble(21, RoomLibrary.all(), small)
+	var p := Profile.new()
+	p.path = store.path_for("dev_t364")
+	p.last_rooms = first.room_ids()
+	p.save()
+	var known := store.known_last_rooms()
+	check(Array(known).size() == first.room_ids().size() and Array(known).all(func(id: String) -> bool: return first.room_ids().has(id)),
+		"a server raid reads the avoid list from the saved profiles' last_rooms (%d ids)" % known.size())
+	var second := RoomLayout.assemble(22, RoomLibrary.all(), small, known)
+	var ok := true
+	for c in second.rooms:
+		if not known.has(second.rooms[c].id):
+			continue
+		for r in RoomLibrary.all():
+			if r.size == second.rooms[c].size and r.has_tag(second.roles[c]) and not known.has(r.id) and not second.room_ids().has(r.id):
+				ok = false
+	check(ok, "the second raid repeats a room of the first only where no unseen room of that role remained")
+	var again := RoomLayout.assemble(22, RoomLibrary.all(), small, known)
+	check(again.room_ids() == second.room_ids(), "the layout is deterministic from the seed and the avoid list")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(dir))
+
+
+func test_avoid_list_is_capped_and_validated() -> void:
+	print("-- #411 avoid list cap")
+	var dir := "user://test_411_profiles"
+	var abs_dir := ProjectSettings.globalize_path(dir)
+	DirAccess.make_dir_recursive_absolute(abs_dir)
+	var store := ProfileStore.new()
+	store.dir = dir
+	var every := PackedStringArray()
+	for r in RoomLibrary.all():
+		every.append(r.id)
+	# Four profiles of 40 distinct fake ids each (160 ids), plus stray files whose names are not profile ids.
+	var written: Array[String] = []
+	for k in 4:
+		var ids: Array = []
+		for j in 40:
+			ids.append("r%d_%d" % [k, j])
+		var path := "%s/dev_t411_%d.json" % [dir, k]
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		f.store_string(JSON.stringify({"last_rooms": ids}))
+		f.close()
+		written.append(path)
+	for stray in ["bad name.json", "..json", "x".repeat(40) + ".json", "notes.txt"]:
+		var path := "%s/%s" % [dir, stray]
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		f.store_string(JSON.stringify({"last_rooms": ["stray_room"]}))
+		f.close()
+		written.append(path)
+	var bad_ids := FileAccess.open(dir + "/dev_t411_ids.json", FileAccess.WRITE)
+	bad_ids.store_string(JSON.stringify({"last_rooms": ["../escape", "", 5, "ok_room"]}))
+	bad_ids.close()
+	written.append(dir + "/dev_t411_ids.json")
+	var known := store.known_last_rooms()
+	check(known.size() == ProfileStore.MAX_AVOID_ROOMS, "the union is capped at MAX_AVOID_ROOMS (%d of %d)" % [known.size(), ProfileStore.MAX_AVOID_ROOMS])
+	check(not known.has("stray_room"), "files whose name is not a valid profile id are ignored")
+	check(not known.has("../escape") and not known.has(""), "ids that are not room ids are dropped")
+	check(ProfileStore.MAX_AVOID_ROOMS >= every.size(), "the cap is not below the room library, so a normal server is unaffected")
+	# Everything avoided (the capped list plus the whole library) still builds a full map: avoid is only a preference.
+	var all_avoided := every.duplicate()
+	all_avoided.append_array(known)
+	var l := RoomLayout.assemble(31, RoomLibrary.all(), Vector2i(4, 2), all_avoided)
+	check(l != null and l.rooms.size() > 0 and l.start != Vector2i(-1, -1) and l.extracts.size() >= 1,
+		"with every room avoided the layout still builds")
+	check(l.room_ids() == RoomLayout.assemble(31, RoomLibrary.all(), Vector2i(4, 2), all_avoided).room_ids(),
+		"and it is deterministic from the seed and the avoid list")
+	# The client takes an avoid list of exactly the cap and reproduces the layout from it.
+	var info := [NetRaid.PROTOCOL_VERSION, 1, 2, 3, PackedStringArray(), "", 12.5, known]
+	check(NetRaid._valid_raid_info(info), "a raid_info carrying a cap-sized avoid list is well-formed")
+	info[7] = PackedStringArray(Array(known) + ["one_more"])
+	check(not NetRaid._valid_raid_info(info), "one id over the cap is not")
+	for path in written:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	DirAccess.remove_absolute(abs_dir)
 
 
 # --- start ------------------------------------------------------------------------------------------------------------
@@ -386,11 +472,12 @@ func scenario_disconnect_kill() -> void:
 	check(pc.profile == c_prof and S.profiles.open(c_pid, false) == c_prof, "C's server profile stays open")
 	await H.ticks(30)
 	check(av_c.global_position.distance_to(at) < 0.5, "C's avatar stands still with no input")
+	pc.disconnected_tick -= int(NetRaid.RECONNECT_WINDOW_SEC * Engine.physics_ticks_per_second) + 1 # #363: C's window lapsed
 	var dup := H.branch("C2")
 	dup.config["dev_login"] = "t_c"
 	dup.start_client("127.0.0.1", H.port)
-	await H.wait(func() -> bool: return dup.login_error != "", "the same id's second login to be refused")
-	check(dup.login_error == "in_use", "no reconnect (#156): the same player id is refused while its avatar is in the raid")
+	await H.wait(func() -> bool: return dup.login_error != "", "the same id's late login to be refused")
+	check(dup.login_error == "played" and pc.disconnected, "#363: past the reconnect window the same player id is refused (played) and its avatar stays held")
 	H.free_branch(dup)
 	# A kills C with server bullets.
 	var av_a := H.avatar(a_id)
@@ -545,6 +632,8 @@ func scenario_extracts() -> void:
 		and A.client.results_received == 1, "S6.1: A's client got its result event: EXTRACTED with the %s" % a_item.def.name)
 	check(pa.profile.stash.with_uid(a_item.uid).size() == 1 and pa.profile.loadout.items().is_empty() and not pa.in_raid,
 		"S6.1: A's server profile banked the %s (stash) and the raid ended for A" % a_item.def.name)
+	check(Array(pa.profile.last_rooms) == Array(S.level.room_ids) and not S.level.room_ids.is_empty(),
+		"#364: the result recorded this raid's room ids in A's server profile last_rooms")
 	check(sa.xp_gained >= 50 and pa.profile.xp == sa.xp_gained, "A's XP is the server's extract XP (%d)" % sa.xp_gained)
 	check(pa.extracted and not av_a.is_inside_tree() and not S.server.relevant(d_id, a_id) and pa.body == null,
 		"A's avatar left the world (no body); the peer stays connected for its result")
@@ -732,6 +821,7 @@ func scenario_clock() -> void:
 	await H.ticks(3)
 	D.send_raid_intent({"action": RaidIntents.OPEN, "container": pile.uid})
 	await H.wait(func() -> bool: return pd.looting.current == pile, "D's view of the pile")
+	pe.disconnected_tick -= int(NetRaid.RECONNECT_WINDOW_SEC * Engine.physics_ticks_per_second) + 1 # #363: E's window lapsed, so KIA below is end_disconnected for a lapsed window
 	await H.wait(func() -> bool: return _finished > 0, "the raid to finish", RAID_SEC + 10.0)
 	await H.ticks(10)
 	var rd: Array = sink.of(d_pid)
@@ -771,6 +861,13 @@ func scenario_clock() -> void:
 		and not S.server.peers.values().any(func(q: NetServer.Peer) -> bool: return q.player_id == NetAuth.dev_player_id("t_late")),
 		"T4: a login after the clock ran out is refused (raid_over): no avatar, no run")
 	H.free_branch(late)
+	# #363 (P5 order): a settled id after the clock is still told `played`, not `raid_over`.
+	var settled := H.branch("Settled")
+	settled.config["dev_login"] = "t_c"
+	settled.start_client("127.0.0.1", H.port)
+	await H.wait(func() -> bool: return settled.login_error != "", "the settled id's login to be refused")
+	check(settled.login_error == "played", "P5: a settled player id after the clock is refused played, not raid_over")
+	H.free_branch(settled)
 	var once := true
 	for r: RaidRun in S.rules.runs:
 		once = once and r.is_over() and int(_ended.get(r, 0)) == 1

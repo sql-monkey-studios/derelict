@@ -403,7 +403,8 @@ func test_same_seed_gives_same_contents() -> void:
 	check(differs, "other container indices give other contents")
 	var allowed := [&"ammo", &"medkit", &"bandage", &"scrap", &"alien_alloy", &"frag", &"pistol", &"smg", &"rifle",
 		&"cap", &"helmet", &"vest", &"plate", &"pants", &"greaves", &"runners", &"combat_boots", # armor (#14)
-		&"battery"] # flashlight battery (#143)
+		&"battery", &"bp_ammo_cache", &"bp_medkit_assembly", # flashlight battery (#143), common blueprints (#378)
+		&"ext_mag", &"scope", &"suppressor"] # weapon attachments (#380)
 	var ok := true
 	for i in 40:
 		var c := LootContainer.crate(LootTable.seed_for(1, i))

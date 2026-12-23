@@ -45,7 +45,9 @@ extends RefCounted
 const U32_RANGE := 4294967296.0
 ## N13: the server sight rect, centred on the avatar's shoulder eye: the fog's 640x360 view (SIGHT_VIEW, the same
 ## constant as FogOfWar.FALLBACK_VIEW) grown on each side by the fog's VIEW_GROW (32) and LOOK_AHEAD, which mirrors
-## GameCamera.max_look_ahead (80; test_net_interest checks they agree).
+## GameCamera.max_look_ahead (80; test_net_interest checks they agree). LOOK_AHEAD is the unscoped base: an avatar
+## whose gun in hand has a scope on the server's own copy (#380, O8) grows by its Player.look_ahead_cap() (160)
+## instead, as its camera leads that far (sight_rect). A client can never claim one.
 const SIGHT_VIEW := FogOfWar.FALLBACK_VIEW
 const LOOK_AHEAD := 80.0
 const SIGHT_GROW := FogOfWar.VIEW_GROW + LOOK_AHEAD
@@ -150,9 +152,18 @@ class Peer:
 	var kia := false
 	## #268: the run ended EXTRACTED: the avatar left the world (out of the tree, no body), the peer stays connected.
 	var extracted := false
-	## #268 (Q23 minus reconnect): the peer disconnected while its run was unfinished; its avatar stays in the raid,
-	## killable, with no input, until its result. Nothing is sent to it (remote is false from then on).
+	## #268 (Q23): the peer disconnected while its run was unfinished; its avatar stays in the raid, killable, with no
+	## input, until its result or until the same player id logs in again within NetRaid.RECONNECT_WINDOW_SEC (#363,
+	## NetServer.reattach). Nothing is sent to it while it is held (remote is false from then on).
 	var disconnected := false
+	## #363: the current transport (ENet) peer id. `id` is the ENTITY id (the transport id the avatar first joined with) and
+	## never changes; a reattach moves only this.
+	var net_id := 0
+	## #363: the server tick the link dropped (the reconnect window opens here).
+	var disconnected_tick := -1
+	## #363 (N12): seqs rolled by earlier sessions of this avatar: the spread roll uses roll_base + current_seq, so a
+	## reconnecting client (whose seq restarts at 1) never gets an earlier session's rolls again.
+	var roll_base := 0
 	## #268, the owner's loaner rule: uid -> true for each N15 kit stack the server placed into this peer's empty loadout.
 	## Only a preference now (which stacks are stripped first); the loan itself is `loaned`.
 	var loaner := {}
@@ -166,6 +177,8 @@ class Peer:
 	## The shoulder eye it saw from when it died (its snapshot-tick eye): a bullet that ends on the tick it was killed is
 	## judged from here (_on_bullet_ended). Vector2.INF while alive.
 	var dead_eye := Vector2.INF
+	## The N13 rect it saw in when it died (#380: a scope's grow included), read with dead_eye.
+	var dead_rect := Rect2()
 	## The body left where it died (a LootContainer holding what it carried and wore, minus the pouch: Q18).
 	var body: LootContainer
 	## N7a test record: [server tick, kind, deep copy of payload] for every payload sent to this peer (debug builds with
@@ -217,10 +230,15 @@ var raid: NetRaid
 ## #269, debug builds only (--net-mob-ignore-peers, set by NetRaid): mobs never get an avatar as a candidate target.
 var mobs_ignore_peers := false
 var tick := 0
-var peers := {} # peer id -> Peer
+var peers := {} # peer id (the entity id) -> Peer
+## #363: live transport links: transport (ENet) peer id -> entity id. Erased the moment ENet reports the drop.
+var links := {}
 ## S3: each viewer's shoulder eye (peer id -> Vector2; Vector2.INF: it sees nothing) for the snapshot tick `_sight_tick`;
 ## read lazily, once per viewer per snapshot tick (step() drops them after the avatars move on a snapshot tick).
 var _eyes := {}
+## #380: each viewer's N13 rect (peer id -> Rect2) for the same snapshot tick, read with its eye (_eye): the scope on the
+## gun in hand is looked up once per viewer per snapshot tick, never per sight cast.
+var _rects := {}
 var _sight_tick := -1
 ## The sight segment cast (point_in_sight), on LineOfSight.MASK: solid tiles block, and so do closed doors (#267 D2), which
 ## sit on the same world layer; the cast reads the live physics space, so a door's change counts from the moment its
@@ -294,6 +312,8 @@ func _init(owner: NetRaid) -> void:
 func add_peer(id: int, avatar: Player, remote := true, profile: Profile = null) -> void:
 	var p := Peer.new()
 	p.id = id
+	p.net_id = id
+	links[id] = id
 	p.avatar = avatar
 	p.remote = remote
 	if profile != null:
@@ -684,8 +704,9 @@ static func arm_avatar(p: Player, profile: Profile = null) -> void:
 	p.shot_hit_mask = Projectile.HIT_MASK | Layers.PLAYER
 
 
-## N12: the spread roll for (raid seed, salt, peer id, input seq), uniform in [0, 1): the first 4 bytes of the SHA-256 of
-## seed (8 bytes) + salt + peer id (8) + seq (8).
+## N12: the spread roll for (raid seed, salt, peer id, roll seq), uniform in [0, 1): the first 4 bytes of the SHA-256 of
+## seed (8 bytes) + salt + peer id (8) + seq (8). The caller's roll seq is the input seq shifted by Peer.roll_base (#363):
+## a reattach restarts the client's input seq, so a roll after one differs from the same input seq before it.
 static func spread_roll(seed_value: int, salt: PackedByteArray, peer_id: int, seq: int) -> float:
 	var head := PackedByteArray()
 	head.resize(8)
@@ -708,7 +729,7 @@ static func spread_roll(seed_value: int, salt: PackedByteArray, peer_id: int, se
 ## degrees, -spread..spread from the salted roll of the frame being stepped.
 func _spread_offset(spread: float, id: int) -> float:
 	var p: Peer = peers.get(id)
-	return lerpf(-spread, spread, spread_roll(raid_seed, _salt, id, p.current_seq if p != null else 0))
+	return lerpf(-spread, spread, spread_roll(raid_seed, _salt, id, p.roll_base + p.current_seq if p != null else 0))
 
 
 ## D3: a map-wide cue (NetEvent.MAP_WIDE_CUES: the captain's roar) to every live peer, with no position and no id, so it
@@ -717,6 +738,21 @@ func map_wide_cue(cue: int) -> void:
 	for p: Peer in peers.values():
 		if not p.kia:
 			_emit(p.id, NetEvent.map_wide_sound(tick, cue))
+
+
+## #457: the blackout starts or ends: one BLACKOUT event to every live peer, like a map-wide cue (a KIA or extracted
+## peer is out of play and hears none: `kia` covers extracted, #268; a held peer's _send is dropped).
+func blackout_event(on: bool) -> void:
+	for p: Peer in peers.values():
+		if not p.kia:
+			_emit(p.id, NetEvent.blackout(tick, on))
+
+
+## #494: the supply drop's beacon at `at`, with its sound: one BEACON event to every live peer (the blackout's rule).
+func beacon_event(at: Vector2) -> void:
+	for p: Peer in peers.values():
+		if not p.kia:
+			_emit(p.id, NetEvent.beacon(tick, at, true))
 
 
 ## Send one N11 event to `viewer` through NetRaid._send (no-op without a raid: unit tests).
@@ -835,7 +871,7 @@ func _on_bullet_ended(hit: bool, bullet_id: int) -> void:
 		var shown := hit
 		if hit and end != Vector2.INF:
 			# A knower killed this tick (the bullet's own victim) is judged from the eye it had while it knew the bullet.
-			shown = _clear_from(v, v.dead_eye, end) if v.kia else point_in_sight(viewer, end)
+			shown = _clear_from(v, v.dead_eye, v.dead_rect, end) if v.kia else point_in_sight(viewer, end)
 		_emit(viewer, NetEvent.bullet_end(tick, bullet_id, shown))
 
 
@@ -926,6 +962,7 @@ func _on_died(id: int) -> void:
 	if p == null or p.kia:
 		return
 	p.dead_eye = _eye(id)
+	p.dead_rect = _rects.get(id, Rect2())
 	p.kia = true
 	p.kia_tick = tick
 	var av := p.avatar
@@ -978,12 +1015,71 @@ func record_outbox(p: Peer, kind: StringName, payload: Variant) -> void:
 		p.outbox.pop_front()
 
 
+## #363: the entity id behind transport (ENet) peer id `net_id`'s live link, 0 when it has none.
+func entity_of(net_id: int) -> int:
+	return int(links.get(net_id, 0))
+
+
+## #363: a new connection `net_id` takes over the held avatar `id` (NetRaid decided it may: same validated player id,
+## inside the window, run unfinished). The avatar, its hp, bag, armor, pouch, run and loan records stay; the link state
+## resets as for a fresh client: input seq restarts (the old session's rolled seqs move into roll_base first, N12), the
+## viewer state is cleared so the new client gets everything and a GONE for nothing it never saw, and the Looting session
+## closes whatever it had open (its hand was released at the drop). The caller sends raid_info and the profile.
+func reattach(id: int, net_id: int) -> void:
+	var p: Peer = peers.get(id)
+	if p == null:
+		return
+	if links.get(p.net_id, 0) == id: # only a link that still belongs to this avatar
+		links.erase(p.net_id)
+	p.net_id = net_id
+	links[net_id] = id
+	p.disconnected = false
+	p.disconnected_tick = -1
+	p.remote = true
+	if p.run != null:
+		p.run.progress_frozen = false
+	p.roll_base += p.highest_received
+	# #485: the old session's throttle and history state must not carry into the new one.
+	p.intent_window = -1
+	p.intent_count = 0
+	p.raid_window = -1
+	p.raid_count = 0
+	p.history.clear()
+	p.over_ticks = 0
+	p.repeated_ticks = 0
+	p.buffer.clear()
+	p.highest_received = 0
+	p.ack = 0
+	p.idle_ticks = 0
+	p.empty_streak = 0
+	p.held = NetInput.new()
+	p.current_seq = 0
+	p.known.clear()
+	p.known_bullets.clear()
+	p.known_mobs.clear()
+	p.known_bodies.clear()
+	p.known_containers.clear()
+	p.known_doors.clear()
+	p.contents_open = 0
+	p.own_last = []
+	p.own_dirty = true
+	p.busy_last = 0
+	p.raid_queue.clear()
+	var lt := p.looting
+	if lt != null and is_instance_valid(lt):
+		lt._leave_container()
+		lt._leave_bag()
+
+
 ## A peer left: every peer that knew its avatar gets a GONE for it at once.
 func remove_peer(id: int) -> Player:
 	var p: Peer = peers.get(id)
 	peers.erase(id)
 	_eyes.erase(id)
+	_rects.erase(id)
 	if p != null:
+		if links.get(p.net_id, 0) == id:
+			links.erase(p.net_id)
 		for w: Array in p.watches:
 			if (w[0] as Signal).is_connected(w[1]):
 				(w[0] as Signal).disconnect(w[1])
@@ -1040,7 +1136,7 @@ func receive_intent(sender: int, bytes: PackedByteArray) -> bool:
 	if p.in_raid:
 		intents_rejected += 1 # trading is a between-raids action: the raid inventory is the profile's loadout
 		return false
-	var intent := NetIntent.decode(bytes)
+	var intent := NetIntent.decode(bytes, p.profile.stash_size())
 	if intent.is_empty() or not NetIntent.apply(p.profile, intent):
 		intents_rejected += 1
 		return false
@@ -1102,7 +1198,8 @@ func step(delta: float) -> bool:
 	mobs.record(tick, OS.is_debug_build() and raid != null and raid.capture_outbox)
 	var snapshot_tick := tick % SNAPSHOT_EVERY == 0
 	if snapshot_tick or _sight_tick < 0:
-		_eyes.clear() # every avatar has moved: this snapshot tick's eyes are read afresh, once each
+		_eyes.clear() # every avatar has moved: this snapshot tick's eyes (and rects) are read afresh, once each
+		_rects.clear()
 		_sight_tick = tick
 	for bullet_id: int in _fired: # shots of this tick's loop, judged at one sight time (F6)
 		_announce(bullet_id)
@@ -1225,14 +1322,16 @@ static func sight_points(av: Player) -> PackedVector2Array:
 	return av.fog_sample_points()
 
 
-## N13: the rect `av`'s sight is cast in, centred on its shoulder eye.
+## N13: the rect `av`'s sight is cast in, centred on its shoulder eye and grown by its own look-ahead cap: LOOK_AHEAD, or
+## further with a scope on the gun in its hand (#380, O8). Player.look_ahead_cap reads the avatar's own inventory, so on
+## a server it is the server's copy.
 static func sight_rect(av: Player) -> Rect2:
-	return _rect_at(av.global_position + av.shoulder_local())
+	return _rect_at(av.global_position + av.shoulder_local(), maxf(LOOK_AHEAD, av.look_ahead_cap()))
 
 
-## N13: the sight rect centred on `eye`.
-static func _rect_at(eye: Vector2) -> Rect2:
-	var size := SIGHT_VIEW + Vector2.ONE * SIGHT_GROW * 2.0
+## N13: the sight rect centred on `eye`, grown on each side by VIEW_GROW and `look_ahead`.
+static func _rect_at(eye: Vector2, look_ahead := LOOK_AHEAD) -> Rect2:
+	var size := SIGHT_VIEW + Vector2.ONE * (FogOfWar.VIEW_GROW + look_ahead) * 2.0
 	return Rect2(eye - size / 2.0, size)
 
 
@@ -1242,7 +1341,7 @@ static func _rect_at(eye: Vector2) -> Rect2:
 ## without a level or an avatar in the tree, and for a KIA viewer (F7).
 func point_in_sight(viewer: int, point: Vector2) -> bool:
 	var v: Peer = peers.get(viewer)
-	return v != null and _clear_from(v, _eye(viewer), point)
+	return v != null and _clear_from(v, _eye(viewer), _rects.get(viewer, Rect2()), point)
 
 
 ## `viewer`'s shoulder eye for this snapshot tick: read once per viewer per snapshot tick (after every avatar has moved on
@@ -1254,16 +1353,19 @@ func _eye(viewer: int) -> Vector2:
 	if _eyes.has(viewer):
 		return _eyes[viewer]
 	var eye := Vector2.INF
+	var rect := Rect2()
 	if v.avatar != null and v.avatar.is_inside_tree() and raid != null and raid.level != null:
 		eye = v.avatar.global_position + v.avatar.shoulder_local()
+		rect = sight_rect(v.avatar) # #380: its scope's grow, read once here with the eye
 	_eyes[viewer] = eye
+	_rects[viewer] = rect
 	return eye
 
 
-## Is `point` inside the N13 rect around `eye`, with the segment from `eye` to it clear of LineOfSight.MASK in `v`'s
-## avatar's world? False for an eye of Vector2.INF.
-func _clear_from(v: Peer, eye: Vector2, point: Vector2) -> bool:
-	if eye == Vector2.INF or v.avatar == null or not v.avatar.is_inside_tree() or not _rect_at(eye).has_point(point):
+## Is `point` inside `rect` (the N13 rect around `eye`, read with it), with the segment from `eye` to it clear of
+## LineOfSight.MASK in `v`'s avatar's world? False for an eye of Vector2.INF.
+func _clear_from(v: Peer, eye: Vector2, rect: Rect2, point: Vector2) -> bool:
+	if eye == Vector2.INF or v.avatar == null or not v.avatar.is_inside_tree() or not rect.has_point(point):
 		return false
 	_ray.from = eye
 	_ray.to = point

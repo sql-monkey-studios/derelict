@@ -23,6 +23,21 @@ const PIRATE_CHANCE := 0.25
 static var snapshot := {}
 ## True while a raid started from a derelict dock is running: its result screen returns to space, not the stash.
 static var raid_from_space := false
+## The derelict dock id the running raid was started from (#414); empty for the guided and debug starts.
+static var raid_dock := &""
+
+## The dock a finished raid's extract counts for (#414, #458). Not cleared here: a debug restart (Shift+R) reloads the
+## raid with raid_from_space still set, so the restarted raid must still know its dock. Guided raids count for none.
+static func extract_dock(guided: bool) -> StringName:
+	return &"" if guided else raid_dock
+
+
+## Leaving the raid for space or the stash ends the dock visit: forget the dock id (#458).
+static func end_dock_visit() -> void:
+	raid_from_space = false
+	raid_dock = &""
+
+
 ## One-shot message for the next screen (the hub dock's refuel result): the stash screen shows it and clears it.
 static var last_notice := ""
 
@@ -42,11 +57,14 @@ const BOOST_THRUST := 2.0
 const BOOST_FUEL := 2.5
 ## A velocity this small on an assisted axis counts as stopped.
 const STOP_EPSILON := 0.001
-## Turret: a tracer bolt (cosmetic; ship combat is #161) every TURRET_COOLDOWN s, flying BOLT_SPEED px/s for BOLT_LIFE s.
+## Turret: a bolt (it deals TURRET_DAMAGE to a pirate, #161) every TURRET_COOLDOWN s, flying BOLT_SPEED px/s for BOLT_LIFE s.
 const TURRET_COOLDOWN := 0.25
 const BOLT_SPEED := 320.0
 const BOLT_LIFE := 0.9
+const TURRET_DAMAGE := 10.0
 
+## Shield and hull (#161). Shield 0 stalls the engines: no jet fires, assist included; the ship coasts.
+var hull_state := ShipHull.new()
 var fuel := MAX_FUEL
 var velocity := Vector2.ZERO
 ## Heading in radians; 0 points up the screen. Fixed at 0 under the four-jet scheme.
@@ -68,7 +86,7 @@ var jets := {JET_BOTTOM: 0.0, JET_TOP: 0.0, JET_RIGHT: 0.0, JET_LEFT: 0.0}
 ## The turret's aim angle in radians (Vector2.RIGHT.angle() = 0), independent of the hull's heading.
 var turret_angle := -PI * 0.5
 var turret_cooldown := 0.0
-## Tracer bolts in flight: {pos: Vector2, vel: Vector2, life: float}. They deal no damage yet.
+## Tracer bolts in flight: {pos: Vector2, vel: Vector2, life: float, damage: float}.
 var bolts: Array[Dictionary] = []
 ## Dock id the player set a waypoint on in the sector map (#201); empty = none.
 var waypoint := &""
@@ -82,16 +100,22 @@ func _init() -> void:
 func apply_data(d: Dictionary) -> void:
 	scheme = d.get("scheme", ShipData.SCHEME_FOUR_JET)
 	weight = maxf(0.1, float(d.get("weight", 1.0)))
+	hull_state = ShipHull.new(float(d.get("shield", 60.0)), float(d.get("hull", 100.0)))
 
 
 func has_fuel() -> bool:
 	return fuel > 0.0
 
 
+func is_stalled() -> bool:
+	return hull_state.is_stalled()
+
+
 ## One tick of rotate_thrust flight. thrust in 0..1 (needs fuel and burns it), turn in -1..1 (free).
 func step(delta: float, thrust: float, turn: float) -> void:
+	hull_state.step(delta)
 	heading = wrapf(heading + turn * TURN_RATE * delta, -PI, PI)
-	var t := clampf(thrust, 0.0, 1.0) if has_fuel() else 0.0
+	var t := clampf(thrust, 0.0, 1.0) if has_fuel() and not is_stalled() else 0.0
 	if t > 0.0:
 		velocity += Vector2.UP.rotated(heading) * THRUST * t * delta
 		fuel = maxf(0.0, fuel - FUEL_PER_SEC * t * delta)
@@ -107,6 +131,8 @@ func step(delta: float, thrust: float, turn: float) -> void:
 ## momentum. With flight_assist on, an axis with no key held on it is braked by the opposing jet, which burns fuel just
 ## like a key press. Without fuel no jet fires and the ship coasts. The hull never turns.
 func step_jets(delta: float, up: float, down: float, left: float, right: float, boost := false) -> void:
+	hull_state.step(delta)
+	var can_fire := has_fuel() and not is_stalled() # a stall kills the jets like an empty tank, assist included
 	var keyed := {JET_BOTTOM: clampf(up, 0.0, 1.0), JET_TOP: clampf(down, 0.0, 1.0), JET_RIGHT: clampf(left, 0.0, 1.0), JET_LEFT: clampf(right, 0.0, 1.0)}
 	var power := {JET_BOTTOM: 0.0, JET_TOP: 0.0, JET_RIGHT: 0.0, JET_LEFT: 0.0} # thrust, with boost applied
 	var burn := 0.0 # fuel per second at full power this tick
@@ -115,9 +141,9 @@ func step_jets(delta: float, up: float, down: float, left: float, right: float, 
 		any_keyed = any_keyed or keyed[j] > 0.0
 	var free_y: bool = keyed[JET_BOTTOM] == 0.0 and keyed[JET_TOP] == 0.0 # no key held on the vertical axis
 	var free_x: bool = keyed[JET_RIGHT] == 0.0 and keyed[JET_LEFT] == 0.0
-	boosting = boost and any_keyed and has_fuel()
+	boosting = boost and any_keyed and can_fire
 	var accel := JET_ACCEL / weight
-	if has_fuel():
+	if can_fire:
 		var tm := BOOST_THRUST if boost else 1.0
 		var fm := BOOST_FUEL if boost else 1.0
 		for j in JETS:
@@ -197,7 +223,7 @@ func tick_turret(delta: float, firing: bool) -> bool:
 	if not firing or turret_cooldown > 0.0:
 		return false
 	turret_cooldown = TURRET_COOLDOWN
-	bolts.append({"pos": position + turret_dir() * 10.0, "vel": turret_dir() * BOLT_SPEED + velocity, "life": BOLT_LIFE})
+	bolts.append({"pos": position + turret_dir() * 10.0, "vel": turret_dir() * BOLT_SPEED + velocity, "life": BOLT_LIFE, "damage": TURRET_DAMAGE})
 	return true
 
 
@@ -263,7 +289,7 @@ func place(at: Vector2, face: float) -> void:
 
 ## The saved form: plain numbers and a string, so it round-trips through the profile's JSON.
 func to_dict() -> Dictionary:
-	return {"fuel": fuel, "x": position.x, "y": position.y, "heading": heading, "last_dock": String(last_dock), "waypoint": String(waypoint)}
+	return {"fuel": fuel, "x": position.x, "y": position.y, "heading": heading, "last_dock": String(last_dock), "waypoint": String(waypoint), "shield": hull_state.shield, "hull": hull_state.hull}
 
 
 ## Restores from `to_dict` output (at rest). False, and nothing changed, when it is empty or malformed. Values are
@@ -279,6 +305,7 @@ func from_dict(d: Dictionary) -> bool:
 		last_dock = StringName(d["last_dock"])
 	var wp: Variant = d.get("waypoint") # absent in older saves
 	waypoint = StringName(wp) if typeof(wp) == TYPE_STRING and Sector.dock_by_id(StringName(wp)) != null else &""
+	hull_state.from_dict(d) # missing or non-finite shield/hull = full (#161)
 	return true
 
 

@@ -5,10 +5,10 @@ extends SceneTree
 ##   units: ids, the dev-login rule (flag AND debug build), reject codec, hello with a ticket, launch flags, Steam reply parsing
 ##   (a) a server WITHOUT --allow-dev-login rejects a dev login: reject code, message, no avatar, no profile
 ##   (b) a server with it accepts a dev login: the id is dev_<name>, and a dev name cannot pose as a Steam id
-##   (c) stubbed Steam: an invalid ticket is rejected; a valid one maps to a stable steam_<id> and the same stored profile
+##   (c) stubbed Steam: an invalid ticket is rejected; a valid one maps to a stable steam_<id> and the same stored profile; (#363) a held avatar is reattached by a valid ticket of the same account, not by a bad one
 ##   (d) no Steam validator configured: tickets are refused as unavailable; a client with no credential never connects
 ##   (e) a peer that drops while its ticket is being validated gets no avatar and breaks nothing
-## Server profiles are written under user://server_profiles/{dev,steam}_t156*.json and removed at the end.
+## Server profiles are written under a per-run dir user://test_net_auth_profiles_<pid>/ (#512) and removed at the end.
 
 const SEED := 4242
 const WATCHDOG_SEC := 60.0
@@ -25,6 +25,7 @@ var _failures := 0
 var _branches: Array[SubViewport] = []
 var _raids: Array[NetRaid] = []
 var _stub := StubAuthValidator.new()
+var _pdir := "user://test_net_auth_profiles_%d" % OS.get_process_id() # #512: this run's own profile dir
 
 
 func _initialize() -> void:
@@ -133,6 +134,49 @@ func test_units() -> void:
 	var url := web.build_url(_bytes(TICKET_A1))
 	check(url.begins_with(SteamWebValidator.ENDPOINT) and "appid=480" in url and "ticket=0102030405" in url,
 		"the request names the app and the hex ticket")
+	# (#583) Configuration is strict: a positive integer app id and a non-blank key. Fields are set directly, never from the environment.
+	for bad_id in ["0", "-5", "abc", ""]:
+		web.app_id = bad_id
+		web.web_key = "KEY-SECRET"
+		check(not web.is_configured(), "app id '%s' is not configured" % bad_id)
+	for bad_key in ["", " \n", "   ", "\t"]:
+		web.app_id = "480"
+		web.web_key = bad_key
+		check(not web.is_configured(), "a blank key (%d chars) is not configured" % bad_key.length())
+	web.app_id = "480"
+	web.web_key = "KEY-SECRET"
+	check(web.is_configured(), "app id 480 with a real-looking key is configured")
+	# validate() guard paths return before any HTTPRequest is created: no network, no child added to the host.
+	var host := Node.new()
+	root.add_child(host)
+	var unconf := SteamWebValidator.new()
+	unconf._host = host
+	res = await unconf.validate(_bytes(TICKET_A1))
+	check(not res.ok and res.error == "unavailable" and host.get_child_count() == 0, "unconfigured with a host: unavailable, no request")
+	var nohost := SteamWebValidator.new()
+	nohost.app_id = "480"
+	nohost.web_key = "KEY-SECRET"
+	res = await nohost.validate(_bytes(TICKET_A1))
+	check(not res.ok and res.error == "unavailable", "configured but no host: unavailable")
+	var orphan := Node.new() # not in the tree
+	var offtree := SteamWebValidator.new()
+	offtree.app_id = "480"
+	offtree.web_key = "KEY-SECRET"
+	offtree._host = orphan
+	res = await offtree.validate(_bytes(TICKET_A1))
+	check(not res.ok and res.error == "unavailable" and orphan.get_child_count() == 0, "configured, host outside the tree: unavailable")
+	orphan.free()
+	var live := SteamWebValidator.new()
+	live.app_id = "480"
+	live.web_key = "KEY-SECRET"
+	live._host = host
+	res = await live.validate(PackedByteArray())
+	check(not res.ok and res.error == "invalid_ticket" and host.get_child_count() == 0, "an empty ticket is invalid_ticket, no request")
+	var huge := PackedByteArray()
+	huge.resize(NetAuth.MAX_TICKET_BYTES + 1)
+	res = await live.validate(huge)
+	check(not res.ok and res.error == "invalid_ticket" and host.get_child_count() == 0, "an oversize ticket is invalid_ticket, no request")
+	host.free()
 
 
 # --- harness --------------------------------------------------------------------
@@ -159,6 +203,7 @@ func _server(branch_name: String, config := {}, validator: AuthValidator = null)
 	var s := _branch(branch_name, config)
 	s.auth = validator
 	s.spawn_mobs = false # a login test: no mobs (#266)
+	s.profiles.dir = _pdir # #512: before start_server, which reads the dir for the avoid list
 	for attempt in 2:
 		var port := randi_range(20000, 45000)
 		if s.start_server("127.0.0.1", port, SEED) == OK:
@@ -296,6 +341,22 @@ func scenario_steam() -> void:
 	dup.start_client("127.0.0.1", port)
 	await _wait(func() -> bool: return dup.login_error != "", "the concurrent duplicate to be refused")
 	check(dup.login_error == "in_use" and s.server.peers.size() == 2, "the same account twice at once is refused (in_use)")
+	# #363: the account's avatar is held after its drop; a bad ticket cannot take it, another valid ticket of the same
+	# account (the validated id is the only identity) gets it back.
+	var a2_id := a2.my_id
+	var pa2: NetServer.Peer = s.server.peers[a2_id]
+	a2.multiplayer.multiplayer_peer.close()
+	await _wait(func() -> bool: return pa2.disconnected, "the server to hold the second session's avatar")
+	var rbad := _client("Crbad", s, {}, TICKET_BAD)
+	rbad.start_client("127.0.0.1", port)
+	await _wait(func() -> bool: return rbad.login_error != "", "the bad ticket's reconnect to be refused")
+	check(rbad.login_error == "invalid_ticket" and pa2.disconnected and s.server.peers.has(a2_id),
+		"#363: an invalid ticket cannot take the held avatar (invalid_ticket), which stays held")
+	var back := _client("Ca1c", s, {}, TICKET_A1)
+	back.start_client("127.0.0.1", port)
+	await _wait(func() -> bool: return back.profile != null and not pa2.disconnected, "the same account to reattach")
+	check(back.my_id == a2_id and s.server.peers.size() == 2 and s.server.peers[a2_id] == pa2 and pa2.remote,
+		"#363: the same Steam account logging in again within the window reattaches to its held avatar")
 	# A dev login cannot get in here, and the validator never saw it.
 	var calls0 := _stub.calls
 	var dev := _client("Cdev", s, {"dev_login": "t156_x"})
@@ -351,12 +412,12 @@ func scenario_drop_during_validation() -> void:
 # --- cleanup --------------------------------------------------------------------
 
 func _cleanup_files() -> void:
-	var dir := ProjectSettings.globalize_path(ProfileStore.DIR)
+	var dir := ProjectSettings.globalize_path(_pdir) # #512: this run's own dir, never the shared user://server_profiles
 	if not DirAccess.dir_exists_absolute(dir):
 		return
 	for f in DirAccess.get_files_at(dir):
-		if f.begins_with("dev_t156") or f.begins_with("dev_steam_7656119800000000") or f.begins_with("steam_7656119800000000"):
-			DirAccess.remove_absolute(dir.path_join(f))
+		DirAccess.remove_absolute(dir.path_join(f))
+	DirAccess.remove_absolute(dir)
 
 
 func _cleanup() -> void:

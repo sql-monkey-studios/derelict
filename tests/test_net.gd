@@ -34,6 +34,7 @@ var _d: NetRaid
 var _stall := {}
 var a_id := 0
 var b_id := 0
+var _seeded: Array[String] = [] # #512: the shared-dir leftovers this run seeded (removed in _cleanup too)
 
 
 func _initialize() -> void:
@@ -50,10 +51,12 @@ func _initialize() -> void:
 	test_server_buffer_units()
 	test_hardening_units()
 	await test_player_units()
+	_seeded = _seed_shared_profiles()
 	if await _start_harness():
 		await scenario_two_clients_see_each_other()
 		await scenario_forged_position_ignored()
 		await scenario_hardening()
+	_remove_seeded(_seeded)
 	check(H.profile_untouched(), "S2.7: the sentinel Profile.current is unchanged after the server ran")
 	_cleanup()
 	print("net tests: %d checks, %d failed" % [H.checks, H.failures])
@@ -62,6 +65,30 @@ func _initialize() -> void:
 
 func check(ok: bool, what: String) -> void:
 	H.check(ok, what)
+
+
+## #512: leftovers like a killed test_net_full_raid_processes run's dev_fr_* files, with a last_rooms list, in the shared
+## user://server_profiles. The harness server uses its own profile dir, so they must not change its layout or its avoid list
+## (checked in _start_harness). Returns the absolute paths written.
+func _seed_shared_profiles() -> Array[String]:
+	var dir := ProjectSettings.globalize_path(ProfileStore.DIR)
+	DirAccess.make_dir_recursive_absolute(dir)
+	var out: Array[String] = []
+	for who in ["dev_fr_hunter_512000", "dev_fr_victim_512000"]:
+		var path := dir.path_join(who + ".json")
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		if f == null:
+			continue
+		f.store_string(JSON.stringify({"last_rooms": ["leftover_room_a", "leftover_room_b"]}))
+		f.close()
+		out.append(path)
+	check(out.size() == 2, "#512: seeded two dev_fr_* leftovers into the shared user://server_profiles")
+	return out
+
+
+func _remove_seeded(paths: Array[String]) -> void:
+	for path in paths:
+		DirAccess.remove_absolute(path)
 
 
 func _frame(seq: int, move_x := 0.0, buttons := 0) -> NetInput:
@@ -412,6 +439,8 @@ func _start_harness() -> bool:
 	a_id = H.a_id
 	b_id = H.b_id
 	physics_frame.connect(_sample_stalls)
+	check(not S.level.avoid_rooms.has("leftover_room_a") and not S.level.avoid_rooms.has("leftover_room_b"),
+		"#512: the harness server ignored the dev_fr_* leftovers in the shared user://server_profiles")
 	check(A.level.room_ids == S.level.room_ids and B.level.room_ids == S.level.room_ids and S.level.layout_seed == SEED,
 		"both clients built the server's map (seed %d)" % SEED)
 	check(_open_floor(S.level, S.level.player_spawn, 96.0), "fixture: 96 px of open floor each side of the spawn")
@@ -737,6 +766,12 @@ func scenario_hardening() -> void:
 		[NetRaid.PROTOCOL_VERSION, S.level.layout_seed, 7, null, ids, ""],
 		[NetRaid.PROTOCOL_VERSION, S.level.layout_seed, 7, 0, [1, 2], ""],
 		[NetRaid.PROTOCOL_VERSION, S.level.layout_seed, 7, 0, ids, 5],
+		# #411: a 7-element raid_info (no avoid list), an avoid list over the cap, and one holding non-room-id strings.
+		[NetRaid.PROTOCOL_VERSION, S.level.layout_seed, 7, 0, ids, "", 12.5],
+		[NetRaid.PROTOCOL_VERSION, S.level.layout_seed, 7, 0, ids, "", 12.5, _fake_room_ids(ProfileStore.MAX_AVOID_ROOMS + 1)],
+		[NetRaid.PROTOCOL_VERSION, S.level.layout_seed, 7, 0, ids, "", 12.5, ["../escape"]],
+		[NetRaid.PROTOCOL_VERSION, S.level.layout_seed, 7, 0, ids, "", 12.5, ["ok_room", ""]],
+		[NetRaid.PROTOCOL_VERSION, S.level.layout_seed, 7, 0, ids, "", 12.5, ["x".repeat(40)]],
 	]
 	for i in bad.size():
 		_d._on_raid_info(bad[i])
@@ -772,7 +807,7 @@ func scenario_hardening() -> void:
 		all_rejected = all_rejected and A.client.call(&"store_snapshot", s) == false
 	check(all_rejected and A.client.snapshots_seen == seen0, "(4) malformed snapshots are rejected and not stored")
 
-	# Q23 minus reconnect (#268): a peer that leaves mid-raid leaves its avatar standing in the raid, so A keeps drawing it.
+	# Q23 (#268, reconnect #363): a peer that leaves mid-raid leaves its avatar standing in the raid, so A keeps drawing it.
 	B.set_physics_process(false)
 	B.set_process(false)
 	B.multiplayer.multiplayer_peer.close()
@@ -787,8 +822,17 @@ func scenario_hardening() -> void:
 func _cleanup() -> void:
 	if physics_frame.is_connected(_sample_stalls):
 		physics_frame.disconnect(_sample_stalls)
+	_remove_seeded(_seeded)
 	H.cleanup() # A, B, S, _c and _d are harness branches
 	for vp in _branches:
 		if is_instance_valid(vp):
 			vp.queue_free()
 	_branches.clear()
+
+
+## `n` distinct room-id-shaped strings (#411).
+func _fake_room_ids(n: int) -> PackedStringArray:
+	var out := PackedStringArray()
+	for i in n:
+		out.append("room_%d" % i)
+	return out

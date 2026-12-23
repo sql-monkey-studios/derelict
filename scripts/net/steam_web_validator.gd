@@ -26,8 +26,9 @@ static func from_env(host: Node) -> SteamWebValidator:
 	return v
 
 
+## A positive integer app id and a key that is not blank (an env var set to a space or newline counts as unset).
 func is_configured() -> bool:
-	return app_id.is_valid_int() and not web_key.is_empty()
+	return app_id.is_valid_int() and int(app_id) > 0 and not web_key.strip_edges().is_empty()
 
 
 ## The request URL for `ticket` (as upper-case hex). Contains the key: never print it.

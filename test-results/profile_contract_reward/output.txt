@@ -1,0 +1,20 @@
+PASS: fetch returns the reward dict
+PASS: fetch pays 150 cr
+PASS: fetch gives the Authority 40
+PASS: Pirates (rival) lose 4
+PASS: Free Traders untouched
+PASS: timed delivery for Free Traders: +300 cr, +60
+PASS: Free Traders contract: no rival loss
+PASS: boss kill for Pirates: Authority loses 10
+PASS: npc pirate kill: +250 cr, +50
+PASS: bounty pays the bounty amount, +40
+PASS: kind 4: ok false, no change
+PASS: kind 5: ok false, no change
+PASS: kind 99: ok false, no change
+PASS: kind -1: ok false, no change
+PASS: kill with unknown target: ok false, no change
+PASS: unknown faction -1: ok false, no change
+PASS: unknown faction 3: ok false, no change
+PASS: unknown faction 99: ok false, no change
+PASS: read-only mirror: ok false, no change
+profile contract reward tests: 19 checks, 0 failed

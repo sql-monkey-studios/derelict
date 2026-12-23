@@ -214,11 +214,11 @@ func test_units() -> void:
 	check(NetEvent.valid(contents) and NetEvent.valid(NetLoot.contents_closed(7, 99)), "contents and closed payloads are valid events")
 	var row: Array = NetLoot.stack_entry(rifle)
 	var overlap := [NetEvent.CONTENTS, 6, 99, true, [10, 6, [row, [rifle.uid + 1000] + row.slice(1)]]]
-	var unknown := [NetEvent.CONTENTS, 6, 99, true, [10, 6, [[rifle.uid, "no_such_item", 1, 0, 0, false]]]]
+	var unknown := [NetEvent.CONTENTS, 6, 99, true, [10, 6, [[rifle.uid, "no_such_item", 1, 0, 0, false, []]]]]
 	check(NetEvent.valid(overlap) and NetLoot.mirror_grid(overlap[4]) == null and NetLoot.mirror_grid(unknown[4]) == null,
 		"two stacks on one cell, or an unknown item, are refused when mirrored")
 	var dup := own.duplicate(true)
-	(dup[4][2] as Array).append([rifle.uid] + row.slice(1, 3) + [5, 0, false])
+	(dup[4][2] as Array).append([rifle.uid] + row.slice(1, 3) + [5, 0, false, []])
 	check(NetLoot.mirror_own(dup).is_empty(), "an own state naming one uid twice is refused when mirrored")
 	# F3: the own state also carries the worn pieces' perks and the busy bits (a med or an armor swap in use).
 	var boots := ItemStack.new(ItemRegistry.get_def(&"runners"))
@@ -235,14 +235,14 @@ func test_units() -> void:
 	var bad := [
 		[NetEvent.CONTENTS, 6, 99, true], [NetEvent.CONTENTS, 6, 99, false, []], [NetEvent.CONTENTS, 6, 0, true, [10, 6, []]],
 		[NetEvent.CONTENTS, 6, 99, true, [0, 6, []]], [NetEvent.CONTENTS, 6, 99, true, [10, 6, [[1, "rifle", 1, 0, 0]]]],
-		[NetEvent.CONTENTS, 6, 99, true, [10, 6, [[1, &"rifle", 1, 0, 0, false]]]],
-		[NetEvent.CONTENTS, 6, 99, true, [10, 6, [[1, "rifle", 0, 0, 0, false]]]],
-		[NetEvent.CONTENTS, 6, 99, true, [10, 6, [[1, "rifle", 1, 0.0, 0, false]]]],
+		[NetEvent.CONTENTS, 6, 99, true, [10, 6, [[1, &"rifle", 1, 0, 0, false, []]]]],
+		[NetEvent.CONTENTS, 6, 99, true, [10, 6, [[1, "rifle", 0, 0, 0, false, []]]]],
+		[NetEvent.CONTENTS, 6, 99, true, [10, 6, [[1, "rifle", 1, 0.0, 0, false, []]]]],
 		[NetEvent.OWN, 5, true, 0, g, [], [], [], [], 0], [NetEvent.OWN, 5, 1, 0, g, g, [], [], [], 0],
 		[NetEvent.OWN, 5, true, -1, g, g, [], [], [], 0], [NetEvent.OWN, 5, true, 0, g, g, [], [[], []], [], 0],
 		[NetEvent.OWN, 5, true, 0, g, g, [], []], [NetEvent.OWN, 5, true, 0, g, g, [], [], [""], 0],
 		[NetEvent.OWN, 5, true, 0, g, g, [], [], [], NetLoot.BUSY_MAX + 1], [NetEvent.OWN, 5, true, 0, g, g, [], [], [], 1.0],
-		[NetEvent.OWN, 5, true, 0, g, g, [[1, "vest", 1, -1, -1, false]], [], [&"spring"], 0],
+		[NetEvent.OWN, 5, true, 0, g, g, [[1, "vest", 1, -1, -1, false, []]], [], [&"spring"], 0],
 	]
 	var refused := true
 	for e in bad:
@@ -812,6 +812,7 @@ func check_loot_seed_rolled() -> void:
 	for n in ["L1", "L2"]:
 		var r := H.branch(n)
 		r.spawn_mobs = false
+		r.profiles.dir = NetHarness.PROFILE_DIR # #512: not the shared user://server_profiles (start_server reads it)
 		var ok := false
 		for attempt in 2:
 			if r.start_server("127.0.0.1", randi_range(20000, 45000), SEED) == OK:

@@ -1,6 +1,6 @@
 extends SceneTree
 ## Headless flashlight battery tests (#143). Run: godot --headless --path . -s tests/test_battery.gd
-## Real Player and Flashlight under the real physics loop; B goes through the Input singleton, spares through the real
+## Real Player and Flashlight under the real physics loop; V goes through the Input singleton, spares through the real
 ## Inventory, save/load through Profile at a temp path. Exits 1 on any failed check.
 
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
@@ -23,7 +23,8 @@ func _initialize() -> void:
 	await test_empty_blocks_the_light()
 	await test_swap_consumes_one_battery()
 	await test_swap_refusals_and_debug()
-	test_swap_key_is_b()
+	test_no_manual_swap_action()
+	test_auto_swap_rules()
 	test_battery_item()
 	test_save_load()
 	test_gauge()
@@ -230,12 +231,14 @@ func test_swap_consumes_one_battery() -> void:
 	var p: Player = w.player
 	var inv: Inventory = w.inv
 	Sfx.sink = []
-	press(&"swap_battery")
-	await process_frame
-	check(p.battery.swapping, "B starts a swap when low")
+	await frames(3)
+	check(not p.battery.swapping, "#347: low (not empty) with a spare: nothing swaps by itself")
+	p.battery.charge = 0.0 # the battery dies: the spare swaps in automatically
+	await frames(2)
+	check(p.battery.swapping, "#347: an empty battery with a spare in the bag starts a swap by itself")
 	check(sounds(&"reload_start") == 1, "a swap starts with a click")
 	await frames(30)
-	check(p.battery.swapping and p.battery.charge < 0.2, "half a second in: still swapping, charge unchanged")
+	check(p.battery.swapping and p.battery.charge < 0.01, "half a second in: still swapping, charge unchanged")
 	check(p.battery.swap_progress > 0.3 and p.battery.swap_progress < 0.7, "progress mid-swap (%.2f)" % p.battery.swap_progress)
 	await frames(35)
 	check(not p.battery.swapping and p.battery.charge > 0.99, "after 1 s: full charge (%.3f)" % p.battery.charge)
@@ -246,8 +249,9 @@ func test_swap_consumes_one_battery() -> void:
 	p.flashlight_on = false
 	inv.remove(FlashlightBattery.spare(inv))
 	inv.auto_place(battery_stack(1))
-	check(p.battery.start_swap(inv), "an empty battery can be swapped")
-	await frames(65)
+	await frames(2)
+	check(p.battery.swapping, "the last spare swaps in automatically too")
+	await frames(70)
 	check(p.battery.charge > 0.99 and FlashlightBattery.spare(inv) == null, "the last spare is used up and removed")
 	p.toggle_flashlight()
 	check(p.flashlight_on, "after a swap the light turns on again")
@@ -288,20 +292,42 @@ func test_swap_refusals_and_debug() -> void:
 	await teardown(w)
 
 
-func test_swap_key_is_b() -> void:
-	var keys := []
-	for e in InputMap.action_get_events(&"swap_battery"):
-		if e is InputEventKey:
-			keys.append(e.physical_keycode)
-	check(keys == [KEY_B], "swap_battery is bound to B (got %s)" % [keys])
+func test_no_manual_swap_action() -> void:
+	check(not InputMap.has_action(&"swap_battery"), "#347: there is no manual swap_battery action")
 	var others := []
 	for a in InputMap.get_actions():
-		if a == &"swap_battery" or a == &"distress_beacon" or String(a).begins_with("ui_"): # the beacon is space-only (#160)
+		if a == &"distress_beacon" or String(a).begins_with("ui_"): # the beacon is space-only (#160)
 			continue
 		for e in InputMap.action_get_events(a):
 			if e is InputEventKey and (e.physical_keycode == KEY_B or e.keycode == KEY_B):
 				others.append(a)
-	check(others.is_empty(), "no other game action uses B (%s)" % [others])
+	check(others.is_empty(), "no game action other than the beacon uses B (%s)" % [others])
+
+
+func test_auto_swap_rules() -> void:
+	var bag := Inventory.new(4, 4)
+	bag.auto_place(battery_stack(1))
+	var b := FlashlightBattery.new()
+	b.fitted = true
+	b.charge = 0.0
+	b.tick(0.01, false, bag)
+	check(b.swapping, "an empty fitted battery with a spare auto-swaps")
+	var low := FlashlightBattery.new()
+	low.fitted = true
+	low.charge = 0.1
+	low.tick(0.01, false, bag)
+	check(not low.swapping, "a low (not empty) battery does not")
+	var unfitted := FlashlightBattery.new()
+	unfitted.charge = 0.0
+	unfitted.tick(0.01, false, bag)
+	check(not unfitted.swapping, "an unfitted battery (lit raid) does not")
+	var none := FlashlightBattery.new()
+	none.fitted = true
+	none.charge = 0.0
+	root.get_node("/root/Debug").enabled = true
+	none.tick(0.01, false, Inventory.new(4, 4))
+	root.get_node("/root/Debug").enabled = false
+	check(not none.swapping, "no spare in the bag: no auto-swap, even with the debug freebie")
 
 
 # --- item, loot, trader ------------------------------------------------------------------

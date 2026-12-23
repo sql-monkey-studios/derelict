@@ -23,6 +23,10 @@ func _initialize() -> void:
 	await test_held_fire_at_start_does_not_cancel()
 	await test_no_reload_while_equipping()
 	await test_death_cancels_equip()
+	await test_pouch_piece_swaps_with_the_worn_one()
+	await test_pouch_piece_needs_bag_room_for_the_old_one()
+	await test_pouch_piece_moved_mid_swap_cancels()
+	await test_pockets_piece_in_the_pouch_refused()
 	print("equip_raid tests: %d checks, %d failed" % [_checks, _failures])
 	Input.flush_buffered_events()
 	quit(1 if _failures > 0 else 0)
@@ -277,4 +281,70 @@ func test_death_cancels_equip() -> void:
 	p.start_equip(plate)
 	p.take_damage(p.hp + 100.0)
 	check(p.hp <= 0.0 and not p.equipping and p.equip_progress == 0.0, "death cancels the equip")
+	await teardown(w)
+
+
+## A world with a secure pouch holding `pouch_piece`, and `worn` on its slot (#409).
+func pouch_world(bag: Vector2i, worn: ItemStack, pouch_piece: ItemStack) -> Dictionary:
+	var w := make_world(bag)
+	var p: Player = w.player
+	w["pouch"] = Inventory.secure_pouch(4, 3)
+	p.armor.wear(worn)
+	check((w.pouch as Inventory).auto_place(pouch_piece), "fixture: the pouch holds the new piece")
+	return w
+
+
+func test_pouch_piece_swaps_with_the_worn_one() -> void: # #409
+	var old := piece(&"plate")
+	var vest := piece(&"vest")
+	var w := pouch_world(Vector2i(10, 6), old, vest)
+	var p: Player = w.player
+	var pouch: Inventory = w.pouch
+	check(p.start_equip(vest), "a pouch piece starts the swap")
+	tick(p, 2.6)
+	check(not p.equipping and p.armor.piece(&"chest") == vest, "the pouch piece is worn after EQUIP_TIME")
+	check(pouch.items().is_empty(), "the worn piece left the pouch")
+	check(p.inventory.items().has(old) and p.inventory.items().size() == 1, "the old piece is in the bag")
+	await teardown(w)
+
+
+func test_pouch_piece_needs_bag_room_for_the_old_one() -> void: # #409
+	var old := piece(&"plate") # 2x3
+	var vest := piece(&"vest")
+	var w := pouch_world(Vector2i(2, 3), old, vest)
+	var p: Player = w.player
+	var pouch: Inventory = w.pouch
+	check(p.inventory.auto_place(piece(&"plate")), "fixture: the 2x3 bag is full")
+	check(not p.can_equip(vest), "can_equip refuses: a pouch piece frees no bag room")
+	check(not p.start_equip(vest), "start_equip refuses")
+	check(not p.equipping and p.armor.piece(&"chest") == old, "still wearing the old piece")
+	check(pouch.items().has(vest) and pouch.items().size() == 1 and p.inventory.items().size() == 1, "nothing moved")
+	await teardown(w)
+
+
+func test_pouch_piece_moved_mid_swap_cancels() -> void: # #409
+	var old := piece(&"plate")
+	var vest := piece(&"vest")
+	var w := pouch_world(Vector2i(10, 6), old, vest)
+	var p: Player = w.player
+	var pouch: Inventory = w.pouch
+	check(p.start_equip(vest), "the swap starts")
+	pouch.remove(vest)
+	check(p.inventory.auto_place(vest), "the vest moves to the bag mid-swap")
+	tick(p, 2.6)
+	check(not p.equipping, "the swap ended")
+	check(p.armor.piece(&"chest") == old, "armor unchanged")
+	check(p.inventory.items().has(vest) and p.inventory.items().size() == 1, "the bag still holds only the vest")
+	check(pouch.items().is_empty(), "the pouch is unchanged (empty)")
+	await teardown(w)
+
+
+func test_pockets_piece_in_the_pouch_refused() -> void: # #409
+	var w := make_world()
+	var p: Player = w.player
+	var pouch := Inventory.secure_pouch(4, 3)
+	var pk := piece(&"vest", &"pockets")
+	check(pouch.auto_place(pk), "fixture: a pockets vest in the pouch")
+	check(not p.can_equip(pk) and not p.start_equip(pk), "a pockets piece in the pouch is refused")
+	check(pouch.items().has(pk) and not p.equipping, "nothing changed")
 	await teardown(w)

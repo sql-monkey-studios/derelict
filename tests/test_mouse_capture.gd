@@ -18,6 +18,7 @@ func _initialize() -> void:
 	await test_later_click_fires()
 	await test_focus_out_releases()
 	test_trigger_live()
+	test_handle_event_direct()
 	await test_released_after_raid_end()
 	await test_released_on_stash_screen()
 	print("mouse capture tests: %d checks, %d failed" % [_checks, _failures])
@@ -187,3 +188,85 @@ func test_released_on_stash_screen() -> void:
 	screen.queue_free()
 	await frames(1)
 	MouseCapture.reset()
+
+
+func _mouse_btn(button: int, pressed: bool) -> InputEventMouseButton:
+	var e := InputEventMouseButton.new()
+	e.button_index = button
+	e.pressed = pressed
+	return e
+
+
+func _pad_btn(button: int, pressed := true) -> InputEventJoypadButton:
+	var e := InputEventJoypadButton.new()
+	e.button_index = button
+	e.pressed = pressed
+	return e
+
+
+func _esc_key() -> InputEventKey:
+	var e := InputEventKey.new()
+	e.keycode = KEY_ESCAPE
+	e.physical_keycode = KEY_ESCAPE
+	e.pressed = true
+	return e
+
+
+## Direct handle_event calls (no Input.parse_input_event).
+func test_handle_event_direct() -> void:
+	# Left release while swallowing clears the swallow.
+	MouseCapture.reset()
+	MouseCapture.recapture()
+	check(MouseCapture.captured and not MouseCapture.trigger_live(), "setup: recaptured and swallowing")
+	MouseCapture.handle_event(_mouse_btn(MOUSE_BUTTON_LEFT, false))
+	check(MouseCapture.trigger_live(), "left release while swallowing clears the swallow")
+	check(MouseCapture.captured, "left release leaves the cursor captured")
+
+	# Left release while not swallowing changes nothing.
+	MouseCapture.reset()
+	MouseCapture.handle_event(_mouse_btn(MOUSE_BUTTON_LEFT, false))
+	check(MouseCapture.captured and MouseCapture.trigger_live(), "left release while not swallowing changes nothing (captured)")
+	MouseCapture.release()
+	MouseCapture.handle_event(_mouse_btn(MOUSE_BUTTON_LEFT, false))
+	check(not MouseCapture.captured and not MouseCapture._swallow_fire, "left release while released and not swallowing changes nothing")
+	# Swallow set and observable while released (release() keeps the flag); the left release clears it.
+	MouseCapture.recapture()
+	MouseCapture.release()
+	check(not MouseCapture.captured and MouseCapture._swallow_fire, "setup: released with the swallow flag still set")
+	MouseCapture.handle_event(_mouse_btn(MOUSE_BUTTON_LEFT, false))
+	check(not MouseCapture.captured and not MouseCapture._swallow_fire, "left release while released clears a set swallow flag")
+
+	# Non-left release does not clear the swallow.
+	MouseCapture.reset()
+	MouseCapture.recapture()
+	MouseCapture.handle_event(_mouse_btn(MOUSE_BUTTON_RIGHT, false))
+	check(not MouseCapture.trigger_live(), "right release does not clear the swallow")
+	MouseCapture.handle_event(_mouse_btn(MOUSE_BUTTON_LEFT, true))
+	check(not MouseCapture.trigger_live(), "left press does not clear the swallow")
+	MouseCapture.handle_event(_mouse_btn(MOUSE_BUTTON_LEFT, false))
+	check(MouseCapture.trigger_live(), "the left release then clears it")
+
+	# ui_cancel: pad B does not release, Esc key does.
+	MouseCapture.reset()
+	var b := _pad_btn(JOY_BUTTON_B)
+	check(b.is_action_pressed("ui_cancel"), "fixture: pad B is ui_cancel")
+	MouseCapture.handle_event(b)
+	check(MouseCapture.captured, "ui_cancel from a pad event does not release")
+	var k := _esc_key()
+	check(k.is_action_pressed("ui_cancel"), "fixture: Esc key is ui_cancel")
+	MouseCapture.handle_event(k)
+	check(not MouseCapture.captured, "ui_cancel from a key releases")
+
+	# Pad button press while released recaptures and sets the swallow flag; a pad release does not.
+	MouseCapture.reset()
+	MouseCapture.recapture()
+	MouseCapture.release()
+	check(not MouseCapture.captured and MouseCapture._swallow_fire, "setup: released with the swallow flag set")
+	MouseCapture.handle_event(_pad_btn(JOY_BUTTON_A, false))
+	check(not MouseCapture.captured, "pad button release while released does not recapture")
+	check(MouseCapture._swallow_fire, "pad button release leaves the swallow flag set")
+	MouseCapture.handle_event(_pad_btn(JOY_BUTTON_A, true))
+	check(MouseCapture.captured, "pad button press while released recaptures")
+	check(not MouseCapture.trigger_live(), "pad recapture sets the swallow flag")
+	MouseCapture.reset()
+	Input.action_release("fire")

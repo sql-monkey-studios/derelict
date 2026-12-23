@@ -3,20 +3,17 @@
 2D side-view platforming extraction shooter in Godot 4.6 (GL Compatibility). The design is in `docs/design.md`; read it
 before gameplay work, and update it in the same PR when a decision changes.
 
-- Repo: `tkneeland/derelict` (private). Run the game with `godot --path .`.
+- Repo: `sql-monkey-studios/derelict` (private). Run the game with `godot --path .`.
 - Pixel art: 640×360 viewport, integer scaling, nearest filtering. Keep sprites on the 16px grid.
 - Multiplayer is server-authoritative (dedicated headless server). Never let a client decide loot, damage or extraction.
-- Agent tooling (the hive): `docs/agents/hive.md`, config in `hive.conf`.
 
-### The hive (autonomous triage)
-AT mode rules, scripts and per-account settings: read docs/agents/hive.md (team debrief: hive-debrief.md;
-team preferences: team-memory.md).
+This project is worked by the SQL Monkey Studios hive (Claude Hive); its rules come from the Claude Hive plugin, not from files in this repo.
 
 ## Agent skills
 
 ### Issue tracker
 
-Issues live in GitHub Issues on `tkneeland/derelict` (via `gh`). See `docs/agents/issue-tracker.md`.
+Issues live in GitHub Issues on `sql-monkey-studios/derelict` (via `gh`). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
@@ -50,7 +47,6 @@ repository keeps its own base SHA, branch, verification result, and pull request
 - `scripts/` — GDScript gameplay code (player, projectiles, raid, inventory)
 - `tests/` — Headless GDScript tests run with godot -s
 - `docs/design.md` — Game design decisions; update in the same PR when a decision changes
-- `tools/agents/` — claude-hive scripts (vendored; refreshed by the claude-hive installer)
 
 ### Repository-specific rules
 

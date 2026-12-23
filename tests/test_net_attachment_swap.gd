@@ -1,0 +1,282 @@
+extends SceneTree
+## A refused attachment swap keeps the bag open in a networked raid (#444; design.md "Weapon attachments"). Run:
+## godot --headless --path . -s tests/test_net_attachment_swap.gd
+## In process on tests/net_harness.gd (server S, clients A and B over real ENet on 127.0.0.1), seed 4242, no mobs. A
+## logs in with an SMG, a scope and an extended mag in its raid bag. A's client builds the real LootPanel (the SMG in
+## focus) and sends real input to it. A swap is refused by making the server avatar busy with another swap first
+## (RaidIntents: STATE). The server closes the bag only when the swap starts (RaidIntents.apply); the panel sends no
+## close of its own.
+##   (a) shift-click on the scope in the bag grid, refused: no swap, the server's bag and then A's stay open
+##   (b) pad A on the scope, refused: the same
+##   (c) the scope dropped on the OPT box with the mouse, refused: the same
+##   (d) with the avatar idle, a shift-click on the scope starts the swap and the bag closes (server and A)
+##   (e) the same by pad A, and (f) the same by dropping the held scope on the OPT box
+##   (h) with the scope mounted and the avatar busy, a click on the filled OPT box is refused: bag open, scope stays
+##   (g) once the scope is mounted, a click on the filled OPT box with an empty hand starts the removal and closes the bag
+
+const NetHarness := preload("res://tests/net_harness.gd")
+const SEED := NetHarness.SEED
+const WATCHDOG_SEC := 150.0
+const WATCH_TICKS := 12
+const MIRROR_TICKS := 30
+
+var H: NetHarness
+var S: NetRaid
+var A: NetRaid
+var a_id := 0
+## The intents A's panel sent, in order.
+var sent: Array = []
+
+
+func _initialize() -> void:
+	H = NetHarness.new(self)
+	H.arm_watchdog(WATCHDOG_SEC)
+	await process_frame
+	H.loadouts["a"] = _fixture_a
+	if await _start():
+		await scenario_refused(&"shift")
+		await scenario_refused(&"pad")
+		await scenario_refused(&"drop")
+		await scenario_accepted(&"shift")
+		await scenario_accepted(&"pad")
+		await scenario_accepted(&"drop")
+		await scenario_removal()
+	H.cleanup()
+	print("net attachment swap tests: %d checks, %d failed" % [H.checks, H.failures])
+	quit(1 if H.failures > 0 else 0)
+
+
+func check(ok: bool, what: String) -> bool:
+	H.check(ok, what)
+	return ok
+
+
+func _fixture_a(p: Profile) -> void:
+	for id: StringName in [&"smg", &"scope", &"ext_mag"]:
+		p.loadout.auto_place(ItemStack.new(ItemRegistry.get_def(id)))
+
+
+func _start() -> bool:
+	var started: bool = await H.start(SEED, false)
+	S = H.S
+	A = H.A
+	if not started:
+		return false
+	a_id = H.a_id
+	if not await H.wait(func() -> bool: return A.client.own_tick >= 0, "A's own-state mirror"):
+		return false
+	if not await H.settle():
+		return false
+	A.build_loot_ui()
+	A.looting.net_send = func(i: Dictionary) -> void:
+		sent.append(i.duplicate(true))
+		A.send_raid_intent(i)
+	_pad(JOY_BUTTON_GUIDE, true) # wakes the pad; Guide is bound to nothing
+	_pad(JOY_BUTTON_GUIDE, false)
+	return check(A.loot_panel != null and A.looting.is_networked(), "fixture: A has its loot UI")
+
+
+# --- input ------------------------------------------------------------------------------------------------------------
+
+## A joypad button event, fed through the real Input pipeline.
+func _pad(b: JoyButton, pressed: bool) -> InputEventJoypadButton:
+	var e := InputEventJoypadButton.new()
+	e.device = 0
+	e.button_index = b
+	e.pressed = pressed
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+	return e
+
+
+## A left mouse button event straight into A's loot panel.
+func _mouse(pos: Vector2, pressed: bool, shift := false) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.pressed = pressed
+	e.position = pos
+	e.shift_pressed = shift
+	A.loot_panel._gui_input(e)
+
+
+## A press and release on a cell of A's bag grid.
+func _click_cell(cell: Vector2i, shift: bool) -> void:
+	var pos: Vector2 = A.loot_panel.grid_origin(0) + (Vector2(cell) + Vector2(0.5, 0.5)) * LootPanel.CELL
+	_mouse(pos, true, shift)
+	_mouse(pos, false, shift)
+
+
+# --- helpers ----------------------------------------------------------------------------------------------------------
+
+func _server_looting() -> Looting:
+	return (S.server.peers[a_id] as NetServer.Peer).looting
+
+
+func _open_bag() -> bool:
+	A.looting.open_bag()
+	var open := func() -> bool:
+		return A.looting.bag_open and _server_looting().bag_open and A.loot_panel.visible
+	return await H.wait(open, "A's bag to open, on the server and on A")
+
+
+func _server_stack(id: StringName) -> ItemStack:
+	for s: ItemStack in H.avatar(a_id).inventory.items():
+		if s.def.id == id:
+			return s
+	return null
+
+
+## A's mirrored stack of `id`, in A's bag grid.
+func _mirror(id: StringName) -> ItemStack:
+	for s: ItemStack in A.client.bag.items():
+		if s.def.id == id:
+			return s
+	return null
+
+
+## Points A's panel at its mirrored SMG (the gun the three boxes show).
+func _focus_smg() -> void:
+	A.loot_panel._focus_gun = _mirror(&"smg")
+
+
+## The intents a gesture sends: a drop first puts the held scope back (RELEASE), then ATTACH.
+func _want(how: StringName) -> Array:
+	return [RaidIntents.RELEASE, RaidIntents.ATTACH] if how == &"drop" else [RaidIntents.ATTACH]
+
+
+func _actions() -> Array:
+	return sent.map(func(i: Dictionary) -> StringName: return i.action)
+
+
+func _close_bag() -> void:
+	A.looting.close_bag()
+	await H.wait(func() -> bool: return not A.looting.bag_open and not _server_looting().bag_open, "the bag to close")
+
+
+## Picks the scope up in A's hand and waits for it.
+func _hold_scope() -> bool:
+	var scope := _mirror(&"scope")
+	if scope == null:
+		return check(false, "fixture: the scope in A's bag mirror")
+	var uid := scope.uid
+	_click_cell(scope.pos, false)
+	var held := func() -> bool: return A.loot_panel.cursor.held != null and A.loot_panel.cursor.held.uid == uid
+	return check(await H.wait(held, "the scope in A's hand"), "fixture: the scope is in A's hand")
+
+
+## Sends the mount gesture `how` for the scope; returns the actions A's panel sent.
+func _gesture(how: StringName) -> void:
+	var scope := _mirror(&"scope")
+	sent.clear()
+	match how:
+		&"shift":
+			_click_cell(scope.pos, true)
+		&"pad":
+			A.loot_panel.pad_att = -1
+			A.loot_panel.pad_grid = 0
+			A.loot_panel.pad_cursor = scope.pos
+			A.loot_panel._pad_gui_input(_pad(JOY_BUTTON_A, true))
+			_pad(JOY_BUTTON_A, false)
+		&"drop":
+			var c: Vector2 = A.loot_panel.att_rect(Attachments.SLOTS.find(Attachments.OPTIC)).get_center()
+			_mouse(c, true)
+			_mouse(c, false)
+
+
+## Makes the server avatar busy with a real swap (ext_mag on the SMG) so any other ATTACH is refused (STATE).
+func _make_busy() -> bool:
+	var av := H.avatar(a_id)
+	av.cancel_attach()
+	return check(av.start_attach(_server_stack(&"smg"), _server_stack(&"ext_mag"), Attachments.MAG),
+			"fixture: the server avatar is busy with another swap")
+
+
+# --- scenarios --------------------------------------------------------------------------------------------------------
+
+func scenario_refused(how: StringName) -> void:
+	print("-- refused (%s): the bag stays open, no swap" % how)
+	if not await _open_bag() or not _make_busy():
+		return
+	var av := H.avatar(a_id)
+	var scope_srv := _server_stack(&"scope")
+	_focus_smg()
+	if how == &"drop" and not await _hold_scope():
+		return
+	await H.ticks(MIRROR_TICKS)
+	var applied := _server_looting().intents_applied + _server_looting().intents_rejected
+	if how == &"drop":
+		sent.clear()
+		var c: Vector2 = A.loot_panel.att_rect(Attachments.SLOTS.find(Attachments.OPTIC)).get_center()
+		_mouse(c, true)
+		_mouse(c, false)
+	else:
+		await _gesture(how)
+	check(_actions() == _want(how), "(%s) A's panel sent exactly the ATTACH intent (%s)" % [how, _actions()])
+	for i in WATCH_TICKS + MIRROR_TICKS:
+		await H.ticks(1)
+	check(_server_stack(&"smg").attachments.get(Attachments.OPTIC) == null, "(%s): the scope is not mounted" % how)
+	check(_server_looting().bag_open, "(%s): the server's bag is still open" % how)
+	check(A.looting.bag_open and A.loot_panel.visible, "(%s): A's bag is still open" % how)
+	check(_server_looting().intents_applied + _server_looting().intents_rejected == applied + _want(how).size(),
+			"(%s) the server took the intents" % how)
+	check(av.inventory.with_uid(scope_srv.uid).size() == 1, "(%s) the scope is still in the bag" % how)
+	av.cancel_attach()
+	await _close_bag()
+
+
+func scenario_accepted(how: StringName) -> void:
+	print("-- accepted (%s): the swap starts and the bag closes" % how)
+	var av := H.avatar(a_id)
+	av.cancel_attach()
+	if not await _open_bag():
+		return
+	_focus_smg()
+	if how == &"drop" and not await _hold_scope():
+		return
+	await _gesture(how)
+	check(_actions() == _want(how), "(%s) A's panel sent exactly the ATTACH intent (%s)" % [how, _actions()])
+	check(await H.wait(func() -> bool: return av.attaching, "the server avatar to start the swap"),
+			"(%s) the server avatar starts the swap" % how)
+	check(await H.wait(func() -> bool: return not _server_looting().bag_open, "the server's bag to close"),
+			"(%s) the server's bag closes" % how)
+	check(await H.wait(func() -> bool: return not A.looting.bag_open and not A.loot_panel.visible, "A's bag to close"),
+			"(%s) A's bag closes with the server's" % how)
+
+
+## The last accepted swap is left to run: the scope ends up mounted, then a click on the filled box removes it.
+func scenario_removal() -> void:
+	print("-- (g) removal: a click on the filled OPT box starts the swap and closes the bag")
+	var av := H.avatar(a_id)
+	var mounted := func() -> bool:
+		var g := _mirror(&"smg")
+		return not av.attaching and g != null and g.attachments.has(Attachments.OPTIC)
+	if not check(await H.wait(mounted, "the scope to be mounted", 15.0), "fixture: the scope is mounted on A's SMG"):
+		return
+	if not await _open_bag():
+		return
+	_focus_smg()
+	var c: Vector2 = A.loot_panel.att_rect(Attachments.SLOTS.find(Attachments.OPTIC)).get_center()
+	# (h) refused: the server avatar is busy with another swap, so the removal is rejected and the bag stays open
+	if _make_busy():
+		var lt := _server_looting()
+		var applied := lt.intents_applied + lt.intents_rejected
+		sent.clear()
+		_mouse(c, true)
+		_mouse(c, false)
+		check(_actions() == [RaidIntents.ATTACH], "(h) A's panel sent exactly the ATTACH intent (%s)" % [_actions()])
+		await H.ticks(WATCH_TICKS + MIRROR_TICKS)
+		check(_server_stack(&"smg").attachments.has(Attachments.OPTIC), "(h) the scope is still mounted")
+		check(lt.bag_open and A.looting.bag_open and A.loot_panel.visible, "(h) the bag is still open, server and A")
+		check(lt.intents_applied + lt.intents_rejected == applied + 1, "(h) the server took the removal intent")
+		av.cancel_attach()
+		await H.ticks(MIRROR_TICKS)
+	sent.clear()
+	_mouse(c, true)
+	_mouse(c, false)
+	check(_actions() == [RaidIntents.ATTACH], "(g) A's panel sent exactly the ATTACH intent (%s)" % [_actions()])
+	check(await H.wait(func() -> bool: return av.attaching, "the server avatar to start the removal"),
+			"(g) the server avatar starts the removal")
+	check(await H.wait(func() -> bool: return not _server_looting().bag_open, "the server's bag to close"),
+			"(g) the server's bag closes")
+	check(await H.wait(func() -> bool: return not A.looting.bag_open and not A.loot_panel.visible, "A's bag to close"),
+			"(g) A's bag closes with the server's")

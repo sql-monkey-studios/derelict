@@ -1,0 +1,15 @@
+PASS: hub is free
+PASS: friendly 20 at Unknown
+PASS: lawless 30 at Unknown
+PASS: setup: Trusted tier
+PASS: Trusted friendly pays 15
+PASS: Trusted lawless pays 23 (rounded up)
+PASS: setup: Honored tier
+PASS: Honored pays 0
+PASS: short credits friendly: -1, unchanged
+PASS: short credits lawless: -1, unchanged
+PASS: exact credits pays, floors at 0
+PASS: fee 0 with 0 credits returns 0
+PASS: read-only mirror: -1, unchanged
+PASS: read-only mirror refuses even a free dock
+profile dock fee tests: 14 checks, 0 failed

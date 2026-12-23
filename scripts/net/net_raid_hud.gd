@@ -27,6 +27,11 @@ func extract_shown() -> bool:
 	return clock_shown() and client.zone_name != "" and client.extract_seconds() > 0.0
 
 
+## True while a raid event line is on screen (#493).
+func announcement_shown() -> bool:
+	return client != null and client.shown_text() != ""
+
+
 func _process(delta: float) -> void:
 	if presenting:
 		CombatFeedback.tick(delta) # #269: the hurt vignette and hit marker timers run here, as the offline HUD's do
@@ -37,6 +42,8 @@ func _draw() -> void:
 	if presenting:
 		HudScript.draw_vignette(self, CombatFeedback.vignette_alpha())
 		HudScript.draw_hit_markers(self, get_local_mouse_position().round())
+	if announcement_shown():
+		HudScript.draw_announcement(self, size.x, client.shown_text())
 	if not clock_shown():
 		return
 	HudScript.draw_clock(self, client.time_left)

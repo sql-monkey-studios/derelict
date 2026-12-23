@@ -5,12 +5,13 @@ extends RefCounted
 ## on and fitted (a Flashlight node exists, so dark raids only; a networked server fits its avatars in dark raids
 ## without a node, #326); the headlamp never touches it. At 0 the light dies and will not turn back on. Below
 ## LightTuning.BATTERY_LOW the beam fades (beam_scale) and flickers, and a spare `battery` item from the bag can be
-## swapped in (B, swap_battery): BATTERY_SWAP_TIME seconds, then one item is used and the charge is full. The charge is
-## saved in the Profile between raids.
+## swapped in: BATTERY_SWAP_TIME seconds, then one item is used and the charge is full. The swap is automatic (#347):
+## the tick starts it the moment a fitted battery is empty and a real spare is in the bag (there is no manual action).
+## The charge is saved in the Profile between raids.
 ##
 ## Debug builds (while `debug_free`): like reloads with an empty bag (infinite reserve), a swap with no spare in the
-## bag still refills, without using an item. The charge itself still drains, so the low/empty states stay testable in
-## debug.
+## bag still refills, without using an item, when start_swap is called directly. The auto-swap never uses the freebie,
+## so the low/empty states stay testable in debug.
 
 const ITEM := &"battery"
 
@@ -77,13 +78,16 @@ func start_swap(inv: Inventory) -> bool:
 	return true
 
 
-## Advances drain and any swap by `delta`. Returns true when a fitted light is on with nothing left (it ran out this
+## Advances drain and any swap by `delta`; an empty fitted battery with a real spare in `inv` starts its swap (#347,
+## decided here so a networked server's avatar does it, never a client). Returns true when a fitted light is on with nothing left (it ran out this
 ## tick, or a raid started on an empty battery): the caller turns the light off.
 func tick(delta: float, light_on: bool, inv: Inventory) -> bool:
 	var died := false
 	if fitted and light_on:
 		charge = maxf(charge - delta / LightTuning.BATTERY_LIFE_SEC, 0.0)
 		died = charge <= 0.0
+	if fitted and is_empty() and not swapping and spare(inv) != null:
+		start_swap(inv)
 	if swapping:
 		_swap_left -= delta
 		swap_progress = clampf(1.0 - _swap_left / LightTuning.BATTERY_SWAP_TIME, 0.0, 1.0)

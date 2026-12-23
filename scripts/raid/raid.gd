@@ -41,6 +41,13 @@ var zones: Array[ExtractZone] = []
 var power_switch: PowerSwitch
 ## Seeded raid event (#107); built with the extracts.
 var events: RaidEvents
+## Boarding mode (#161): the shuttle interior, no switch or events, a 5:00 clock that ends as a win. Cached from
+## Boarding.active() in _ready; never read Boarding.pending afterwards (Main finishes it when the raid ends).
+var boarding := false
+## Boarders still alive in a boarding; the cockpit opens at 0.
+var boarders_left := 0
+## What the clock running out means: MIA in a raid, EXTRACTED in a boarding (the boarders give up, Q39/D3).
+var timeout_outcome := Outcome.MIA
 
 ## This machine's own avatar's run (the player at player_path). Main keeps exactly this one and reads its stats.
 var run := RaidRun.new()
@@ -117,6 +124,10 @@ func _ready() -> void:
 		return
 	process_mode = Node.PROCESS_MODE_ALWAYS # keeps R-to-restart alive while paused
 	add_to_group(&"raid") # mobs report their deaths here
+	boarding = Boarding.active()
+	if boarding:
+		raid_duration = Boarding.TIME
+		timeout_outcome = Outcome.EXTRACTED
 	time_left = raid_duration
 	_level = get_node(level_path) as Level
 	_player = get_node(player_path) as Player
@@ -170,6 +181,9 @@ func _track(r: RaidRun, avatar: Player) -> void:
 
 
 func _build_extracts() -> void:
+	if boarding:
+		_build_boarding_extracts()
+		return
 	if raid_duration == NORMAL_DURATION: # not overridden by a caller: the level decides
 		raid_duration = duration_for(_level)
 		time_left = raid_duration
@@ -180,13 +194,26 @@ func _build_extracts() -> void:
 	events.setup(self, _level, _player)
 
 
-## The level's extract zones and its power switch.
-func _build_zones() -> void:
+## A boarding (#161): the cockpit zone only. No power switch and no events (both stay null); the cockpit opens when
+## the last boarder dies (register_kill).
+func _build_boarding_extracts() -> void:
+	_build_zones(false)
+	boarders_left = _level.scav_spawns.size()
+	for z in zones:
+		z.closed_label = Boarding.COCKPIT_CLOSED_LABEL
+		if boarders_left == 0:
+			z.open()
+
+
+## The level's extract zones and (when `with_switch`) its power switch.
+func _build_zones(with_switch := true) -> void:
 	for e in _level.extracts:
 		var z := ExtractZone.new()
 		z.setup(e.name, e.rect, e.conditional, e.get("kind", ""), e.get("hidden", false))
 		_level.add_child(z)
 		zones.append(z)
+	if not with_switch:
+		return
 	power_switch = PowerSwitch.new()
 	power_switch.position = _level.power_switch_pos
 	_level.add_child(power_switch)
@@ -196,6 +223,11 @@ func _build_zones() -> void:
 ## A mob died: tally its XP for the run of the avatar that killed it (called by Mob through the "raid" group).
 ## A kill naming no avatar is the only run's in a one-run raid, and nobody's when several runs share the raid.
 func register_kill(xp: int, mob: Node = null, killer: Node = null) -> void:
+	if boarding and mob is Scavenger and (mob as Scavenger).pirate:
+		boarders_left = maxi(boarders_left - 1, 0)
+		if boarders_left == 0:
+			for z in zones:
+				z.open() # the way to the cockpit is clear
 	var r := _run_for(killer)
 	if r != null:
 		r.register_kill(xp, mob)
@@ -215,7 +247,7 @@ func _run_for(avatar: Node) -> RaidRun:
 func try_interact() -> bool:
 	Profile.get_current() # loads the profile when the raid was started without one (the interact key is the only caller)
 	_update_zones()
-	if power_switch.try_flip():
+	if power_switch != null and power_switch.try_flip():
 		return true
 	for z in zones:
 		if z.kind == "smuggler" and not z.is_open and not z.sealed and z.has_player(_player):
@@ -294,7 +326,7 @@ func is_finished() -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	if is_over():
 		# Plain R (and Enter, Space, Esc) continue from the summary; only the debug Shift+R is handled here.
-		if event.is_action_pressed("restart") and DebugGate.on() and event is InputEventKey and event.shift_pressed:
+		if event.is_action_pressed("restart") and DebugGate.on() and not boarding and event is InputEventKey and event.shift_pressed: # a boarding is not replayable
 			get_viewport().set_input_as_handled()
 			restart() # debug: straight back into a raid
 		return
@@ -303,7 +335,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif not DebugGate.on():
 		return
 	elif event.is_action_pressed("debug_event"):
-		events.force((events.kind % 4 + 1) as RaidEvents.Kind) # cycles blackout, surge, breach, supply
+		if events != null:
+			events.force((events.kind % 4 + 1) as RaidEvents.Kind) # cycles blackout, surge, breach, supply
 	elif event.is_action_pressed("debug_damage"):
 		_player.take_damage(debug_damage)
 	elif event.is_action_pressed("debug_short_timer"):
@@ -323,7 +356,7 @@ func step(delta: float) -> void:
 		# Timed out last tick: every run still in the raid is MIA. Resolving one tick late lets a lethal hit
 		# in the expiry frame (processed after us) win as KIA.
 		for r in runs:
-			r.end(Outcome.MIA) # a run that already ended keeps its outcome
+			r.end(timeout_outcome) # a run that already ended keeps its outcome
 		return
 	if not server:
 		_update_zones()
@@ -356,16 +389,30 @@ func restart() -> void:
 	get_tree().reload_current_scene()
 
 
-## Result screen continue: go to the between-raid stash screen.
+## Where the result screen's continue goes (a pure route, #161): a won boarding returns to space, a lost one to the
+## stash (the ship is docked at the hub); a raid started from a derelict dock returns to space beside it (#157), any
+## other to the between-raid stash screen.
+func next_scene() -> String:
+	if boarding:
+		return SpaceMap.SPACE_SCENE if run.outcome == Outcome.EXTRACTED else SpaceMap.STASH_SCENE
+	return SpaceMap.SPACE_SCENE if ShipState.raid_from_space else SpaceMap.STASH_SCENE
+
+
+## Set by tests: receives the scene path to_stash goes to, instead of changing scene.
+var scene_changer := Callable()
+
+
+## Result screen continue: go on to the next scene (next_scene).
 func to_stash() -> void:
 	HitchLog.note("scene change: stash")
 	Sfx.stop_all()
 	get_tree().paused = false
-	if ShipState.raid_from_space: # started from a derelict dock (#157): back to space beside it
-		ShipState.raid_from_space = false
-		get_tree().change_scene_to_file(SpaceMap.SPACE_SCENE)
-		return
-	get_tree().change_scene_to_file("res://scenes/stash_screen.tscn")
+	var path := next_scene()
+	ShipState.end_dock_visit() # #458: the dock id lives until here so a debug restart still counts
+	if scene_changer.is_valid():
+		scene_changer.call(path)
+	else:
+		get_tree().change_scene_to_file(path)
 
 
 func _on_power_flipped() -> void:
@@ -390,6 +437,8 @@ func _on_run_ended(r: RaidRun) -> void:
 		MouseCapture.release() # result screen is not gameplay: show the OS cursor (#55)
 		_show_result()
 		ended.emit(r.outcome)
+		if summary != null:
+			summary.reconcile_local(Profile.get_current()) # the owner has banked the extract: overflow opens the reconcile step (#689)
 	run_ended.emit(r)
 
 

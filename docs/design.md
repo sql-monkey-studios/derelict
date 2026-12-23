@@ -12,7 +12,8 @@ ends and keep everything) or **die** (lose everything except the secure pouch) �
 
 - Persistent hub town plus raid instances. Raids run on **dedicated headless Godot servers** (server-authoritative; a
   player host could cheat loot).
-- Solo or duo queue. Bigger groups form in-raid through alliances. Larger pre-made parties: open question.
+- Hub party of up to 3 (grill Q15); a raid holds at most 8 players, typically about 6, and late joiners fill slots
+  (grill Q20, Q36). Bigger groups also form in raids through alliances (see Social).
 - Business model: buy-to-play with cosmetic-only purchases. Nothing that gives an in-raid edge.
 - Engine: Godot 4.6, GL Compatibility renderer. On macOS it runs through ANGLE (Metal-backed,
   `rendering/gl_compatibility/driver.macos="opengl3_angle"`): native OpenGL froze the game on a secondary, non-native
@@ -85,17 +86,17 @@ ends and keep everything) or **die** (lose everything except the secure pouch) �
   raids never drain it); the headlamp is free. Below 20% the cone's range and energy fade linearly with the charge to
   60% at empty, and the beam drops out for 0.08 s now and then (about 0.6 times a second; presentation only, so mobs
   still read `flashlight_on`). At 0 the light switches off, and V will not turn it on: an `empty_click` plays instead.
-  **Swap: B** (`swap_battery`, its own action rather than reload-while-holding-V, which would fight the V toggle and the
-  gun reload). Allowed below 20% (or empty) with a `battery` in the bag; it takes 1 s (`reload_start` /
-  `reload_finish` clicks, no new sounds), then uses one battery and refills to full. A spare dropped mid-swap refills
-  nothing. Firing and moving are not blocked. The `battery` item is 1x1, stacks to 4, 0.2 kg, value 50; crates roll
+  **Swap: automatic** (#347, grill Q87: keep the controls simple; there is no manual swap action on keyboard or pad).
+  The moment a fitted battery is empty and a `battery` is in the bag, the swap starts by itself; it takes 1 s
+  (`reload_start` / `reload_finish` clicks, no new sounds), then uses one battery and refills to full. The light stays
+  off until V is pressed again. A low (not empty) battery never swaps by itself, and with no spare it stays empty.
+  A spare dropped mid-swap refills nothing. The server decides it in the battery tick (no client intent). Firing and moving are not blocked. The `battery` item is 1x1, stacks to 4, 0.2 kg, value 50; crates roll
   it at weight 10 (1-2), and the trader sells it singly from level 1. The HUD shows a small cell left of the weapon
   bar (`BatteryGauge`, same cell style): "LT" / "OFF" and a charge bar (green, yellow under 50%, red under 20%), "SWP"
   with the swap's progress mid-swap; hidden in lit raids. The charge is saved in the profile (`battery`, a 0..1 float;
   missing in older saves = full, no version bump) and carries over between raids whatever the outcome (the flashlight is
-  not loot). A networked server runs the same drain, swap and save for each avatar (#326). **Debug** (offline; never on
-  a networked server): like reloads with an empty bag, a swap with no spare still refills, using nothing; the charge
-  still drains (no infinite battery), so the low and empty states stay playable in debug.
+  not loot). A networked server runs the same drain, swap and save for each avatar (#326). **Debug**: the charge still
+  drains and the auto-swap uses real spares only (no free spare), so the low and empty states stay playable in debug.
 - **Lit terrain** (#117): playtest said walls and floors were always black. Two causes: the 0.12 ambient, and the
   full-tile occluders from #96, which put every pixel of a solid tile behind its own front edge, so no light ever
   landed on terrain. Fix: **inset occluders on open faces.** Each solid cell gets one of 15 alternative tiles of
@@ -202,7 +203,7 @@ ends and keep everything) or **die** (lose everything except the secure pouch) �
   row and a way up (ladders) for a full bag. `tests/capture_bigrooms.gd` draws map overviews to
   `test-results/bigrooms-*/`.
 - Three vertical layers: surface (open, sniper-friendly) → ruins (tight corridors, mobs) → deep vault (boss lair, best loot).
-- Final target: ~20×10 screens, 20–30 players, 8–15 min raids with a hard cap near 20, and boss raids of 25–35 min (see Overworld). The prototype raid timer is a 20 min hard cap (`Raid.NORMAL_DURATION`, 1200 s) and 30 min (`Raid.BOSS_DURATION`, 1800 s) on a boss derelict, i.e. a level with the captain's lair; the cap is set when the map is built and events and the HUD timer scale from it. First playable: ~10×6 screens, 6–10 players.
+- Final target: ~20×10 screens, max 8 players per raid (typical ~6; grill Q20, Q36), 8–15 min raids with a hard cap near 20, and boss raids of 25–35 min (see Overworld). The prototype raid timer is a 20 min hard cap (`Raid.NORMAL_DURATION`, 1200 s) and 30 min (`Raid.BOSS_DURATION`, 1800 s) on a boss derelict, i.e. a level with the captain's lair; the cap is set when the map is built and events and the HUD timer scale from it. First playable: ~10×6 screens, up to 8 players (grill Q20).
 - Prototype extracts: 3 fixed exits everyone knows plus 1 conditional (e.g. power the elevator). Standing in the zone
   for ~8s extracts you; damage interrupts it. Timer runs out = MIA (counts as death).
 - **Extract kinds** (#98): each extract dict has a `kind` and a `hidden` flag. Assembled maps have 3-4 extracts:
@@ -231,7 +232,9 @@ ends and keep everything) or **die** (lose everything except the secure pouch) �
   reopened by the power switch) is closed for the whole raid; at least one non-conditional extract always stays open.
   **Supply drop:** halfway through, a `LootTable.VAULT` crate appears in a far crate spot with a cyan beacon light and a
   map-wide beacon sound (existing `timer_warning`; no new sfx). Debug key **Y** forces the next event (cycles
-  blackout, surge, breach, supply) at once. Tests: `tests/test_events.gd`.
+  blackout, surge, breach, supply) at once. Tests: `tests/test_events.gd`. Networked (#457): the dedicated
+  server runs the blackout and sends it to every live client as a `BLACKOUT` event (see "Raid events (D3)").
+  The surge's screech and the supply-drop beacon also reach networked clients (#494; see "Raid events (D3)").
 
 ## Movement and combat
 
@@ -304,6 +307,7 @@ ends and keep everything) or **die** (lose everything except the secure pouch) �
   wheel is off by default (`QuickSlots.THROW_HOLD_CHARGES`, true; false gives it back) and the throw uses the first listed throwable; Heal and Use keep
   their wheel. `QuickSlots.HOLD_OPENS_WHEEL` (default true) is the global
   switch; set it false and holding a key opens no wheel (a hold is a slow tap), freeing the hold for #183.
+  *(decided #182/#183, 2026-11-21: keep hold-Q = charge and the Throw wheel off by default; revisit when a second throwable ships)*
 - **Frag grenades** (#42, `scripts/weapons/grenade.gd`): item `frag` (1x1, 0.4 kg, stacks to 3), found in crates at weight 6.
   Q (`throw_grenade`, the Throw quick key, see Quick-use keys) throws one of the selected throwable (the first listed by default) along the aim angle (aim up to lob over a wall, level for a flat throw). **Hold to charge** (#183): speed rises from `Grenade.MIN_SPEED` 120 to `MAX_SPEED` 420 px/s over `CHARGE_TIME` 0.6 s, released on key-up (a tap throws at 120); the cursor distance no longer sets strength; a thin HUD bar under the crosshair shows the charge; entering a refused state (med, reload, loot, death) cancels the charge and keeps the frag. A full charge at 60 degrees clears a 4-tile wall (apex ~110 px; the previous 120..320 range could not).
   Refused while looting, using a med, reloading or dead; the throw consumes one frag. Flight is a
@@ -480,7 +484,8 @@ ends and keep everything) or **die** (lose everything except the secure pouch) �
   - **Drop:** its body (`LootContainer.captain_body`) always holds the **captain's ID card** (`captain_id`: 1x1,
     0.05 kg, value 400, a plain valuable the trader buys but never sells, found nowhere else), one guaranteed
     high-tier roll (`LootTable.CAPTAIN_HIGH`: rifle, medkit, alien alloy, riot helmet or plate carrier) and ammo. The
-    card does nothing yet: the vault room it opens is #93, a future quest hook. 250 XP.
+    card opens the vault door (#93, see the [Captain's vault](#world) entry under World): the door checks the card in the bag or pouch and
+    stays open; the card is not used up (a later NPC hook can still use it). 250 XP.
 
 ## Bag (#57)
 
@@ -496,7 +501,7 @@ Minecraft-style worn armor: four slots, **head, chest, legs, boots**, one piece 
 `scripts/inventory/armor_set.gd`). Worn pieces sit outside every grid. They live in the profile
 (`Profile.armor`), are worn into the raid (`Player.armor` is the same set), stay worn after an extract and are
 lost on death or MIA, like the rest of the loadout. On death the worn pieces come off into your body with the bag, so
-others can loot them (`Raid._strip_armor_into`). No set bonuses.
+others can loot them (`RaidRun._strip_armor_into`). No set bonuses.
 
 - **Soak**: each piece has armor points. A hit's soak is `min(0.6, sum of armor / 100)` of the damage, summed over
   pieces with durability left (`Player.take_damage` → `ArmorSet.absorb`). The chest carries most of the armor.
@@ -543,8 +548,17 @@ others can loot them (`Raid._strip_armor_into`). No set bonuses.
 - **Saving**: armor stacks save `perk`, `dur` and `max_dur` in their grid rows, and the profile saves the worn
   pieces under `armor` (slot → row). These are optional fields: older files load with nothing worn and armor at full
   durability with no perk, so the profile version is unchanged.
-- **Changing armor in a raid** (#180): allowed. Ctrl-click armor in the open bag to start wearing it
-  (`Player.start_equip`, the same simulation path as meds). It takes `Player.EQUIP_TIME` = 2.5 s at 50% move speed.
+- **Changing armor in a raid** (#180, slots #309): allowed, and only through the four armor slots. The open bag shows
+  head, chest, legs and boots stacked vertically left of the bag grid (Minecraft style). Equip by picking armor up and
+  dropping it on its own slot (`RaidIntents.WEAR_HELD`: the hand puts the piece back in its grid (bag or pouch), then
+  the swap starts from there, so pouch armor is worn too, #409; a pouch piece frees no bag room, so the replaced
+  piece needs a free bag spot, #409), or shift-click armor in the bag grid (`WEAR`, auto-swaps it into its slot).
+  Ctrl-click no longer equips anything.
+  On a pad, A on bag-grid armor does the same (#394): the timed swap starts and the bag closes. A refused swap keeps
+  the bag open, offline and networked: `RaidIntents.apply` closes the bag only when the swap starts, and the panel
+  sends no close of its own (#434).
+  Armor on the wrong slot does nothing, and a worn piece cannot be dragged out of a slot mid-raid (swapping in a
+  replacement is how it comes off). The swap stays timed (`Player.start_equip`, the same simulation path as meds). It takes `Player.EQUIP_TIME` = 2.5 s at 50% move speed.
   Taking damage, jumping, firing or a melee swing cancels it and keeps both pieces where they were. The swap happens
   only on completion: the new piece is worn and the replaced one goes into the bag, so soak and weight update then.
   A swap whose old piece cannot fit back in the bag is refused up front (and again at completion if the bag filled
@@ -620,15 +634,116 @@ The first economy sink (#74). Guns and armor share one model: each `ItemStack` s
 - **Saving**: guns write `dur` and `max_dur` in their grid rows like armor. Older saves have none and load at full
   durability, so the profile version is unchanged.
 
+## Weapon attachments (#380, grill Q61/Q65/Q71/Q72/Q74)
+
+Guns take attachments in up to three slots: **muzzle**, **optic** and **magazine**. The pistol has muzzle and
+magazine only; the SMG and rifle have all three (`ItemDef.attach_slots`). Each attachment is a 1x1 item made for one
+slot (`ItemDef.attach_slot`). Every number lives in one table, `Attachments.DEFS` (`scripts/weapons/attachments.gd`):
+
+| Item | Slot | kg, value | Effect while mounted | Trader | Blueprint |
+|---|---|---|---|---|---|
+| Extended Mag (`ext_mag`) | magazine | 0.3, 200 | magazine x1.5 rounded up (pistol 18, SMG 45, rifle 8); reload x1.15 | Lvl 5 | rare, 7 scrap |
+| Scope (`scope`) | optic | 0.3, 250 | camera lead 0.22 -> 0.40 of the cursor offset, cap 80 -> 160 px; stick aim point 80 -> 140 px | Lvl 6 | rare, 9 scrap |
+| Suppressor (`suppressor`) | muzzle | 0.4, 350 | mobs hear the shot at x0.5 range (scavenger 240, stalker 280, moth 200); damage x0.9; your own shot sound -8 dB | Lvl 7 | rare, 12 scrap |
+
+- **Stays on the gun.** A mounted attachment is recorded on the gun's stack (`ItemStack.attachments`, slot -> def) and
+  is in no grid; it adds its weight to the gun and its value to the extract XP (`Profile.bag_value`). Death, drops,
+  piles and looting move the gun itself, so a looter gets the gun with its attachments. Taking one off is a manual
+  action. Mounting takes the attachment out of its grid and removing makes a fresh item in one; `Attachments.attach` /
+  `detach` are the only places either happens, after a dry-run fit check, so an attachment always has exactly one owner
+  (a grid cell or a gun) and is never duplicated.
+- **Effective stats.** The gun in hand fights with `Attachments.effective(base, stack)`: `Player.equip` and `sync_guns`
+  rebuild a held gun when its attachments change and keep its magazine count. A bigger magazine never fills itself (a
+  "full" magazine is fixed at the old size first). Mob hearing reads `Player.shot_noise_mult()` and the camera reads
+  `Player.look_ahead_factor()` / `look_ahead_cap()`, all from the gun in hand. Grenades, footsteps and melee are unchanged.
+- **The raid swap.** Mounting, removing or replacing takes **3 s** (`Player.ATTACH_TIME`, `start_attach`), built like
+  the armor equip: no shooting, reload, med or throw while it runs, and it can't start during a reload, med, armor equip
+  or another swap. A fresh fire press, a jump or up press, damage or death cancels it with nothing changed; fire already
+  held when it started does not, and neither does a jump or up press in its first 0.15 s (`Player.ATTACH_JUMP_GRACE`:
+  pad A starts the swap and is also jump, and online that jump can reach the server a tick or two after the intent). No
+  movement penalty. On completion it checks everything again (the gun still in the bag, the attachment still in the very
+  grid it started in, room for what comes off) and applies in one step, or plays the cancel sound and changes nothing.
+  The attachment comes from the bag or the player's own secure pouch; one that has moved to any other grid by the end
+  (online, perhaps another player's pouch) is never pulled out of it. A replaced one goes to the bag. Removing an
+  extended mag from a gun whose magazine count is known puts the rounds above the smaller magazine in the bag as ammo;
+  with no room for them the removal is refused rather than lose a round. A magazine that still reads full (never fired
+  since it was loaded; the count is not saved, so every gun loads that way) spills nothing and stays full of the smaller
+  magazine, so remounting and reloading can never mint rounds. The HUD shows the equip ring (`attach_progress`) and the
+  sounds are the med ones.
+- **The raid intent.** The swap is `RaidIntents.ATTACH` `{gun, item, slot}` (item 0 = remove what is in the slot),
+  sent by `Looting.attach` with the bag open. It refuses a gun not in the bag (`NOT_OWNED`), a slot the gun lacks or an
+  attachment for another slot (`NOT_ATTACHABLE`), an empty slot to remove from or a busy actor (`STATE`), and a dead one.
+- **Online** the swap is a server-validated intent: the client sends `ATTACH` as input only; the server validates it on
+  its own avatar's session (`RaidIntents`, the same rules), runs and times the swap, rebuilds the gun's stats, and alone
+  decides what a suppressed shot lets mobs hear and how far a scope widens that avatar's sight (Networking, N13). The
+  client learns the swap from `OWN`: its busy bits gain `BUSY_ATTACH`, so its predicted avatar predicts no shot the
+  server would refuse (a fresh fire, jump or up press cancels the swap there, as on the server), and its bag mirror
+  shows the attachment mounted only once the server has applied it. The swap's progress is not mirrored, so there is no
+  ring online (as with the armor equip). Every stack entry carries the gun's mounted attachment ids, so a body's
+  `CONTENTS` and the own-bag mirror show them (protocol 16).
+- **Out of a raid** the stash screen mounts and removes **instantly** (`Profile.attach(gun, att)` /
+  `Profile.detach(gun, slot)`) on any profile grid, and saves. A removed attachment goes to the gun's own grid, else the
+  stash. Like crafting, these are not networked; a client mirror never calls them.
+- **No durability** (Q74): attachments never wear; only guns and armor do.
+- **Sell and salvage.** A gun is sold or salvaged **with its attachments** (#687, the owner overriding #380 O4: no
+  "remove attachments first" step). The trader pays the gun plus each mounted attachment at the attachment's own 40%
+  (`Profile.sell_price`, rounded down per attachment), in one sale. The workbench returns the gun's salvage plus each
+  attachment's own salvage recipe (3, 4 and 6 scrap), merged per material, so salvage never gives more than the parts are
+  worth (`Workbench.salvage_yield`). The stash price label and the salvage row preview show the combined value. Online
+  the server prices and applies it (the sell intent), the client never decides the value.
+- **Sources** (Q65): raid loot (each crate rolls a 4% chance, each vault crate and the captain's body 20%, from
+  `LootTable.ATTACHMENTS` weighted extended mag 3, scope 2, suppressor 1, the fill's last roll (after a vault crate's blueprint
+  roll) so every earlier seeded roll is unchanged; mob and scavenger guns never carry any), the three rare blueprints (Blueprints below) and
+  the trader at levels 5, 6 and 7.
+- **Saving.** A gun row gains `"att": ["scope", "ext_mag"]` (slot order). Older rows have none and load bare; an id
+  that is unknown, for a slot the gun lacks, or for a slot already filled is dropped. No profile version bump.
+- **UI (#380).** Three 24 px boxes, **MUZ, OPT, MAG**, show the **gun in focus**: the last gun the mouse or pad cursor
+  hovered in the bag (the stash screen: in any of its grids), otherwise the gun in hand (the stash: the first gun in the
+  loadout). The raid bag draws them under the four armor boxes; the stash screen beside the worn-armor slots. A slot the
+  gun lacks is drawn **crossed out** (the pistol's OPT box). A gun's cell draws a 1 px dot per mounted attachment, and
+  its tooltip lists "Muzzle: Suppressor" and so on. **Mount** by dropping a held attachment on its box or on the gun's
+  cell, or by shift-clicking an attachment (it goes to the gun in focus, into its own slot; one that fits nowhere
+  quick-moves as before). A drop on the wrong box or on a gun without that slot is refused and the hand keeps the
+  attachment. In the raid bag a drop that does fit puts the attachment back in its grid before ATTACH is sent, so a
+  swap that is then refused (a busy player, no room for the one it replaces; online the server's refusal arrives later)
+  leaves the attachment in the bag or pouch, not in the hand. **Remove** by clicking a filled box with an empty hand. In
+  a raid each gesture sends ATTACH, so it is the 3 s swap. A started swap closes the bag, as armor does: `RaidIntents.apply`
+  closes it only when the swap starts, so a refused one (offline or networked) keeps it open and the panel sends no
+  close of its own (#444); on the stash
+  screen it is instant (`Profile.attach` / `detach`; a removal with no room says "No room: make space first").
+  **Pad, raid bag:** A on an attachment in the bag grid mounts it on the gun in focus (the cursor resting on a gun
+  focuses it). Left off the bag grid's first column moves the cursor onto the three boxes; Up and Down walk them, and
+  Right or B returns to the grid. A on a filled box starts the removal swap and closes the bag, as a click does; A on an
+  empty box does nothing. **Pad, stash screen:** the three boxes take focus like the armor boxes (right of the last
+  armor box, left of the pouch, Down to the exit). A on a filled box removes instantly; A on an attachment in a grid
+  mounts it on the gun in focus, as shift-click does (one that fits no gun in focus moves as before). The bag hints
+  gain "attach" ("drop on gun: attach", pad "pouch/attach"); the stash hints gain "On gun: attach" (keyboard) and
+  "move, wear, attach" (pad). **A fitted gun sells and salvages with its attachments (#687):**
+  the grid cell shows the combined price and the Workbench salvage row lists the combined yield. The trader's 11 stock rows use a 19 px
+  pitch and the repair section lists 3 rows, so everything stays on the 640x360 screen.
+
 ## Risk and progression
 
-- **Persistence (local, #33)**: `Profile` (`scripts/meta/profile.gd`) holds the **stash** (10x8), **loadout** (10x6, the
+- **Stash upgrades (#688, grill Q25/Q29):** the stash starts at 10x8 and has three paid tiers of +2 rows, bought in
+  order: tier 1 to 10x10 for 1000 cr + 3 alien alloy, tier 2 to 10x12 for 2500 cr + 6, tier 3 to 10x14 for 5000 cr + 10.
+  The alloy is taken from the stash itself (not the loadout or pouch). The button sits under the stash grid on the
+  stash screen (the home station's screen), shows the next tier's size and cost, and is disabled with a reason line
+  ("Need 400 more cr and 3 more alloy") while credits or alloy are short; a pad reaches it from the stash grid's
+  bottom edge. The tier is saved on the profile (`stash_tier`, no version bump; a save without it is tier 0) and
+  `Profile.stash_size()` is the only place a stash size is read. Online it is a server intent (`upgrade_stash`,
+  no fields): the server validates, charges and resizes, and the stash-cell bounds check in `NetIntent.decode` uses the
+  player's server-side tier, never a size the client names. The stash screen shows at most 8 rows of the stash and
+  scrolls (mouse wheel, pad cursor) beyond that, so the screen layout stays inside 640x360 at 10x14. Alien alloy
+  does not stack and takes a 2x2 cell block, so the 10 alloy of tier 3 fill 40 of the 120 cells a 10x12 stash has (cut
+  from 5/10/20 on #710: 20 alloy filled 80 of those 120 cells).
+
+- **Persistence (local, #33)**: `Profile` (`scripts/meta/profile.gd`) holds the **stash** (10x8 at tier 0, up to 10x14 with paid upgrades, see Stash upgrades below), **loadout** (10x6, the
   raid inventory) and **secure pouch** (2x2), all `Inventory` grids, saved to `user://profile.json` with `version: 2` (v1 files migrate on load, keeping the stash, and gain the starting credits).
-  **Extract** moves the loadout and pouch into the stash (anything that doesn't fit stays put); **death or MIA** clears
+  **Extract** moves the loadout and pouch into the stash. Anything that doesn't fit is **reconciled on the raid result screen** (#689, below), never carried silently into the next raid; **death or MIA** clears
   the loadout and keeps the pouch. A new profile has an empty stash. After a raid result, R opens the stash screen
-  (click holds a stack, shift-click quick-moves stash/loadout, ctrl-click the pouch, see Stack splitting under Inventory; while the guided first raid is pending, or in debug builds, Enter or Start Raid begins the next raid). With no gun
-  (pistol, rifle, smg) in the loadout a **free kit** (pistol + 24 ammo, stand-in for the scav run) is issued. The stash
+  (click holds a stack, shift-click quick-moves stash/loadout, ctrl-click the pouch, see Stack splitting under Inventory; while the guided first raid is pending, or in debug builds, Enter or Start Raid begins the next raid). A **scav kit** (#335, see Scav run under Risk and progression) is issued only to a broke player (#419: no gun (pistol, rifle, smg) in the loadout or stash, and credits under the cheapest gun's buy price) once the scav cooldown has run out. The stash
   screen reads "Guns in your loadout are the guns you raid with." beside Start Raid (#59).
+  **Stash full on extract (#689)**: when an extract cannot fit everything, `Profile.apply_extract` leaves the overflow in the loadout/pouch and sets the saved `overflow_pending` flag. The result screen then shows a **reconcile** step (`ReconcileView`, inside `RaidSummary`): the stash grid (scrolls past 8 rows) beside the list of items that did not fit. The player keeps an overflow stack (it goes into the stash if it fits whole, else "No room"), drops a stash or overflow stack for good to make room, or leaves everything remaining behind (gone, like an item dropped in the raid). Continue is off, and no key or button leaves, until nothing is left in the loadout/pouch. Keep and drop are one rule each in `Profile` (`keep_overflow`, `discard_item`, `settle_overflow`); nothing sells during reconcile. Mouse: left-click an overflow row keeps, right-click drops. Keyboard: arrows, Enter keeps, X drops, L leaves all behind. Pad: D-pad, A keeps, Y drops, X leaves all behind. With no overflow the result screen is unchanged. Quitting or disconnecting mid-reconcile leaves the rest behind on the next load (`resolve_abandoned_raid`), so overflow never rides into a raid. Online the server computes the overflow and the client sends `keep`, `discard` and `leave_overflow` intents; while overflow is pending the server accepts only those (no sell, move or buy) and the client shows only the profile the server pushes back. A raid from space that unloads into the hold (D1) is unchanged: its leftovers stay in the bag.
   **Hub no-raid (#199)**: once the guided first raid is done, the hub stash has no Start Raid button and Enter does
   nothing; raids start only by docking at a derelict, and Undock is the way out. The direct start stays for the guided
   first raid (tutorial pending, including Replay tutorial) and in debug builds (DebugGate.on()).
@@ -638,7 +753,9 @@ The first economy sink (#74). Guns and armor share one model: each `ItemStack` s
   profile existed, otherwise goes straight into a raid with the free kit. Esc on the stash screen opens the pause menu. There is
   no quit-save; the flag is the whole mechanism, and the missing flag = false.
 - **Raid summary (#139)**: when a raid ends, `RaidSummary` (`scripts/raid/raid_summary.gd`) replaces the old text
-  overlay. It only displays a `RaidStats` (`scripts/raid/raid_stats.gd`, `Raid.stats`), which `Raid` fills in the
+  overlay. One Continue button leaves it; Enter, Space, Esc and plain R also continue, and so do Start, A and B on a
+  pad, with the hint under the button following the active device (#344). The summary only displays a `RaidStats`
+  (`scripts/raid/raid_stats.gd`, `Raid.stats`), which `Raid` fills in the
   simulation from `register_kill(xp, mob)`, the player's `damaged`/`died` and `_end`; all numbers and wording live in
   `RaidStats`. **Extract**: EXTRACTED, raid time, kills by mob type, "Exited via <zone>, <kind>, with mm:ss left"
   (`record_exit`; it replaces the old `Raid.result_detail()`), XP gained and "Level up! Now Lvl N", then the items brought
@@ -721,7 +838,39 @@ The first economy sink (#74). Guns and armor share one model: each `ItemStack` s
   the `Player` simulation.
 - **One re-insert per raid**: with ≥10 min left you can drop back into the same raid on your scav kit (uses its
   cooldown). Your body is marked only on your map. Allies may also loot your body, extract and hand it back in the hub.
-- **Scav run**: free random cheap loadout on a ~15 min cooldown, so a broke player can always play.
+- **Scav run**: free random cheap loadout on a ~15 min cooldown, only for a truly broke player, so a broke player can always play.
+  Built (#335): `Profile.begin_raid(seed)` issues one random kit from the table in `scripts/meta/scav_kits.gd` (pistol + 24
+  ammo; pistol + 12 ammo + bandage; pistol + 24 ammo + battery; each worth under 200 cr at the trader's sell price) when the
+  player is broke and the cooldown is clear, then sets `scav_ready_at = now + 900 s` (saved as `scav_ready_at`, unix
+  seconds; a save without it is ready). Within the cooldown and with no gun the raid starts with what the loadout holds
+  (possibly nothing, the `NO GUN` state). The first raid of a new profile (guided raid, tutorial not done) always gets a kit.
+  Broke rule (#419, Q85b): broke = no gun (`GUN_IDS`) in the loadout or the stash AND `credits` below the cheapest gun's trader buy
+  price (`Profile.cheapest_gun_price()`, derived from the buy table, 200 cr today). A player with a stash gun or enough credits
+  gets no kit, the cooldown does not start and `free_kit_issued` stays false. The decision lives in `Profile.begin_raid`.
+  Fix (#408): `begin_raid` runs only when a raid actually starts (Start Raid / Enter on the stash, docking at a derelict, the
+  first-launch raid, and the #269 dev-join raid from the stash button or the space map F7), never when the stash screen
+  opens, so looking at the stash and quitting costs no kit and no cooldown. There is no "Free kit issued" toast: the scene
+  changes in the same frame, and the loadout shows the kit on arrival.
+  A kit that does not fit the loadout is not issued at all. `scav_seconds_left(now)` reads the timer. The pick is seeded by the caller, never the global RNG.
+  UI (#336, `scripts/meta/scav_ui.gd`, presentation only; every value comes from `Profile`, whose injectable clock tests advance): the stash
+  screen shows one 8 px line at (270, 340) beside Start Raid / Undock when the loadout has no gun: "Scav kit ready" (cooldown clear) or
+  "Scav kit in m:ss" (rounded up, refreshed at most once a second while the screen is open, and at once when the loadout or stash
+  changes); nothing with a gun in the loadout. It also shows nothing when the player is not broke (a stash gun or credits for a gun,
+  #419), since no kit would be issued and "ready" would mislead. With the cooldown clear but no room for the kit it reads "Loadout full:
+  no room for a scav kit". "Ready" comes from `Profile.can_issue_scav_kit()`, the same rule `begin_raid` uses, so the screen and the
+  issue cannot disagree. Raid start shows one fading HUD line on its own row (y 104, its own `HintFeed`, clear of the objective hint):
+  "Scav kit issued: <kit name>" when that `begin_raid` issued a kit, or "No gun. Scav kit in m:ss." when the raid starts unarmed on
+  cooldown for a broke player; never when starting with a gun. The line is one-shot per `begin_raid`
+  (`Profile.take_scav_start_notice()`), so a restart without a new `begin_raid` shows nothing. (There is no stash toast, since the
+  scene changes in the same frame as the issue; the HUD line is the issued-kit notice.)
+  Scav issue (#420, Q85b): every stack a kit issues carries `ItemStack.scav`. A marked stack sells for 0 at the trader
+  (`Profile.sell_price`), cannot be salvaged (`Workbench.salvage_yield` is empty, so `salvage_status` says not salvageable
+  and `salvageable()` omits it), never merges with an unmarked stack of the same item, and keeps the mark through extract,
+  quick-move, splits and save/load (saved as `"scav": true` only when set; older saves load unmarked, no version bump).
+  Using it (firing, healing, battery) is unchanged. The tooltip adds "Scav issue" and shows Value 0. Only `ScavKits.stacks`
+  sets the mark, inside the server-side `Profile`; `ScavKits.value` still measures the unmarked trader value. The raid wire
+  (`NetLoot.stack_entry`) does not carry it, like perk and durability for non-armor: sell and salvage run on the server's
+  profile, and a client mirror never sells or salvages, so `PROTOCOL_VERSION` is unchanged. The future market board reuses the mark.
 - Inventory: **light Tetris**. A grid with a few shapes (1×1 ammo/meds, 1×2 pistols/materials, 2×2 bulky materials,
   1×4 rifles); quick-move while in a raid, drag/rotate in the stash. The data model is a real grid from day one.
 - **Stack splitting** (#179, Minecraft-style, on every item grid: stash, loadout, pouch, the raid bag and loot containers).
@@ -729,7 +878,7 @@ The first economy sink (#74). Guns and armor share one model: each `ItemStack` s
   is swapped into the hand; the same item merges up to its stack limit and the rest stays held). **Right click** picks
   up half the stack, rounded up, or places one item from the held stack (onto an empty cell or a same-item stack with
   room); a 1-item stack or a non-stackable item behaves exactly like a left click. **Shift-click** quick-moves the stack
-  (stash <-> loadout, wearing armor; pouch -> stash; in a raid bag <-> pouch, container <-> you); **ctrl-click** in the
+  (stash <-> loadout, wearing armor; pouch -> stash; in a raid bag <-> pouch, or wears armor into its slot (#309); container <-> you); **ctrl-click** in the
   stash moves it to the pouch; in the bag **shift+right-click** drops it. **Drag-painting** with a held stack: left-drag
   spreads it evenly over the empty or same-item cells crossed (the remainder stays held), right-drag drops one in each;
   cells holding another item are skipped. Every gesture is a `StackCursor` call (`scripts/inventory/stack_cursor.gd`)
@@ -739,11 +888,15 @@ The first economy sink (#74). Guns and armor share one model: each `ItemStack` s
   player's feet as a pile through `Looting.drop_loose`, never discarded). The hold is also released when the panel leaves
   the tree and on extraction or death (`Looting.release_hold`). In a raid every gesture goes through `Looting.hold_click` /
   `hold_paint`, which refuse grids the player cannot reach. Anything that saves the profile (quick-move, sell, buy,
-  repair, armor) releases the held stack first, so a saved file never lacks it. A plain click on armor still wears it. The pad keeps A = quick-move (controller slot management belongs to #82).
+  repair, armor) releases the held stack first, so a saved file never lacks it. A plain click on armor still wears it.
+  On the pad, A on bag-grid armor wears it (#394) and A = quick-move otherwise; the rest of controller slot management
+  belongs to #82.
 - Bulky **materials** are only usable at **hub benches** (gunsmith, armory, workshop; benches upgrade too). Gear has
-  upgrade levels +1 to +5 and mod slots (scope, mag, barrel). Upgraded gear is lost on death like anything else.
+  upgrade levels +1 to +5. Weapon mods are attachments: muzzle, optic and magazine, with only muzzle and magazine
+  on pistols (grill Q65; see Weapon attachments). Upgraded gear is lost on death like anything else.
 - **Account XP** unlocks horizontal things only: trader tiers, bench upgrades, recipes, small perks. Never raw HP or damage.
-- NPC traders only. Player trading waits for a deliberate design (duping, real-money trading).
+- **Player trading** (grill round 12): direct face-to-face trade at the hub first, then a market board that takes a
+  fee. Not built yet; until then the NPC traders are the only buyers and sellers.
 
 ## Overworld (planned)
 
@@ -781,6 +934,20 @@ it without asking the owner. Tone: gritty, scary raids and scrappy, funny towns.
 
 - Hull stats: hull/shield, hold grid, speed, hardpoints, fuel. Ships are bought with credits.
 - Modules go in typed slots by category (weapon, defense, utility, cargo, crew) and size, so a freighter can't mount big guns.
+- **Roster (#416, data only):** starter shuttle (4-jet, small hold, 2 module slots), hauler (4-jet, big hold, slow, 4
+  slots), interceptor (rotate_thrust, fast, tiny hold, 1 slot), gunship (4-jet, heavy, medium hold, 3 slots, 3 turret
+  seats including the pilot's). Hold size runs hauler > gunship > starter > interceptor; weight is above 1.0 for hauler
+  and gunship and below 1.0 for the interceptor. The numbers in `ShipData` (hold sizes, weights) are placeholders until
+  the owner sets them (#1); tests assert only the ordering and the slot counts.
+- **Ship prices and buying, first pass (TM draft, 2026-11-27):** the starter shuttle is free (Q67). The others are
+  bought with credits: interceptor 3500, hauler 5000, gunship 7500. These sit between the stash upgrades (1000 to
+  5000) and the rest of the economy (rifle 700, alien alloy 600), so a first ship is a few good raids' savings.
+  A ship is only sold once its faction's standing reaches Respected (Factions and standing), and the faction's
+  standing discount applies (3% to 15%). It is bought at the home hangar and moves into it, owned by that player. One ship
+  is active at a time. Trading a ship in pays 40% of its price (Q27). Losing the ship gives the free shuttle (Ships above).
+  The server validates standing and credits and charges; no client decides the purchase.
+  The pure price, standing gate and trade-in rules are built in `scripts/overworld/ship_prices.gd` (#707); buying, UI and
+  hangar wiring are not.
 - Module ideas: crafting, passenger cabin, solar, fuel efficiency, shielded hold (hides contraband).
 
 ### Fuel
@@ -802,6 +969,11 @@ it without asking the owner. Tone: gritty, scary raids and scrappy, funny towns.
 - **Length:** 8-15 min, hard cap near 20 (then MIA). Boss raids last 25-35 min.
 - **Planet card:** danger and faction, a time estimate, ships in orbit, contracts, your extract count, your own notes.
   Active events show here.
+  Slice 1 (#414): the sector map (M) lists, under each derelict, "Extracted N times" and "Raid: 8-15 min". The count
+  is saved per derelict dock id in `profile.json` (`extracts`, no version bump; older saves load with 0). An extract
+  from a raid started by docking at a derelict adds 1; death, MIA, the guided first raid and debug direct-starts do
+  not. The time is the design's 8-15 min for every derelict (a placeholder until per-planet values, #1). Danger,
+  faction, ships in orbit, contracts and notes are not built yet.
 - **Live instances:** about 6 players each. You join one with room and at least 8 min left, otherwise a new one starts.
   Late joiners land in a picked-over map with stirred-up mobs. Needs the server (#36).
 - **Extract kinds:** always-open, conditional, paid smuggler, and a shared one-shot. Some stay hidden until found.
@@ -836,6 +1008,9 @@ it without asking the owner. Tone: gritty, scary raids and scrappy, funny towns.
 - Streets: bar or speakeasy (Star Wars cantina vibe), shops, contract board, dock.
 - Friendly towns add a clinic. Lawless towns add a fence, a smuggler and a fight pit.
 - **Lawless towns:** GTA-style. No guards, so fights are allowed and theft is possible. Each has a few trusted vendors.
+- **Dying in a lawless town (grill round 18, Q42):** it costs only what you carry on foot, not the hold or the stash.
+  You respawn in the ship medbay with a credit bill.
+- **Theft (grill round 18, Q43):** theft only from NPC shops and stalls; no pickpocketing players.
 
 ### Economy (credits, barter, drifting prices, sinks, durability)
 
@@ -843,7 +1018,103 @@ it without asking the owner. Tone: gritty, scary raids and scrappy, funny towns.
 - Prices drift by planet and by supply.
 - Trader and XP already have tickets: #44 (trader), #53 (XP).
 - **Durability:** light durability on guns (#99) and armor (#14). Trader repairs cost credits and slowly lower max durability (5% of the original per repair, floor 50%).
-- **Credit sinks:** repairs, fuel, insurance, docking fees and bribes.
+- **Credit sinks (EA, grill Q25):** market fee, repairs, fuel and stash upgrades (1000, 2500 and 5000 cr, plus 3, 6 and 10 alien
+  alloy; see Stash upgrades under Risk and progression). No insurance in EA (grill Q22);
+  insurance and bribes come later. **Docking fees** are a small extra sink, first pass (TM draft, 2026-11-27; the pure rules are built in
+  `scripts/meta/docking_fees.gd`, #703, with no UI, save or Sector wiring yet): the
+  friendly town charges 20 cr per dock, the lawless town 30 cr, and the hub and home docks are free. Free Traders get
+  cheaper docking (grill Q67); the discount by tier is under Factions and standing. Because Q25 leaves docking out of
+  the EA sink list, the owner may zero these fees without touching anything else.
+- **Economy scale (reference for the first-pass numbers below):** a full tank of fuel is 100 cr (`ShipState.FUEL_PRICE`
+  is 1 cr per unit); the pistol costs 200 cr, the SMG 450 and the rifle 700; alien alloy is worth 600; the trader buys
+  at 40% of value; the stash upgrade tiers cost 1000, 2500 and 5000 cr plus 3, 6 and 10 alien alloy (#688, cut on #710).
+- Market board, regional goods, the EA place list and crafted parts: see the sections below (grill Q77-Q84).
+
+### Market board (Planned, not built; epic #74, boards live at hubs and towns, #72/#73)
+
+Source: grill round 12 (R12), Q25, Q77, Q79.
+
+- **Order (R12):** direct face-to-face trade at the hub comes first; the market board comes after it and takes a fee (a
+  credit sink; Q25 lists the market fee as an EA sink).
+- **Fee and limits (Q77):** the seller pays a 10% fee; each player has at most 10 listings; a listing expires after 48 h
+  and goes back to the stash.
+- **Free Trader standing (Q77):** lowers the fee by up to 5%. (How that scales by tier is below.)
+- **One board per hub (Q79):** each hub has its own market board, with regional prices (hauler trade routes).
+
+**First pass (TM draft, 2026-11-27)**, for the owner to tune after playtesting:
+
+- **Fee by Free Trader tier:** the 5% in Q77 is read as percentage points off the 10% fee, at Honored. The seller's fee
+  is: Unknown 10%, Known 9%, Trusted 8%, Respected 7%, Honored 5%. The fee is rounded up to a whole credit, at least
+  1 cr, and is charged when the listing sells (an expired listing costs nothing). The table and the fee rule are in code: `MarketBoard.fee_for_tier(listing, tier)` and
+  `MarketBoard.FEE_PERCENT_BY_TIER` (#704); wiring it into a sale is later server work.
+- **Buyer:** the buyer pays the listed price and no fee, so the fee is the only sink on a sale.
+- **Listed items:** a listed item leaves the stash while it is up (held by the board) and returns to the stash on
+  expiry or cancel. The server holds it and settles the sale; no client decides the price or the transfer.
+- **Standing from trade:** see Factions and standing (Free Traders).
+
+### Regional goods and NPC prices (Pure rules built #705; trading UI, server dip state and items planned; epic #74)
+
+Source: grill Q27, Q80, Q81.
+
+- **Built (Q27, #237):** NPCs sell basics at fixed prices and buy anything at about 40% of value (a price floor). This
+  is the existing trader (see Economy above).
+- **Regional goods (Q80):** hubs and towns trade a handful of NPC goods: ore, fuel cells, medical supplies and alien
+  artifacts. Each is cheap where it is produced and dear elsewhere.
+- **Price dips (Q81):** heavy selling dips a good's local price; it recovers over a few hours.
+
+**First pass (TM draft, 2026-11-27)**, for the owner to tune after playtesting:
+
+- **Base price and producer:** each good has a base price. Where it is produced it sells for 70% of base; everywhere
+  else it costs 130% of base.
+
+  | Good | Base | Produced at |
+  | --- | --- | --- |
+  | Fuel cells | 25 cr | Central hub |
+  | Ore | 40 cr | Lawless town (and a mining colony, if Q84 adds one) |
+  | Medical supplies | 60 cr | Friendly town |
+  | Alien artifacts | 400 cr | Lawless town |
+
+- **Buying and selling:** an NPC sells a regional good at the local price and buys it at 90% of the local price. This is
+  an exception to Q27's 40%: the 40% floor applies to loot items, and a trade good bought at 70% and sold elsewhere at
+  130% x 90% = 117% of base gives a hauler about a 67% margin on a full route. The 10% spread plus dips keep it from
+  being free money.
+- **Dips (Q81):** each unit sold drops that good's local price by 2% of base, to a floor of 50% of base; it recovers
+  at 10% of base per hour, so a full dip heals in about 5 hours ("a few hours").
+- **Built (#705):** the pure rules above live in `scripts/meta/regional_goods.gd` (`RegionalGoods`: `local_price`, `buy_price` rounded up, `sell_price` rounded down, `dip_after_sale`, `dip_recovered`; integer credits, min 1). Not built: any UI, the server-held dip state, and the items.
+- **Carried in the ship hold:** yes. Regional goods are ordinary stackable hold items (ore and fuel cells 1x1, medical
+  supplies 1x1, an alien artifact 2x2), so the hold size is the hauler's cargo limit and losing the ship loses them.
+
+### EA place list (Planned, not built; epics #72 hub, #73 towns)
+
+Source: grill Q82, Q83, Q84 (round 26 is still open).
+
+- **Central hub station (Q82/Q83):** Free Traders, safe, home docks, where you start. It has its own market board.
+- **Friendly town planet (Q82/Q83):** the Authority; bounties and payoffs, and a clinic. It has its own market board.
+- **Lawless town planet (Q82/Q83):** the Pirates; a fence, a smuggler and a fight pit. It has its own market board.
+- **Open (Q84, round 26 not finished):** the owner wants more places than the hub and two towns (Q83: 1-3 more planets),
+  and at least more derelicts. Proposed so far, none decided: a mining colony (neutral trade), an infested colony ship,
+  a wrecked freighter and a dead research station. Next in the grill: grow the derelict list (for example a surface
+  crash site, more variants). The grill is paused, so the final EA place count is **not decided**.
+
+**Not decided:** the final list and count of EA places beyond the hub and two towns (Q84 open); which places get which
+derelict type.
+
+### Crafted parts (Q61; attachments built #380, ship modules planned, epic #77)
+
+Source: grill Q61; blueprint sourcing is the built #397 text under Blueprints below.
+
+- **Parts (Q61):** weapon attachments (scope, extended mag, suppressor; built, #380, see Weapon attachments) and ship
+  modules (hold expander, fuel tank, shielded hold), all made from blueprints.
+- **Rare blueprints (#397):** they come only from the locked loot room (Blueprints below; this replaces Q62's rare
+  sources, grill round 28).
+
+**Ship crafting module, first pass (TM draft, 2026-11-27):** it makes only the five consumable recipes of the hub
+workbench (see Crafting): ammo, bandage, medkit, frag and the alloy medkits. It cannot make weapon attachments or ship
+modules; those stay at the hub workbench, so blueprints keep their reason to go home. It uses the same recipes and costs as
+the workbench, and takes its scrap and alloy from the ship's hold. The pure rules are built (#722,
+`scripts/meta/ship_crafting.gd`); the module's UI and install flow are not.
+
+**Not decided:** recipes and costs for the parts themselves (hold expander, fuel tank, shielded hold, bounty tracker).
 
 ### Reputation (witness-based, no morality meter)
 
@@ -855,24 +1126,145 @@ it without asking the owner. Tone: gritty, scary raids and scrappy, funny towns.
 
 ### Bounties
 
-- NPC hunters scale with the bounty. Player bounties come later.
-- Attacking a player flags you Wanted (see Multiplayer and PvP).
+- NPC hunters scale with the bounty. Player-placed bounties are in EA (grill Q57, Q63).
+- Attacking a player in a town or space safe zone flags you Wanted; a raid kill is not a crime (grill Q14; see Player
+  bounties and Wanted below).
 
 ### Contraband
 
 - Friendly docks scan your hold. A shielded-hold module hides it.
 
+### Factions and standing (Planned, not built; epic #75, ship unlocks #71)
+
+Source: grill Q58, Q59, Q67, Q70, Q75. Nothing here is built.
+
+The decided data (factions, tiers, rivals, unlock table) lives in `scripts/meta/factions.gd`; standing points, tier thresholds and the tier-to-unlock mapping have first-pass values below (TM draft, 2026-11-27). The pure rules for points, tiers, discount, rival loss and market-sale standing are built in `scripts/meta/standing.gd` (#706). Standing is now stored per faction in the server-owned profile (`Profile.standing`, `add_standing` applies a gain and the rival loss, #720; saved, never decays); nothing calls it yet.
+
+- **Three factions (Q58):** the Authority (polices safe sectors, refuses docking to Wanted players), Free Traders (hubs,
+  contracts) and Pirate clans (lawless sectors, fences).
+- **No morality meter (Q58):** standing comes from business and contracts, never a good/evil meter. It is also separate
+  from witness-based crime (see Reputation above).
+- **Five tiers per faction (Q70):** Unknown, Known, Trusted, Respected, Honored. Unlocks come at Trusted, Respected and
+  Honored.
+- **Rivals (Q70):** the Authority and the Pirate clans are rivals; working for one slightly lowers standing with the
+  other. The Free Traders are neutral.
+- **Standing never decays (Q75):** it changes only through what you do.
+- **What standing does (Q59):** better contracts, discounts of up to 15%, and several unique ships and blueprints per
+  faction. Low standing means worse prices and fewer contracts, never being hunted.
+- **Unlocks (Q67):**
+
+  | Faction | Unlocks |
+  | --- | --- |
+  | Authority | Gunship, bounty-tracker module (shows Wanted players nearby), armor blueprint |
+  | Free Traders | Hauler, hold-expander blueprint, cheaper docking |
+  | Pirate clans | Interceptor, shielded-hold module, suppressor blueprint |
+
+  The starter shuttle is free for everyone (Q67).
+
+**First pass (TM draft, 2026-11-27)**, for the owner to tune after playtesting. These fill the numbers that used to
+stay with #1:
+
+- **Tier thresholds (Q70):** standing points per faction: Unknown 0, Known 100, Trusted 500, Respected 1500, Honored
+  4000. At the contract rewards (Contracts section, +40 to +100 each) Known takes about 2-3 contracts and Honored
+  about 60-80.
+- **Standing per action:** a contract gives the standing in the Contracts table. An NPC pirate kill in a raid or
+  in space gives the Authority +5 (clans get nothing from it). For Free Traders, each sale on the market board gives +1
+  per 100 cr of sale price, at most +10 per sale. Standing stays business-only (Q58).
+- **Rival loss (Q70, "slightly"):** the rival of the faction you gain with loses 10% of the points you gained, rounded
+  down, never below 0. Free Traders have no rival.
+- **Unlock tier (Q70, Q67):** Trusted: the blueprint (armor for the Authority, hold expander for Free Traders,
+  suppressor for the Pirate clans). Respected: the ship (gunship, hauler, interceptor). Honored: the module or perk
+  (bounty tracker, free docking, shielded hold).
+- **Price discount (Q59, up to 15%):** Unknown 0%, Known 3%, Trusted 6%, Respected 10%, Honored 15%, on that
+  faction's trader and ship prices.
+- **Cheaper docking (Q67):** Free Trader tier takes this off the docking fee at any dock: Unknown 0%, Known 10%,
+  Trusted 25%, Respected 50%, Honored 100% (free). The discounted fee rounds up to a whole credit. Pure rules built
+  (`DockingFees.fee`, #703); not yet charged anywhere.
+
+### Player bounties and Wanted (Planned, not built; epic #75, with #70)
+
+Source: grill Q14, Q44, Q57, Q63.
+
+- **Where Wanted applies (Q14):** raids are PvPvE and raid kills are not crimes. Wanted and witness rules apply only in
+  towns and space safe zones. Party/alliance friendly fire is off (Q14).
+- **Witnesses (Q44):** only NPCs are witnesses.
+- **Placing a bounty (Q57):** when a Wanted player kills you, you can put credits on their head. You cannot collect on
+  your own party member.
+- **Payout (Q57):** a bounty pays out only after it has been up for 10 minutes.
+- **Lifetime (Q63):** a bounty stays up until it is collected, or until the target pays it off at an Authority station
+  for the bounty amount plus 25% (a credit sink).
+- **Authority (Q58):** refuses docking to Wanted players.
+- **Built so far (#534):** only the pure rules (10-minute payout delay, party exclusion, payoff cost) exist, in `scripts/meta/bounties.gd`. The Wanted flag, board, payouts and persistence are not built.
+
+**Not decided:** what sets or ends the Wanted flag in the new model beyond "attacking a player in a town or safe zone"
+(older grill text, round 1, says attacking a player flags you Wanted; Q14 narrows where); the minimum or maximum bounty
+amount; whether NPC hunters (Bounties above) and player bounties stack.
+
+### Contracts (Planned, not built; epic #76)
+
+Source: grill Q45, Q47, Q76, Q78, rounds 4-5.
+
+- **Where (rounds 4-5):** contracts come from the hub board and from towns.
+- **EA kinds (Q76):** fetch, kill (a boss or an NPC pirate), timed delivery (a hauler job) and bounty. This is a starting
+  set, not a cap; new kinds can be added later (Q76, Q45).
+- **Later, not EA (Q76):** smuggling and passenger contracts come after EA.
+- **Party rewards (Q78):** every member gets full XP and standing; credits are split evenly.
+- **No dailies (Q47):** no login rewards or daily quests; the board refreshes itself.
+- **Player card (grill round 18, Q46):** keep the player card uncluttered. Show at most one highlight (e.g. the best solo
+  feat), with full records behind a click.
+
+**Rewards, first pass (TM draft, 2026-11-27):** credits per contract; standing is in the Factions section.
+
+| Kind | Credits | Standing |
+| --- | --- | --- |
+| Fetch | 150 | +40 |
+| Kill, NPC pirate | 250 | +50 |
+| Kill, boss | 600 | +100 |
+| Timed delivery (hauler) | 300 | +60 |
+| Bounty | the bounty amount | +40 |
+
+Standing goes to the faction that posted the contract. A party splits credits and gets full standing (Q78).
+
+**Not decided:** board refresh timing; whether Q46's solo bonus (about +25%
+credits and XP, round 18) still applies alongside Q78's split; whether Q45's "contraband haul pays more" survives now that
+smuggling is post-EA.
+
+### Escape pods and the hold (Planned, not built; epic #71)
+
+Source: grill Q68, Q69, Q73.
+
+- **Ship destroyed (Q68):** everyone aboard ejects in escape pods that drift to the nearest safe hub. They keep their
+  personal gear; only the ship and its hold are lost.
+- **Flight home (Q73):** about 60 s in real time, skippable in safe sectors.
+- **Lawless sectors (Q68, Q73):** pods can be shot down and hunted there, which costs the victim their personal gear.
+- **Hold ownership (Q69):** the hold belongs to the ship owner. Each crew member gets a locked hold tab that the owner
+  cannot take from.
+
+**First pass (TM draft, 2026-11-27):**
+
+- **Crew hold tab:** a fixed 4x3 grid (12 cells) per crew member, in addition to the ship's hold, so it never shrinks the
+  owner's hold. It stays locked to its crew member (Q69).
+- **Shot-down pod:** the victim's personal gear drops as lootable loot at the pod's wreck, so the hunter can take it; it
+  is not destroyed. Attachments stay on a dropped gun (Q71). This matches Q68's "costs personal gear" and keeps hunting
+  worth something. The server spawns the drop and decides who loots it.
+
+**Not decided:** what "skippable" looks like in play (Q73 gives only the word).
+
 ### Crew
 
 - Ship roles (gunner, engineer, medic), not raid followers.
-- Passenger and smuggling contracts come first. Raid-following allies come later, if ever.
+- EA contracts are fetch, kill, timed delivery and bounty (a starting set, not a cap); smuggling and passenger
+  contracts come after EA (grill Q76).
+  Raid-following allies come later, if ever.
 
 ### Crafting
 
 - Scrap and alien alloy become ammo, meds and parts, at the hub workbench or a ship crafting module.
-- **Decided (slice 1, #126):** five recipes, below. Parts and ship crafting modules are still **Open**.
+- **Decided (slice 1, #126):** five recipes, below.
   - 2 scrap -> 60 ammo; 2 scrap -> 1 bandage; 3 bandage + 1 scrap -> 1 medkit; 3 scrap -> 1 frag; 1 alien alloy -> 3 medkits.
-  - **Open:** parts, and what a ship crafting module can make.
+  - **Decided (grill Q61):** parts are weapon attachments (done, #380) and ship modules, both made from blueprints.
+  - **First pass (TM draft, 2026-11-27):** the ship crafting module makes only these five consumable recipes (see
+    Crafted parts); attachments and ship modules need the hub workbench.
 
 ### Progression
 
@@ -883,7 +1275,7 @@ it without asking the owner. Tone: gritty, scary raids and scrappy, funny towns.
   - **Levels**: level N needs 100 x N XP to reach level N+1; no level cap (#158: the number keeps climbing, so a player can show off a big level). Rewards stop at level 20 (`Profile.REWARD_MAX_LEVEL`, `reward_level()`); past it a level is only the number, never fair-fight power. Old saves clamped at the former cap of 10 keep their XP and level. Stored XP is bounded at the level-9999 threshold (`Profile.MAX_XP`, a sanity bound against corrupt saves, not a design cap); `level_for_xp` is closed form.
     Saved in the profile as `xp`. **Old-save migration (#100)**: profile version 3; loading a v1 or v2 save grants XP equal to 10% of its stash value (never lowering existing XP), saved at once so it happens once.
   - **Unlocks**: each level unlocks trader stock tiers. Level 1: pistol, ammo, bandage, battery. Level 2: SMG, frag. Level 3:
-    medkit. Level 4: rifle. Levels 5 and up only show progress for now (unlock checks use `reward_level()`, held at 20). `Profile.buy` refuses a locked item; the stash screen
+    medkit. Level 4: rifle. Level 5: extended mag. Level 6: scope. Level 7: suppressor (#380; the attachment levels live in `Attachments.DEFS`). Levels 8 and up only show progress for now (unlock checks use `reward_level()`, held at 20). `Profile.buy` refuses a locked item; the stash screen
     shows the level, an XP bar and greys out locked stock with "Lvl N". No max-HP or reload-speed bonuses.
   - The raid result screen shows the XP earned and a level-up banner.
 
@@ -891,7 +1283,8 @@ it without asking the owner. Tone: gritty, scary raids and scrappy, funny towns.
 
 - Online-only at launch (#1, rounds 11-12): a headless dedicated server runs each raid (see Networking). Single-player
   stays for dev and offline tests. Sectors become shared once #36 lands.
-- Safe zones. Attacking a player flags you Wanted: a bounty, and friendly towns refuse docking.
+- Safe zones. Attacking a player in a town or space safe zone flags you Wanted: a bounty, and friendly towns refuse
+  docking. Raid kills are not crimes (grill Q14; see Player bounties and Wanted).
 - There is a player-pirate career.
 
 ### Audio
@@ -969,6 +1362,21 @@ it without asking the owner. Tone: gritty, scary raids and scrappy, funny towns.
   after 8 s, and is saved in the profile (`tutorial_seen`) the moment it shows, so it never shows twice. Extracting
   or dying ends the tutorial (normal raids from then on). The stash screen's "Replay tutorial" button resets it and
   starts the guided raid again. Debug builds can skip it with F8 (the raid restarts as a normal one).
+- **Tutorial over line (#692, H3 of #84):** the guided raid's result screen (extract or death) adds one line under the
+  stats: the tutorial is over, next you sell your loot and gear up in the hub, then Undock to find a derelict. It shows once
+  (`Profile.tutorial_over_seen`, saved with the profile; Replay tutorial does not bring it back) and old saves already past
+  the tutorial load with it seen, so they never get it. It names no key or button, so it needs no glyphs; it wraps inside the summary's text column.
+- **Hub hint after the guided raid (#691, H2 of #84):** the first stash screen after the guided raid ends (extract or
+  death) shows one gold line under the help line: sell loot at the Trader, the loadout is what you take on a raid,
+  Undock to find raids. `Profile.hub_hint_pending` is set when the guided raid ends and cleared (and saved) the moment
+  the line shows, so it is one time only. Saves from before it, and the debug F8 skip, never set it.
+- **Flight prompts on the first undock (#693, H6 of #84; folds in the #203 undock hint):** the first time in space after
+  the guided raid shows three prompts, one at a time in `SpaceMap`, in the same hint panel: thrust and steer (by hull
+  scheme), the sector map with the derelicts to fly to (the old #203 hint, no longer shown on its own), then fly close to
+  a derelict and dock. Each goes when you do it (thrust, open the map, dock) or after 8 s (its clock stops while the
+  map or tow screen covers the HUD). Buttons follow the active device (`InputGlyphs`). `Profile.flight_prompts_pending`
+  is set when the guided raid ends (with the hub hint) and cleared, and saved, when the sequence ends, so it is one
+  time only. Saves from before it, and the debug F8 skip, never set it: old saves past the tutorial do not see it.
 
 ### Wipes
 
@@ -986,8 +1394,9 @@ it without asking the owner. Tone: gritty, scary raids and scrappy, funny towns.
 
 ### Open
 
-- Crafting needs fleshing out (above).
-- Player bounties and the player-pirate career are only named, not designed.
+- Crafting beyond the first-pass ship module rule needs fleshing out (above).
+- Player bounties are in EA (grill Q57, Q63; see Player bounties and Wanted); the player-pirate career is only
+  named, not designed.
 - Everything not written here is undecided; ask the owner before filling gaps.
 
 ## Prototype milestone
@@ -995,7 +1404,7 @@ it without asking the owner. Tone: gritty, scary raids and scrappy, funny towns.
 One map, 4–8 players, 3 guns, 1 boss, raid → extract → stash → hub end to end. Placeholder or asset-pack art until the
 loop is fun. Movement and shooting feel come first.
 
-- Pause and settings menu (#108): Esc opens a menu (Resume, Settings, Controls, Quit to desktop) in a raid and on the stash screen. Raids are live, so the menu does not pause them: the simulation keeps running under it and the menu says "raid continues"; opening it releases the mouse and closing it recaptures it. Esc in a loot panel or bag closes that first. A debug build adds a "Freeze game" toggle that truly pauses. Settings: master, SFX and Ambience volume sliders (the Ambience bus is created in code if missing), fullscreen, integer-scale lock, screen-shake intensity 0-100%, show damage numbers. They are saved to `user://settings.cfg` (the `Settings` autoload) and applied on boot; the SFX slider is the same state as the - / = keys, and F8/F9 still work. The Controls page is a read-only list of the keyboard bindings (Heal, Throw and Use item are listed as "hold: pick", #182).
+- Pause and settings menu (#108): Esc opens a menu (Resume, Settings, Controls, Quit to desktop) in a raid and on the stash screen. Raids are live, so the menu does not pause them: the simulation keeps running under it and the menu says "raid continues"; opening it releases the mouse and closing it recaptures it. Esc in a loot panel or bag closes that first. A debug build adds a "Freeze game" toggle that truly pauses. Settings: master, SFX and Ambience volume sliders (the Ambience bus is created in code if missing), fullscreen, integer-scale lock, screen-shake intensity 0-100%, show damage numbers. They are saved to `user://settings.cfg` (the `Settings` autoload) and applied on boot; the SFX slider is the same state as the - / = keys, and F8/F9 still work. The Controls page is a read-only list of the active device's bindings (Heal, Throw and Use item are listed as "hold: pick", #182).
 - Discoverable quit (#186): the stash screen (the first screen after boot, so also the title-screen quit) has a **Quit** button at the bottom right and a small dim "Esc: menu" hint above it. Quit saves the profile and then runs the Esc menu's `quit_to_desktop` (the stash screen holds its PauseMenu as `pause_menu`, which tests swap for a spy). The raid HUD shows the same "Esc: menu" hint under the controls hints, gated like them (debug build with the debug gate on). No confirmation dialog and no real title screen.
 - Controls: Esc releases the mouse cursor (shows it, hides the crosshair, no firing; the game does not pause); a left click in the window recaptures it and that click does not fire. Focus loss also releases it. The mouse is also released (OS cursor visible) when a raid ends (extract, death or MIA result screen) and on the boot and stash screens; entering a raid captures it again.
 
@@ -1025,6 +1434,49 @@ the meta/profile layer (`Workbench.craft(profile, recipe)`), never inside a raid
 - **Atomic:** the fit check runs after the inputs are taken out, so freed cells count. If the output still doesn't fit, nothing
   is consumed and the button is disabled. A successful craft saves the profile.
 - Not in slice 1: crafting in a raid, ship modules, crafting timers.
+
+### Blueprints (#378, grill Q55/Q62)
+
+Blueprints are loot items (`Blueprints.DEFS` in `scripts/meta/blueprints.gd`, one 1x1 item each, registered in `ItemRegistry`)
+that teach a workbench recipe beyond the five built-in ones.
+
+- **Sources (#397, owner override of Q62, grill round 28):** blueprints are the rarest loot. They never drop from ordinary
+  crates, mob/scavenger/crawler/spitter/brute bodies or the captain. On the colony ship they come **only** from the locked loot
+  room: each vault strongroom crate (behind the locked `K` door) has a 12% chance of one blueprint, 30% of those rare (the Plate
+  Carrier: 2 alien alloy -> 1 plate carrier; or one of the three attachment blueprints below, #380), the rest common (Ammo Cache:
+  1 alien alloy -> 300 ammo; Medkit Assembly: 4 bandages -> 1 medkit); `LootTable.COMMON_BLUEPRINTS` / `RARE_BLUEPRINTS`,
+  asserted in `tests/test_blueprints.gd`. The blueprint roll comes after the vault's item rolls, so every existing seeded layout
+  is unchanged (the #380 attachment roll comes after it); a roll that does not fit the container is dropped. The "high-danger
+  planets" source of Q62 waits for planets to have a danger level.
+- **Learn or keep:** at the Workbench panel an unlearned blueprint in the stash shows a **Learn** row. Learning stores the recipe
+  on the profile (`Profile.learned`, saved as `learned`, no version bump) and consumes one blueprint. A learned recipe is permanent:
+  it survives death and is never wiped. Keeping the blueprint unlearned leaves it a stash item that sells to the trader at the
+  usual 40% of its value (or trades to another player). A duplicate of a learned blueprint cannot be learned and stays sellable.
+- Learned recipes join the panel after the five built-in ones and follow the same balance rule and unlock levels. Learning is a
+  meta/profile-layer action like crafting; a client mirror never learns.
+- Attachment blueprints (#380), one rare `Blueprints.DEFS` entry each, scrap only: Extended Mag Blueprint (250 cr: 7 scrap -> 1
+  extended mag), Scope Blueprint (300 cr: 9 scrap -> 1 scope), Suppressor Blueprint (400 cr: 12 scrap -> 1 suppressor). Each
+  passes the balance rule (84 < 200 <= 210, 108 < 250 <= 270, 144 < 350 <= 360). A recipe with alien alloy would salvage
+  back an alloy worth more than the attachment, so none uses it. Their recipes unlock at the attachment's trader level (5, 6, 7).
+
+### Salvage (#379, grill Q56)
+
+The Workbench panel's header button (**Salvage >** / **< Craft**) switches it to a list of the stash items that can be
+salvaged (`Workbench.salvage`), up to 8 rows at once. Salvaging turns an unwanted item into crafting materials.
+
+- **Yield, item a recipe makes:** the first recipe that makes it (built-in before blueprint, learned or not) gives back, per
+  input, 50% of what that many units took, rounded down but at least 1, once the stack holds one whole batch (a medkit
+  gives 1 bandage + 1 scrap, a plate carrier 1 alien alloy, 60 ammo 1 scrap). Less than a batch counts as no recipe.
+- **Yield, anything else:** 50% of its credit value in scrap (alien items in alien alloy; none exist yet besides the alloy),
+  rounded down, no minimum: pistol 3 scrap, rifle 11, padded cap 2. An item worth too little for one whole scrap is not listed.
+- **Never more than went in:** salvage never returns more of an input than crafting the item took, nor more value than the
+  item's own, so crafting then salvaging can't create anything (asserted for every item and stack size in `tests/test_workbench.gd`).
+- **Broken gear still salvages**, at full yield (wear does not lower it).
+- **Never salvaged:** the materials themselves (scrap, alien alloy), blueprints (learn or sell them) and key items (the captain's ID).
+- **Confirm:** a stack worth more than 150 credits (value x count) or carrying a rolled armor perk needs a second press: the first press arms the row ("Sure?
+  ...") and pressing anything else disarms it, so a click never destroys good gear. A perked piece's prompt adds "(loses its perk)". Cheaper stacks salvage on one press. A gun's loaded rounds are lost, as when it is sold. An empty list says "Nothing to salvage in the stash" on entering salvage mode; salvaging the last row keeps its "Salvaged X" line instead.
+- **Atomic, stash only:** like crafting, it works on stash items only, checks on a dry run that the materials fit once the item's
+  cells are freed (else nothing happens), removes the item and adds the materials in one step and saves. A client mirror never salvages.
 ## Overworld slice 1 (#157)
 
 - One sector (4000x3000 px) with the hub station and 2 derelicts as dock points. Top-down flight: W thrusts, A/D turn,
@@ -1039,7 +1491,7 @@ the meta/profile layer (`Workbench.craft(profile, recipe)`), never inside a raid
   stick moves (up/down need a firm 0.5 push, since up also jumps and down crouches); A jumps; B crouches / drops
   through; X interacts; Y reloads; RB fires; LB throws a grenade (hold: pick the throwable); LT uses an item (#182); d-pad left / up / right pick weapons 1 / 2 / 3
   (the d-pad does not move); d-pad down uses a med (hold: pick the med, right stick aims the wheel); right-stick click toggles the flashlight; Back opens the bag;
-  Start is the menu button (closes panels, continues from the raid result screen). In menus A accepts and B backs out.
+  Start is the menu button (closes panels, continues from the raid result screen, as do A and B, #344). In menus A accepts and B backs out.
 - Last-used device: a pad button or a stick past 0.25 makes the pad active; a key, a mouse click or mouse movement
   makes keyboard/mouse active. The active device picks the aim source, the button hints and whether pad UI focus exists.
 - Right-stick aim: past a 0.25 deadzone the stick aims, the crosshair sits 80 px out along it (also the grenade
@@ -1049,25 +1501,32 @@ the meta/profile layer (`Workbench.craft(profile, recipe)`), never inside a raid
 - Button prompts follow the active device (#152): `InputGlyphs.label(action)` returns the key or mouse button (keyboard/mouse) or the
   pad button (pad), read from the InputMap, and `fill("{interact} open")` swaps tokens in a template. Pad names are Xbox-style
   (default, text only): A/B/X/Y, LB/RB, LT/RT, L3/R3, D-Up/D-Down/D-Left/D-Right, View (Back), Menu (Start), L Stick / R Stick. Pseudo-actions
-  `move`, `climb`, `dpad` and `menu` (Esc / Menu) cover prompts that are not one binding. Every player-facing prompt uses it (loot/interact,
-  extract, tutorial, pause-menu controls page, quick-key bar, map footers, HUD and stash hints) and re-words on
+  `move`, `climb`, `dpad`, `menu` (Esc / Menu), `jets` and `continue` (Enter / Space / Esc / R, A / B / Menu) cover prompts that are not one
+  binding. Every player-facing prompt uses it (loot/interact, extract, tutorial, pause-menu controls page, quick-key bar, map footers, HUD,
+  stash and raid result hints) and re-words on
   `InputDevice.hub.device_changed` without reopening the screen. Out of scope: icons, PlayStation names, remapping.
 - Pad buttons never release the mouse (only Esc does); a pad button press recaptures it.
 - Pad UI: in the stash (and trader) the grids and armor boxes take focus only while the pad is active. The d-pad moves
   a cell cursor, focus neighbours link the panels and buttons, A clicks (move, wear, sell, buy; Start Raid only while it is shown, otherwise Undock is the way down) and Y
   shift-clicks (pouch). The open bag or loot panel holds focus the same way: d-pad cursor across both grids, A moves
-  the item, Y drops it (bag), B / Back / X close it; A and Y there do not jump or reload. Keyboard Tab and Space behave
-  as before, since a key press takes the pad focus away.
+  the item (in the bag, A on bag-grid armor wears it instead: timed swap, closes the bag; a refused swap keeps it
+  open, offline and networked, #434; pouch armor and other items still quick-move, #394), Y drops it (bag; in a
+  container-only panel Y is still the panel's and does nothing, never a reload), B / Back / X close it. A pad A or Y the
+  open panel uses never reaches the game as a jump, up or reload, offline or networked, because the client strips that
+  press from its input frame (`NetInput.consume_press`, #394, #433). Offline, `Player._pad_in_panel` also gates jump and
+  reload while the panel is open; the strip covers the server and the tick after the bag closes. Keyboard Tab and
+  Space behave as before, since a key press takes the pad focus away.
   The pause menu does the same: with the pad active each page focuses its first control (Resume, first slider, Back), d-pad Up/Down walk the rows, Left/Right adjust sliders, A activates, B / Start goes back or closes.
+  The pad Controls page reads "Settings: <control>" for actions with no pad button but a Settings page control (shake, Ambience, SFX volume) (#345), and "Hold View" for Minimap (#347): on a pad a tap of View is the bag (acted on at release) and holding it 0.4 s toggles the minimap (`Looting`, `InputGlyphs.PAD_HOLD`; keyboard M is unchanged). `toggle_minimap` stays in the pad coverage test's `PAD_EXEMPT` since a hold is not an InputMap binding.
   The Trader tab, its stock rows and the Repair rows are pad-reachable too (#298): d-pad Right from the loadout reaches the tab, A opens it, Down walks the stock then the repair rows, Left returns to the loadout.
-  The Workbench toggle and the Replay tutorial button are pad-reachable too (#299): d-pad Right from the Trader tab reaches Workbench, A toggles it (closing the Trader), Down walks the craftable recipe rows (locked, short or full rows are skipped), A crafts, Left or B returns to the toggle and Left from there to the tab; Down from the armor still lands on Start Raid / Undock, and Replay tutorial hangs off it as on screen (Left of Undock, Up from Start Raid), so a pad player never replays the tutorial by accident.
+  The Workbench toggle and the Replay tutorial button are pad-reachable too (#299): d-pad Right from the Trader tab reaches Workbench, A toggles it (closing the Trader), Down walks the header's Salvage button (#379: A switches to the salvage rows and back) and then the craftable recipe rows (locked, short or full rows are skipped), A crafts, Left or B returns to the toggle and Left from there to the tab; Down from the armor still lands on Start Raid / Undock, and Replay tutorial hangs off it as on screen (Left of Undock, Up from Start Raid), so a pad player never replays the tutorial by accident.
 
 ## Networking (#154)
 
 Online-only at launch (#1, rounds 11-12): a headless dedicated server runs each raid and is the source of truth. Slice 1
 moves players; shooting and PvP run on the server since #264 (#36 S2), mobs since #266 (#36 S4), and loot and doors
 since #267 (#36 S5); raid rules join in a later slice. Items marked *(default)* are the plan's defaults for the owner's
-open questions H1-H6 on #1; change them here when the owner decides.
+open questions on #1 that are still open (H1; H4 is handled by #516, H2, H3, H5 and H6 are decided); change them here when the owner decides, marked *(decided, ...)*.
 
 Terms: **dedicated server** (a headless process that runs one raid and owns every gameplay node), **avatar** (a
 player's body in a networked raid), **input frame** (one tick of a player's controls), **snapshot** (the server's
@@ -1104,7 +1563,7 @@ management** (deciding what each peer may know).
     it decays them to neutral (axes and buttons off, aim kept), so a stalled client stops instead of running on until
     ENet times out. When the buffer stays above 6 frames for 10
     ticks it drops the oldest down to 2 and folds their "pressed" edges forward, so a jump press is never lost
-    *(default, H6: tune in the first remote playtest)*.
+    *(decided, H6 2026-11-25: keep it; tune in the first remote playtest)*.
 - **N3a Intents (#36 plan; the offline seam is #259; networked in #267, see "As built" below).** Discrete
   actions that are not per-tick controls go as intents: a Dictionary naming an action and ids only (item instance ids,
   a container or door id, a grid of the actor's own, a cell), never a position, a count result, HP or an outcome.
@@ -1117,11 +1576,11 @@ management** (deciding what each peer may know).
   actor. The actor is the player's `Looting` session (body, bag, pouch, open container, cursor hand). Offline, Looting
   builds each intent from what the player pointed at and applies it through the same validator, so single-player and
   the server share one rule. Actions: open and close a container, open and close the bag, quick-move (container and bag,
-  bag and pouch), drop to a pile, wear armor, a cursor click or drag (#179), release the hand (never refused, so a held
+  bag and pouch), drop to a pile, wear armor (`WEAR`, and `WEAR_HELD` for the held piece dropped on its slot, #309; a
+  started swap closes the bag, #434), a cursor click or drag (#179), release the hand (never refused, so a held
   stack always lands), a door (the vault door: open only, the card checked by the simulation), and since #267 D3
-  quick-use: `MED` (start a med) and `THROW` (throw a grenade; see "Quick-use intents"), and since #326 `BATTERY` (no
-  fields; swap a spare battery from the bag into the flashlight, B: STATE when swapping or not low, NOT_USABLE with no
-  spare in the bag).
+  quick-use: `MED` (start a med) and `THROW` (throw a grenade; see "Quick-use intents"), (the #326 `BATTERY` intent was removed in #347:
+  the server swaps a spare in by itself when the battery is empty).
   - **Item instance ids.** Every `ItemStack` gets a `uid` when it is made (a split makes a new one); containers and
     doors get one too. They are unique in the process, so within a raid, and never saved: the profile save format is
     unchanged and a loaded stack gets a fresh id. An intent whose stack id is held by more than one stack the actor can
@@ -1173,7 +1632,8 @@ management** (deciding what each peer may know).
   masks unknown bits). Clients send v3 (`NetClient` packs `encode_v3`) and the server decodes only v3
   (`NetInput.decode_packet`), so a v2 frame is now malformed; `encode` / `decode` stay as the v2 codec. A held repeat
   clears the new "pressed" edges and dropped frames fold them forward, like jump. A slot past the held guns selects
-  nothing (the server avatar keeps its gun).
+  nothing (the server avatar keeps its gun). A pad press the open panel used has its jump/up/reload edges stripped
+  before sending (`NetInput.consume_press`, #394, #433; see Pad UI).
   - Server: each tick a live avatar runs `step_movement` then `Player.step_combat` on the same frame, so the gun, its
     `fire_rate` cooldown, the magazine and the reload timer are the server's alone; a flood of fire presses never
     shoots faster. A server avatar's trigger ignores `MouseCapture`, and the debug build's infinite reserve is offline
@@ -1197,16 +1657,15 @@ management** (deciding what each peer may know).
   are separate from gun and visual timers, so a replay never speeds up the gun. The movement state ends with the
   carried weight (#264): a server avatar carries its kit, so a client restores the server's weight with the rest of the
   state and predicts at it (a different weight counts as a mismatch).
-- **N5 Other players** are drawn by snapshot interpolation 100 ms (two snapshot intervals) in the past *(default, H3:
-  set by playtest)*, linearly between the two snapshots around that time, holding the last pose when starved (no
+- **N5 Other players** are drawn by snapshot interpolation 100 ms (two snapshot intervals) in the past *(decided #154 H3, 2026-11-21:
+  100 ms, tuned in the first remote playtest)*, linearly between the two snapshots around that time, holding the last pose when starved (no
   extrapolation). A puppet missing from one snapshot stays; it is removed only once the render time has passed the last
   snapshot that listed it, so a single dropped or short snapshot never flickers it. Puppets are presentation only: no collision, not damageable, no input.
 - **N6 Bullets** (slice 2): projectiles exist only on the server. A peer that can see the shooter gets a spawn event
   (id, shooter, origin, velocity, tick); a peer that cannot gets the bullet only from where it enters its view, with
   no shooter id. Clients fly a cosmetic copy and remove it on the server's hit or despawn event; the shooter's client
   shows its shot at once and matches it to the server's by (shooter, input `seq`). Hits, damage and kills are the
-  server's alone. No lag-compensation rewind at first, since bullets are visible travelling projectiles *(default,
-  H2: revisit after a networked playtest)*.
+  server's alone. No lag-compensation rewind at first, since bullets are visible travelling projectiles *(decided #154 H2, 2026-11-21: no rewind; revisit after the first networked PvP playtest)*.
   - As built (#264, server half): a server avatar's shot spawns a real `Projectile` in the server's world with
     `hit_mask = Projectile.HIT_MASK | Layers.PLAYER` (the shooter excluded by RID, as offline); `Player.take_damage`,
     with armor, runs on the server. The server names each bullet (`NetServer.bullets`) and sends the spawn event (bullet
@@ -1232,9 +1691,26 @@ management** (deciding what each peer may know).
 - **N7 Interest management.** Each peer's snapshot is built through one filter, `NetServer.relevant(viewer, entity)`.
   Slice 1: every avatar is relevant. From slice 2 an entity's state is sent only while it is in sight of that peer's
   player by the fog's own rule (cast from the shoulder; solid tiles and closed doors block), computed on the server.
-  When sight is lost the server sends one "gone" notice and the client hides the entity at once, as the fog does now:
-  no grace period of live state *(default, H4)*. Sounds go out as positional cue events, never entity state. A hidden
-  enemy's state never reaches the client, so a wallhack has nothing to show.
+  When sight is lost the server sends one "gone" notice and the client fades the entity out over a short time
+  (`NetClient.GONE_FADE_SEC`, 0.25 s, a tunable const), frozen at its last drawn position and pose: no grace period of
+  live state, since nothing more is sent *(decided, #154 H4: "slight fade, makes it look less glitchy and more
+  intentional"; #516)*. Sounds go out as positional cue events, never entity state. A hidden enemy's state never
+  reaches the client, so a wallhack has nothing to show.
+  - **Gone fade (#516).** A remote avatar's, mob's or mob body's puppet hidden by its `GONE` leaves the live tables at
+    once (`NetClient.puppets`, `mob_puppets`, `body_puppets`) and its node goes to `NetClient.fading`: alpha falls
+    linearly from 1 to 0 over the fade, then it is removed. During the fade it is cosmetic only: no interpolation, no
+    movement, no hit marker or interaction, and no new information (the server sends nothing after `GONE`, so it can
+    only show the last state the client already had). No protocol or server change. A snapshot entry newer than the
+    `GONE` (the N11 ordering rule) during the fade cancels it: the same node is live again at full alpha and its live
+    position; one built before the `GONE` stays ignored. Deaths and the raid ending keep their at-once removal; the
+    wire carries no reason with a `GONE`, so the client reads it from what it already has: a body first listed at or
+    after the `GONE`'s tick within `NetClient.DEATH_BODY_PX` (48 px) of the puppet (a mob's body entry, which begins
+    in the snapshot its `GONE` comes with; a KIA avatar's player-body container, where it fell) is a death; an avatar
+    standing in an extract zone is taken as extracted; this avatar dead (its snapshot at 0 HP) or its raid result in
+    ends every fade. These guesses are presentation only: they pick between fading and going, never a death, loot or
+    an extract. A death that leaves no body (a vent moth, a swarm crawler past the pack's loot bodies), a mob the
+    server frees, and any other removal the wire cannot tell from leaving sight (an avatar's peer removed with no body
+    and outside an extract zone) fade. A puppet's flashlight light is not faded (lights ignore modulate).
   - As built (#265, #36 S3): `relevant(viewer, entity)` is the fog's own rule, evaluated per point as one segment cast
     (`NetServer.point_in_sight`): a point is in sight when it is inside the **N13 rect** (640x360 grown by the fog's
     `VIEW_GROW`, 32 px, and the camera's `max_look_ahead`, 80 px, on each side: 864x584, centred on the viewer avatar's
@@ -1246,15 +1722,22 @@ management** (deciding what each peer may know).
     flaky). An avatar is relevant while its shoulder eye or body centre is in sight. A viewer always sees itself; a KIA
     avatar is nobody's, and a KIA viewer sees nobody else (see "Death (KIA)").
   - Deviation from the #36 plan: the N13 rect is centred on the avatar's shoulder eye (the fog's eye), not its position.
+  - **Scoped avatars (#380, O8).** The rect grows per avatar by its own camera lead cap, `Player.look_ahead_cap()`: 80 px
+    (`NetServer.LOOK_AHEAD`, the unscoped base), or 160 px while the gun in its hand has a scope (1024x744). The server
+    reads it from its own copy of that avatar's bag, so a client can never claim a scope. Each viewer's rect is read with
+    its eye, once per snapshot tick, and cached beside it (a killed viewer keeps both); the client fog's clamp
+    (`NetServer.sight_rect` on the predicted avatar, whose bag mirror carries the attachments) grows the same way.
   - Each viewer's eye is read at most once per snapshot tick (after every avatar has moved on it) and cached until the
     next; snapshots, bullet spawns and the bullets' entry and leave checks all cast from the cached eye. Shots fired
     during the avatar loop are announced (spawn, sound cue) after it, once that tick's cache is current; no sight
     decision is ever made mid-loop, when only some avatars have moved. A viewer killed this tick keeps the eye it had
     when it died, and the end of a bullet it knew is judged from there.
   - **Gone:** an avatar listed in a peer's last snapshot that is not relevant now gets that peer one `GONE` (N11) before
-    the snapshot; a peer removed from the server sends it at once. The client removes the puppet at once (no grace).
+    the snapshot; a peer removed from the server sends it at once. The client ends the live puppet at once (no grace)
+    and fades its node out (#516, "Gone fade" above).
     Since #268 a mid-raid disconnect removes nothing (the avatar stays in the raid, "Raid rules and results"): its
-    `GONE` comes when the avatar leaves the raid.
+    `GONE` comes when the avatar leaves the raid. A reconnect (#363) keeps the avatar and its entity id, so other
+    viewers see no `GONE` and no new puppet.
   - **Sound cues:** a shot by an avatar a live peer cannot see, within `Sfx.MAX_DISTANCE` (900 px) of that peer's
     avatar, gets it a `SOUND` (cue `GUNSHOT`, the muzzle position, tick), no entity id; the client plays it with
     `Sfx.play_at`. A shot the peer can see (a `BULLET_SPAWN` from another shooter) is played the same way at its origin.
@@ -1293,7 +1776,7 @@ management** (deciding what each peer may know).
 - **N8 Launch flags.** One binary. `--server [--port N] [--bind IP] [--seed S]` runs a dedicated server for one raid
   (with `--headless`); `--connect <host> [--port N]` joins as a client. Flags work before or after `--`. No flag:
   single-player as before (dev and offline tests). `--server` and `--connect` are the real launch path and work in
-  release builds *(default, H5)*. Dev runs and tests bind 127.0.0.1; a real server binds `*`. A client that cannot
+  release builds *(decided, H5 2026-11-24: on for playtesting; the only way to join until Steam login lands)*. Dev runs and tests bind 127.0.0.1; a real server binds `*`. A client that cannot
   connect in 10 s prints `NET: connection failed`; on a lost server a headless client prints `NET: disconnected` and
   quits. Debug-only test hooks (`--net-quit-after`, `--net-token`, `--net-autopilot`, `--net-report`, `--net-raid-duration`,
   and #269's `--net-autopilot-route <file>`, `--net-autopilot-hunt`, `--net-mob-ignore-peers`; the last two take no
@@ -1328,8 +1811,13 @@ management** (deciding what each peer may know).
   client still refuses a different protocol version (`NET: protocol mismatch`) or a map whose room ids differ
   (`NET: map mismatch`). The client type- and shape-checks `raid_info` and every snapshot field; a malformed one
   disconnects it (`NET: malformed raid_info` / `NET: malformed snapshot`). A repeated `raid_info` is ignored. Rooms to
-  avoid are still empty (`level.avoid_rooms` in `net_raid.gd`) until a later slice wires the server profile's
-  `last_rooms`.
+  avoid (#364): the raid is built once at server start, before any peer joins, so the server uses the union of every
+  saved server profile's `last_rooms`; the raid_info carries that list (protocol 15, eighth field) so the client
+  assembles the same map, and each player's result records the raid's room ids into its profile `last_rooms`, as
+  `RoomHistory` does offline. The list is capped at 64 room ids (#411, above the room library, so a normal server never hits it): the server
+  reads only profile files named for a valid id, keeps valid room ids, most recently saved profile first; the client
+  refuses a `raid_info` whose avoid list is longer or holds a non-room-id string (`NET: malformed raid_info`). The
+  wire shape is unchanged (no protocol bump).
 - **Snapshot (protocol 5, #264).** `[server tick, ack seq, own movement state, puppet entries, own combat state]`; the
   combat own-state is `Player.combat_state()`: `[hp, ammo in the magazine, reloading, reload progress, slot, flashlight
   on, battery charge, battery swap progress]` (the sixth from protocol 13, the last two from protocol 14: the server's
@@ -1357,8 +1845,16 @@ management** (deciding what each peer may know).
   field, the server's remaining raid time) and the `RAID_STATE` event (see "The client's side of the rules"); 13 (#269 D2)
   a ninth field on the puppet entry (`flashlight on`) and a sixth on the combat own-state (see "Client presentation"):
   new shapes a protocol-12 peer would refuse as malformed mid-raid, so the bump refuses it at the hello; 14 (#326) the
-  combat own-state's battery charge and swap progress (a seventh and eighth field) and the `BATTERY` raid intent: a
-  protocol-13 peer would refuse the own-state, so the bump refuses it at the hello.
+  combat own-state's battery charge and swap progress (a seventh and eighth field) (and, until #347 removed it, a `BATTERY` raid intent): a
+  protocol-13 peer would refuse the own-state, so the bump refuses it at the hello; 15 (#364) the `raid_info`'s eighth
+  field (the rooms the layout avoided); 16 (#380) a seventh field on every loot stack entry (the attachment ids mounted
+  on a gun, in slot order: `NetLoot.stack_entry`) and `BUSY_ATTACH` (4) in `OWN`'s busy bits, with the `ATTACH` raid
+  intent: shapes a protocol-15 peer would refuse as malformed, so the bump refuses it at the hello; 17 (#493) the
+  `ANNOUNCE` event (a raid event line by fixed `RaidEvents.Line` id; see Raid events (D3)): a new event shape a
+  protocol-16 peer would refuse as malformed mid-raid, so the bump refuses it at the hello; 18 (#457) the `BLACKOUT`
+  event (`[kind, tick, on]`, one bool for both edges): a protocol-17 peer would refuse it as malformed mid-raid, so the
+  bump refuses it at the hello; 19 (#494) the `BEACON` event (`[kind, tick, at, sound]`) and the `SCREECH` map-wide
+  cue: shapes a protocol-18 peer would refuse as malformed mid-raid, so the bump refuses it at the hello.
 - **Client presentation (#269, #36 S7; protocol 13).** A networked client with a display gets the rest of the single-player
   look through one idempotent `NetRaid.build_presentation()` (called from `_on_raid_info` beside `build_hud`, `build_fog`
   and `build_loot_ui`; never on the server, not in a headless client unless a test calls it). Presentation only: nothing
@@ -1373,9 +1869,11 @@ management** (deciding what each peer may know).
     never ticks on a client, so it neither drains nor flickers. Only avatars in sight are puppets, so the new field
     shows nothing the player could not already see.
   - **Ambience.** `Ambience` (drone, eerie one-shots, flickering emergency lights, ducking on the local shots) on the
-    local avatar and the client's lights, after `Ambience.load_settings()`. **Not built:** the blackout
-    (`RaidEvents.blackout_changed` does not reach clients, so the lights never go out together), `LairLights` and
-    `StalkerDread` (a client has no captain or stalker node).
+    local avatar and the client's lights, after `Ambience.load_settings()`. On the server's `BLACKOUT` event (#457) the
+    client hides its emergency lights and drops the drone (`Ambience.blackout`), and shows them again on the event's
+    end; a late joiner or a reattach starts dark when a blackout is running. The surge's screech arrives as a map-wide
+    cue and the supply-drop beacon's light and sound are built from the server's `BEACON` event (#494). **Not built:**
+    `LairLights` and `StalkerDread` (a client has no captain or stalker node).
   - **Minimap.** `Minimap.setup(level, local avatar, fog, null)` in the net HUD layer. With no client `Raid`, an extract
     shows open when it is not conditional, except the breached zone, which shows shut (`Minimap.set_breached`); the
     client cannot know the power switch's state or which other zones are open. The power switch shows off.
@@ -1412,21 +1910,29 @@ management** (deciding what each peer may know).
     the projectile kind (and, for acid, the spit gravity); a mob's or a mob body's `GONE` adds its namespace (`NS_MOB`,
     `NS_BODY`; an avatar's keeps the 3-field form); an acid `BULLET_ENTER` adds `PROJ_ACID` and the spit gravity; an
     unseen acid lob is an `ACID` cue (positional, as `GUNSHOT`); and a map-wide `SOUND` (cue only, no position or
-    id) carries the captain's `BOSS_ROAR`.
+    id) carries the captain's `BOSS_ROAR` or the surge's `SCREECH` (#494).
   - Protocol 10 (#267 D3): a grenade's `BULLET_SPAWN` is 10 fields (`NS_AVATAR`, `PROJ_GRENADE`, its gravity) and its
     `BULLET_ENTER` 7 (`PROJ_GRENADE`, gravity); `EXPLOSION` (grenade id, position) to the peers in sight of a blast;
     `SOUND` with the positional `BLAST` cue to the rest within 900 px; `REFUSED` (reason, door uid) to the actor alone.
+  - `BLACKOUT [kind, tick, on: bool]` (#457, protocol 18): the blackout starts (`true`) or ends (`false`), one event per
+    edge, to every live peer in the raid (not KIA or extracted). A peer that joins or reattaches while a blackout runs
+    is sent one `true` after its `raid_info`. The client keeps it as `NetClient.blackout` (with `blackout_changed`).
+  - `BEACON [kind, tick, at: Vector2, sound: bool]` (#494, protocol 19): the supply drop's crate position, sent to every
+    live peer in the raid (not KIA or extracted) when the crate spawns, with `sound` true. A peer that joins or
+    reattaches after the drop is sent it after its `raid_info` with `sound` false. The client keeps it as
+    `NetClient.beacon_at` (with `beacon_received`), builds offline's light there and keeps it for the raid.
   - The client type- and shape-checks every event and disconnects on a malformed one (`NET: malformed event`), like a
     malformed snapshot; it keeps the last 600 in `NetClient.events` (test record). Container contents and the own
     state joined in #267 (`CONTENTS`, `OWN`: "Server loot"); raid results joined in #268 (`RESULT` and `RAID_STATE`:
-    "Raid rules and results"). **Ordering rule** (built in
-    #265): the client keeps, per entity, the server tick of the last `GONE` (`NetClient.gone_tick`); a snapshot at or
-    below it has that entity's entry ignored (it was built before the entity left sight), a later one re-adds it. On a
-    `GONE` the client drops the puppet and the entity's stored entries up to that tick at once. Events for one entity
-    apply in tick order; a cosmetic bullet is fast-forwarded by the ticks it arrived late. Debug builds also keep every
-    applied snapshot (`NetClient.snapshot_log`) and every played sound (`sound_log`: cues and seen remote shots, and
-    from #266 each map-wide cue with a null position), and a test hook (`hold_snapshots`) holds snapshots back to
-    deliver them late (S3.3).
+    "Raid rules and results"); raid event lines joined in #493 (`ANNOUNCE`: "Raid events (D3)"). **Ordering rule**
+    (built in #265): the client keeps, per entity, the server tick of the last `GONE` (`NetClient.gone_tick`); a
+    snapshot at or below it has that entity's entry ignored (it was built before the entity left sight), a later one
+    re-adds it. On a `GONE` the client drops the live puppet and the entity's stored entries up to that tick at once
+    (its node fades out, #516: N7 "Gone fade"). Events for one entity apply in tick order; a cosmetic bullet is
+    fast-forwarded by the ticks it arrived late. Debug builds also keep every applied snapshot
+    (`NetClient.snapshot_log`) and every played sound (`sound_log`: cues and seen remote shots, and from #266 each
+    map-wide cue with a null position), and a test hook (`hold_snapshots`) holds snapshots back to deliver them late
+    (S3.3).
   - As built (#264 D2, client half; `NetClient`, `CosmeticBullet`): bullets a client draws are `CosmeticBullet` nodes
     (no physics, no collision, no damage, never a `Projectile`); the server's events place and end them.
     - Own shot: when the frame fires and the local gun can (fire-rate timer, magazine, not reloading or switching) the
@@ -1452,6 +1958,10 @@ management** (deciding what each peer may know).
   payload, so a client cannot pre-cancel the spread with a forged aim. A repeated (held) frame keeps its `seq`, so two
   shots on one repeated frame share a roll. The shooter's client draws its own shot with plain random spread (the
   server's air, crouch and worn-gun rules) and snaps it to the spawn event for its (shooter, `seq`) (client half, N11).
+  Across a reconnect (#363) the client's `seq` restarts at 1 under the same entity id, so the roll uses
+  `Peer.roll_base + seq` (`roll_base` grows by the old session's highest received `seq` at each reattach): no (peer id,
+  roll seq) pair repeats, and a client cannot replay the first session's rolls. The `BULLET_SPAWN` `seq`, the snapshot
+  `ack` and the input `seq` stay the client's own.
 - **N15 Server kit, now the fallback (#264; amended by the owner in #267).** The kit is a pistol, one `ammo` stack of 3
   pistol magazines (36 rounds), one bandage and an empty pouch. Perks and level are the defaults. The plan's per-avatar
   balance of 250 credits is gone (#268, a recorded deviation): the smuggler is paid from the server profile's credits
@@ -1471,7 +1981,7 @@ management** (deciding what each peer may know).
   objects (aliases, not copies). A disconnect no longer applies anything at once (the avatar stays in the raid), and a
   result is applied only when the run ends: a KIA's body is built first by moving the stacks into the body's own
   inventory, so `apply_death` clearing the loadout in place empties nothing the body holds. Since #326 the server drains
-  the flashlight battery (fitted in a dark raid, never with the debug free spare), swaps it on the `BATTERY` intent, and
+  the flashlight battery (fitted in a dark raid, never with the debug free spare), swaps a spare in by itself when it is empty (#347), and
   saves the avatar's charge into the profile when its result is applied, as `Main` does offline.
 - **Death (KIA, #264).** At 0 HP a server avatar is killed in action: out of play (never stepped again, in nobody's
   snapshot, not damageable, no collision), the peer stays connected (it keeps getting its own snapshots at 0 HP) and
@@ -1570,8 +2080,7 @@ management** (deciding what each peer may know).
   `pouch`, `container`) and resolves them to the session's grids when it sends (#267 R1): a drag across a mirror update
   keeps its cells. Offline `Looting` is unchanged: with `net_send` unset it applies its intents through
   `RaidIntents.apply` as before.
-- **Quick-use intents (#267 D3).** Two `RaidIntents` actions beside the loot ones (`BATTERY`, #326, is described with
-  the Actions list above), ids only plus one control: `MED {item}` (a med stack's uid in the bag; 0 = the Heal key's
+- **Quick-use intents (#267 D3).** Two `RaidIntents` actions beside the loot ones (`BATTERY` was removed in #347), ids only plus one control: `MED {item}` (a med stack's uid in the bag; 0 = the Heal key's
   Auto, the server's `Player.best_med`) and `THROW {item, speed: float}` (a throwable's uid; the speed is the offline
   cursor-distance control, clamped to `Grenade.MIN_SPEED..MAX_SPEED`, the one non-id field: a recorded deviation from
   "ids only", since a dedicated server has no cursor). They are validated like the others (well-formed, ownership: the
@@ -1646,8 +2155,8 @@ management** (deciding what each peer may know).
     (`AcidSpit.gravity`, a float, 0 to 10000) rides along so the client's arc follows the server's. A mob's or body's
     `GONE` is `[GONE, tick, id, namespace]`; a `BULLET_ENTER` adds the projectile kind and the gravity only for acid
     (`[.., PROJ_ACID, gravity]`), so a plain bullet entering view never says whether a mob or a player fired it. Cues:
-    `GUNSHOT` and `ACID` (positional, `[SOUND, tick, cue, position]`), and from D3 `BOSS_ROAR` (map-wide only,
-    `[SOUND, tick, cue]`); a cue in the other form is malformed.
+    `GUNSHOT` and `ACID` (positional, `[SOUND, tick, cue, position]`), and from D3 `BOSS_ROAR` and
+    #494's `SCREECH` (map-wide only, `[SOUND, tick, cue]`); a cue in the other form is malformed.
   - **Mob projectiles** (a gunner's or scavenger's bullet, a spitter's or the captain's acid) are server `Projectile`s
     hitting world and `PLAYER`, as offline, and go through the S3 rules: the spawn (naming the mob) only to viewers
     that see the mob, otherwise a `BULLET_ENTER` where it enters view and never within the mob's hitbox + 2 px (F1
@@ -1672,15 +2181,16 @@ management** (deciding what each peer may know).
     `Node2D` with the kind's offline placeholder art, facing, anim state and HP bar from the entry, and a white flash
     when its HP drops. It has no collision, physics, AI or `Mob` script, is never damageable and registers no kills.
     Mob puppets are interpolated like avatar puppets (N5: 100 ms behind, no extrapolation) and removed on their
-    namespaced `GONE` or once the render time passes the last snapshot that listed them. Each body entry is a static
-    dead-look `MobPuppet` (its loot is its container entry's: "Client loot UI") removed with its entry or `GONE`. A
-    mob's `BULLET_SPAWN` or `BULLET_ENTER` draws a `CosmeticBullet` (`acid` for `PROJ_ACID`, lobbed under the gravity
-    its event carries), never the own predicted shot; its sound plays at the origin by cue. Puppets and mob cosmetics
-    register with the client fog. Protocol stays 7. The captain and the stalker draw with their offline looks (D3): the
-    captain's growths follow the phase its HP fraction gives, without the wind-up flash; the stalker has its pale eyes
-    and no health bar. A vent crawler is a crawler. Only a body entry draws a corpse: a swarm crawler past the pack's
-    first `SWARM_LOOT_BODIES` and a vent moth leave no body, so a client's puppet of one simply goes on its `GONE`
-    (offline they leave a corpse look for a moment; that presentation is S7).
+    namespaced `GONE` (faded out since #516, unless it was a death: N7 "Gone fade") or once the render time passes the
+    last snapshot that listed them. Each body entry is a static dead-look `MobPuppet` (its loot is its container
+    entry's: "Client loot UI") removed with its entry or faded out on its `GONE`. A mob's `BULLET_SPAWN` or
+    `BULLET_ENTER` draws a `CosmeticBullet` (`acid` for `PROJ_ACID`, lobbed under the gravity its event carries), never
+    the own predicted shot; its sound plays at the origin by cue. Puppets and mob cosmetics register with the client
+    fog. Protocol stays 7. The captain and the stalker draw with their offline looks (D3): the captain's growths follow
+    the phase its HP fraction gives, without the wind-up flash; the stalker has its pale eyes and no health bar. A vent
+    crawler is a crawler. Only a body entry draws a corpse: a swarm crawler past the pack's first `SWARM_LOOT_BODIES`
+    and a vent moth leave no body, so a client's puppet of one fades out on its `GONE` (#516; offline they leave a
+    corpse look for a moment; that presentation is S7).
   - **Captain (D3).** `NetRaid._spawn_mobs` spawns it after the regular kinds through `MobSpawner.spawn_captain`, as
     `Main` does: on a level with a lair, with its loot seed index, lair rect and vents. Its phase-2 vent crawlers are
     added under the `Mobs` node, so each gets the next mob id and every live avatar as a candidate (`add_mob`); they
@@ -1711,10 +2221,30 @@ management** (deciding what each peer may know).
     tick 0 (the existing extract rule keeps it shut; a client builds the same level, derives the same index and shows
     it BREACHED, no wire data), and at the trigger time the drop's vault crate spawns at a far crate spot chosen by
     offline's rule (`RaidEvents.supply_spot`, around `surge_origin`) as an ordinary server container (#267:
-    server-rolled contents, intents, N7a sight filtering). The
-    drop is announced map-wide and marked by a beacon light and sound, a new event shape that comes with the
-    presentation slice (S7) along with the blackout, the event's announcement and the surge's screech, none of which
-    are sent.
+    server-rolled contents, intents, N7a sight filtering). The surge's screech goes out at the surge trigger (3 s
+    before the crawlers spawn) as the map-wide `SCREECH` cue, to every live peer, and a late joiner never gets it. The
+    beacon goes to every live peer when the crate spawns as `BEACON [kind, tick, at, sound]`: the client builds
+    offline's cyan light above the crate and plays `timer_warning` (#494). A peer that joins or reattaches after the
+    drop is sent the beacon without the sound, and with no drop nothing is sent. The beacon stays for the raid, as
+    offline's does; the crate is still an ordinary container. The blackout acts on the server (#457): `RaidEvents` runs
+    it for `BLACKOUT_TIME` or until a `POWER` flip ends it early, and each edge goes to every live peer as `BLACKOUT
+    [kind, tick, on]`. It changes only lights and ambience, so no loot, damage or extraction rule reads it. A peer that
+    joins or reattaches mid-blackout is sent one `true` after its `raid_info`, so it starts dark.
+    The event's announcement is sent (#493, protocol 17) as `ANNOUNCE [kind, tick, line id]`, where the id is a fixed
+    line (`RaidEvents.Line`: the four `EVENT: <name>` roll lines, the surge, the breach and the supply drop, plus
+    `BLACKOUT` and `POWER_RESTORED` from #457; never free text). `RaidEvents.line_text` is the one table of texts, so
+    the offline HUD and the client show the same words; the breach line is formatted with the client's own breached
+    zone (derived from the seed, as above), so no name is sent. On a dedicated server the roll and the breach happen at
+    start, before any peer joins, and a blackout may already be running when one does, so a peer's first entry into
+    the raid is sent the raid's standing line: the breach line when its zone is sealed, the blackout line while a
+    blackout is running, the supply line while the supply crate is in the raid (#507: an emptied crate still counts),
+    else `EVENT: <name>` for a rolled event that has not fired yet. One rule for every event: once it is over (the
+    surge has fired, the blackout has ended) the standing line is nothing, as it is on an eventless raid. A line that fires while
+    peers are in the raid (the surge, the supply drop, the blackout trigger, POWER RESTORED) goes at once to every
+    remote peer then in it that has not extracted or finished its run. Any other line that fired before a peer joined
+    is not replayed, and a reattach (#363) is sent no announcement. The client keeps the line for
+    `RaidEvents.ANNOUNCE_TIME`, counted in its own tick, a later line replacing it, and draws it top centre on the net
+    HUD as offline does; it decides nothing.
   - **Snapshot budget (R4, the #36 plan).** One snapshot must fit one UDP datagram without fragmentation: at most
     1200 bytes of `var_to_bytes` payload (`NetServer.SNAPSHOT_BUDGET`, under a 1400-byte path MTU less ENet and UDP/IP
     headers); never raised. `NetServer.snapshot_for` measures each snapshot it builds; over the budget it drops mob and
@@ -1846,7 +2376,8 @@ management** (deciding what each peer may know).
       power switch, or `PAY` with `zone` = the 1-based index into the level's extracts in the level's order (the order
       the server builds `Raid.zones` in; derived from the level on both sides, never a position) in a smuggler's zone
       (`NetClient.rule_intent`). The client cannot tell whether the switch is on or the zone open, so it proposes and
-      the server validates (a repeat is a counted STATE rejection). The server sends no rejection reason, so the client
+      the server validates (a repeat is a counted STATE rejection). A `POWER` flip also ends a running blackout on the
+      server, which then sends `BLACKOUT` off (#457). The server sends no rejection reason, so the client
       shows no refusal text for these (the locked vault door's REFUSED is the only one).
     - **Result screen.** The `RESULT` event opens the single-player `RaidSummary` on the rebuilt `RaidStats`
       (`NetRaid._on_result_received`, display clients only; a test's `show_summary` is read only in a debug build). Continue (button, Enter, Space, Esc, R) calls
@@ -1861,14 +2392,25 @@ management** (deciding what each peer may know).
     joins the `raid` group, so `Mob`'s group call reaches nothing there. The victim's run records its own death first
     (its `died` handler is connected before the server's), so its lost items and cause are read before the body is
     built.
-  - **Disconnect (the Q23 record, minus reconnect).** A peer that disconnects while its run is unfinished keeps its
+  - **Disconnect (the Q23 record; reconnect, #363).** A peer that disconnects while its run is unfinished keeps its
     avatar in the world and in the raid, damageable, standing still with no input (its buffer cleared, its held input
-    neutral). The server keeps its `Peer` (`disconnected`, and `remote` false so `_send` never targets it) and its
-    profile open, so its player id stays in use: a second login with that id is refused (`in_use`). Killed, S2's body
-    rule applies (the body holds the loadout minus the pouch, a held stack released first, and others loot it); its
-    result is KIA at its death, or KIA (`RaidRun.end_disconnected`, not MIA) when the clock reaches 0. Then the profile
-    closes and the peer goes. A disconnect after the run ended, or with no raid, behaves as before (profile closed,
-    peer removed). The immediate MIA on a mid-raid disconnect is gone. No reconnect (#156).
+    neutral). The server keeps its `Peer` (`disconnected`, `disconnected_tick`, and `remote` false so `_send` never
+    targets it) and its profile open. While the link is live a second login with that id is refused (`in_use`). Within
+    `NetRaid.RECONNECT_WINDOW_SEC` (120 s, counted in server ticks, inclusive; each drop starts a new window) the same
+    validated player id logging in again gets the held avatar back (`NetServer.reattach`): same entity id, hp, loadout,
+    pouch, position and run; it is sent `raid_info` (with the entity id, the clock as it stands) and its profile and then
+    snapshots as on a first join. Nothing about the old avatar comes from the client: the only input is the validated
+    login. The reattach opens no profile, resolves no abandoned raid and spawns nothing. The link state resets as for a
+    fresh client (input seq, ack, viewer sets, open container and bag, queued intents; the N12 `roll_base`). A held
+    avatar that died, extracted, was settled, or whose window lapsed is refused (`played`, not `in_use`: it is not
+    connected; its run is lost). Limits: a client that crashed may see `in_use` until ENet reports the dead link (no
+    timeout change here); a held avatar does not hold an ENet slot, so a full server (`MAX_PEERS`) can keep its owner
+    out (no slot reservation). A first join whose transport id equals a held avatar's entity id (ENet reissued it) is
+    refused `in_use`; a retry gets another id. Killed, S2's body rule applies (the body holds the loadout minus the
+    pouch, a held stack released first, and others loot it); its result is KIA at its death, or KIA
+    (`RaidRun.end_disconnected`, not MIA) when the clock reaches 0. Then the profile closes and the peer goes. A
+    disconnect after the run ended, or with no raid, behaves as before (profile closed, peer removed). The immediate MIA
+    on a mid-raid disconnect is gone.
   - **One run per player per raid (#268 F2, T1, T4).** The server keeps every player id that has had a run in this
     raid (`NetRaid._had_run`, set at the join). A hello naming one is refused (`played`: "You already played this raid.
     Join the next one."), even after its result closed its peer: back in, it would get a fresh kit and walk to its own
@@ -1958,7 +2500,7 @@ single-player, dev and offline tests only.
   is the profile's loadout, so a mid-raid move or sell would let a client decide what it extracts. A raid result from
   `resolve_raid` ends the raid (`in_raid` false); then the profile is pushed and sell, move and buy are accepted.
 - **Disconnect mid-raid (#268, the Q23 record).** A peer that drops while still `in_raid` gets no result at once: its
-  avatar stays in the raid and its profile stays open (so its id stays in use; no reconnect, #156) until its run ends
+  avatar stays in the raid and its profile stays open (so its id stays in use for a different link; the same id may reattach within 120 s, #363) until its run ends
   (KIA when killed, or KIA when the clock runs out); then the result is saved, the profile closed and the peer removed.
   A later login with the same id gets the post-KIA profile. A peer whose result was already applied (an extract, a
   KIA, MIA) and then disconnects is closed at once, as before.
@@ -1990,7 +2532,7 @@ server derives the player id; a client never names one.
   finishes, and a peer that leaves meanwhile is dropped without one.
 - **Steam configuration (owner step).** The server needs the Steam app id and a publisher Web API key, read from the
   environment (`DERELICT_STEAM_APP_ID`, `DERELICT_STEAM_WEB_KEY`) and never from the command line, a file in the repo, or a
-  log line (the key travels only in the HTTPS request URL, which is never printed). Until both are set the server logs
+  log line (the key travels only in the HTTPS request URL, which is never printed). Until both are set (a positive integer app id and a non-blank key) the server logs
   `NET: steam login is not configured` and refuses every ticket as `unavailable`, so it fails closed. The client also
   needs the GodotSteam extension and `steam_appid.txt` for local runs. **Neither the Steam path nor GodotSteam is verified
   against real Steam yet**: the server logic is tested with a stubbed validator and canned Web API replies, and the real
@@ -2004,7 +2546,8 @@ server derives the player id; a client never names one.
   use it (`--allow-dev-login` on the server, `--dev-login <name>` on clients).
 - **Failure.** A refused peer is sent one reliable reject packet (magic `0x52` plus a short code: `bad_hello`, `version`,
   `token`, `timeout`, `dev_disabled`, `bad_name`, `invalid_ticket`, `unavailable`, `in_use`; since #268 F2 `played` and
-  `raid_over`: "One run per player per raid") and disconnected 0.3 s later
+  `raid_over`: "One run per player per raid"; `played` is also a held avatar's refusal past its reconnect window or after
+  its death, #363) and disconnected 0.3 s later
   so the code arrives first. The client turns the code into a message (`NetAuth.message_for`), logs `NET: login failed:
   ...`, and a windowed client shows the `LoginFailed` screen with that message and a Back to title button (Boot, with the
   net flags ignored for the rest of the run). A client with neither a dev login nor a Steam ticket reports `no_steam`
@@ -2063,8 +2606,7 @@ server derives the player id; a client never names one.
   analog (a half-pushed stick is a half-power jet).
 - **Keys and mouse are separate.** The hull keeps a fixed orientation (heading 0) and never turns. Only the **turret**
   follows the mouse (pad: the right stick, which holds its last aim) and fires on the left mouse button (pad: right
-  trigger). The turret's tracer bolts are cosmetic (no damage, 0.25 s cooldown): shooting at ships and pirates is the
-  pirates ticket (#161).
+  trigger). The turret fires a bolt every 0.25 s; since #161 a bolt deals 10 damage to a pirate (see Overworld slice 3).
 - **Inertia:** the four-jet ship has no drag and keeps its momentum, as in space.
 - **Flight assist** (toggle, **F**, pad A, which does nothing else in space; on by default; the HUD, top right, shows ON or OFF): with no key
   held on an axis, the jet that pushes against the motion fires by itself (visibly and audibly) just hard enough to stop
@@ -2088,3 +2630,41 @@ server derives the player id; a client never names one.
 - Actions (project.godot): `jet_up/down/left/right` (WASD, left stick), `ship_boost`, `flight_assist`, `ship_fire`.
   The overworld and the raid are different scenes, so F (raid: use medkit) and the mouse button do not clash.
 - Every new label is 8 px and measured against 640x360 in `tests/test_flight.gd`.
+
+## Overworld slice 3 (#161): pirates, ship combat, boarding
+
+Built from `docs/plans/161-overworld-pirates.md` (rev 4.2) with the plan's stated defaults for owner decisions D1-D12
+(unanswered by the owner, so the defaults are built; the owner changes them at playtest). Tests: the simulation
+(`tests/test_pirates.gd`), the Profile rules (`tests/test_pirates_profile.gd`), the boarding scene
+(`tests/test_boarding.gd`) and the SpaceMap wiring (`tests/test_pirates_space.gd`).
+
+- **On the map:** `SpaceMap` draws the pirates (only those on screen, no edge markers) and their shots, and shows SHIELD
+  and HULL bars on the fuel row, `HOLD n` (stacks) on the credits row, and a red `ENGINES STALLED n.n s` at y 140
+  while stalled (hidden under the first-undock hint and the tow panel). The sector map and the tow panel pause combat.
+  `dock()` refuses while `SpaceCombat.can_dock()` is false. On `boarded` the ship parks with a full shield and one save
+  writes the ship and both in-progress flags before the boarding scene loads.
+
+- **Shield and hull** (`ShipHull`): the starter shuttle has shield 60 and hull 100, a pirate 30 and 40. A hit drains the
+  shield first and spills into the hull. The shield regenerates 8 per second after 3 s without a hit.
+- **The stall:** the shield reaching 0 stalls the engines for 6 s (edge-triggered: it re-arms once the shield is above 0
+  again). No jet fires, flight assist included, no fuel burns and the ship coasts; the turret still fires. A stalled
+  ship cannot dock. The stall is not saved.
+- **Turret damage:** the #201 bolts deal 10 damage (they were cosmetic).
+- **Pirates** (`PirateShip`, `SpaceCombat`): 1-3 per sector visit at three anchors at least 900 px from every dock, never
+  within 300 px of the hub (D5). They roam 400 px around their anchor, chase a player within 500 px, give up past 750 px
+  and fire within 260 px (8 damage, 0.8 s cooldown). Speed 110 px/s against the player's 130, so flying away works.
+  **They aim to disable, not destroy (D12):** a target whose shield is 0 is not shot; the pirate closes in at 240 px/s
+  and boards when within 20 px of a stalled player. Pirates use the same shield and stall rule (D11): a stalled pirate
+  neither thrusts nor fires and cannot board. Pirates respawn every time the space map opens (D10).
+- **Outcomes** are decided in `SpaceCombat` (no input, no drawing), one latch per combat: hull 0 emits `ship_lost`, a
+  pirate docking emits `boarded` (2-4 boarders); `ship_lost` wins when both happen in one tick.
+- **The hold** (`Profile.hold`, saved as `hold`, empty when missing; the grid is the starter ship's hold) is at risk until
+  the ship docks at the hub (D1): an extract from a raid started at a derelict moves the bag into the hold (leftovers
+  stay in the bag), the pouch goes to the stash, and docking at the hub unloads the hold into the stash.
+- **A lost boarding** (D2, D7): the on-foot kit is lost like a death (the pouch is kept), then half the hold is lost at
+  random (a stack is one item, `ceil(stacks x 0.5)` stacks), the rest unloads into the stash, and the ship is back at the
+  hub with a full shield and hull. Quitting mid-boarding resolves the same way on the next launch. A won boarding keeps
+  the hold and adds the bag. The boarding timer is 5:00; time out means you win (D3).
+- **Hull 0** (D4, a stub: there is one ship type): the hold is emptied, the loadout is kept, and you respawn at the hub
+  in the same starter shuttle with a full hull, shield and fuel.
+- **Repairs** (D6): docking at the hub restores shield and hull free for now (paid repairs later, Q33).

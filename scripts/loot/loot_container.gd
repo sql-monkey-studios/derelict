@@ -38,9 +38,9 @@ static func crate(seed: int) -> LootContainer:
 
 
 ## A vault crate (#93): filled from LootTable.VAULT.
-static func vault_crate(seed: int) -> LootContainer:
+static func vault_crate(seed: int, blueprints := true) -> LootContainer:
 	var c := LootContainer.new()
-	LootTable.fill_vault(c.inventory, seed)
+	LootTable.fill_vault(c.inventory, seed, blueprints)
 	return c
 
 

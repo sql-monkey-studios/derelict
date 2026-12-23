@@ -9,7 +9,7 @@ extends SceneTree
 ##   (d) a legit sell, pouch move and buy are applied, persisted and pushed back
 ##   (e) a bad or duplicate player id is refused
 ##   (f) offline mode: an old local profile file still loads, and the explicit-path refactor leaves save_path alone
-## Server profiles are written under user://server_profiles/dev_t155_*.json and removed at the end.
+## Server profiles are written under a per-run dir user://test_net_profile_profiles_<pid>/ (#512) and removed at the end.
 
 const SEED := 4242
 const WATCHDOG_SEC := 60.0
@@ -24,6 +24,7 @@ var S: NetRaid
 var A: NetRaid
 var B: NetRaid
 var _bad: Array[NetRaid] = []
+var _pdir := "user://test_net_profile_profiles_%d" % OS.get_process_id() # #512: this run's own profile dir
 var _port := 0
 
 
@@ -195,6 +196,7 @@ func _ticks(n: int) -> void:
 func _start_harness() -> bool:
 	S = _branch("S")
 	S.spawn_mobs = false # a login and profile test: no mobs (#266)
+	S.profiles.dir = _pdir # #512: before start_server, which reads the dir for the avoid list
 	for attempt in 2:
 		_port = randi_range(20000, 45000)
 		if S.start_server("127.0.0.1", _port, SEED) == OK:
@@ -447,8 +449,12 @@ func scenario_disconnect_mia() -> void:
 	var D := _branch("Dmia", IDS[2])
 	_bad.append(D)
 	check(D.start_client("127.0.0.1", _port) == OK, "the same id tries to reconnect")
-	await _wait(func() -> bool: return D.login_error != "", "the reconnect to be refused")
-	check(D.login_error == "in_use" and D.profile == null, "no reconnect (#156): the id is in use while its avatar is in the raid")
+	await _wait(func() -> bool: return D.profile != null and not pc.disconnected, "the reconnect to be accepted onto its avatar")
+	check(D.login_error == "" and D.my_id == id and D.profile != null and _count(D.profile.loadout, &"rifle") == 1
+		and _count(_stored(IDS[2]).loadout, &"rifle") == 1 and pc.in_raid,
+		"#363: the same id within the window reattaches to its avatar, no abandoned-raid wipe (the loadout keeps the rifle)")
+	D.multiplayer.multiplayer_peer.close()
+	await _wait(func() -> bool: return pc.disconnected, "the server to see the second drop")
 	pc.avatar.take_damage(1.0e6, Vector2.LEFT, pc.avatar.global_position, null)
 	await _wait(func() -> bool: return not S.server.peers.has(id), "the left-behind avatar's result to close its peer")
 	stored = _stored(IDS[2])
@@ -496,10 +502,10 @@ func scenario_bad_ids() -> void:
 # --- cleanup --------------------------------------------------------------------
 
 func _cleanup_files() -> void:
-	for id in IDS:
-		var p := "user://server_profiles/%s.json" % id
-		if FileAccess.file_exists(p):
-			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+	var abs_dir := ProjectSettings.globalize_path(_pdir)
+	for f in DirAccess.get_files_at(abs_dir): # #512: this test's own dir, never the shared user://server_profiles
+		DirAccess.remove_absolute(abs_dir.path_join(f))
+	DirAccess.remove_absolute(abs_dir)
 	if FileAccess.file_exists(LOCAL):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(LOCAL))
 

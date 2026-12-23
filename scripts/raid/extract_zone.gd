@@ -17,6 +17,8 @@ var sealed := false
 ## The player's credits, kept current by the Raid so the smuggler label can show them.
 var credits_have := 0
 var is_open := true
+## What a closed conditional zone says (#161: a boarding's cockpit says BOARDERS ABOARD, not NO POWER).
+var closed_label := "NO POWER"
 ## Hull breach (#107): closed for the whole raid; the power switch cannot reopen it.
 var breached := false
 var progress := 0.0: # 0..1, set by the Raid for drawing
@@ -121,7 +123,7 @@ func label() -> String:
 		"oneshot":
 			return "ONE-SHOT: " + zone_name
 		"conditional":
-			return "EXTRACT: " + zone_name if is_open else zone_name + " (NO POWER)"
+			return "EXTRACT: " + zone_name if is_open else zone_name + " (%s)" % closed_label
 	return "EXTRACT: " + zone_name
 
 

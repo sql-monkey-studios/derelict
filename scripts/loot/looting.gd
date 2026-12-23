@@ -131,7 +131,8 @@ func _enter_bag() -> void:
 	bag_opened.emit()
 
 
-## Applied by RaidIntents (a BAG intent) and by the tick, which closes the bag of a dead player.
+## Applied by RaidIntents (a BAG intent, and after a started WEAR or WEAR_HELD, #434) and by the tick, which closes the
+## bag of a dead player.
 func _leave_bag() -> void:
 	if not bag_open:
 		return
@@ -208,9 +209,30 @@ func drop(stack: ItemStack) -> LootContainer:
 	return last_drop
 
 
-## Ctrl-click in the bag (#180): start wearing an armor piece from the bag or pouch. False when refused.
+## Shift-click on armor in the bag (#180, #309): start wearing an armor piece from the bag or pouch. False when refused.
+## A started swap closes the bag (`RaidIntents.apply`, #434); a networked client gets true when the intent is sent.
 func wear(stack: ItemStack) -> bool:
 	return stack != null and _intent(_item_intent(RaidIntents.WEAR, stack))
+
+
+## Drop the cursor's armor piece onto its armor slot in the open bag (#309): it goes back to its grid (bag or pouch)
+## and the timed swap starts from there (the same path as `wear`, #409). False when the hand holds no armor for
+## `slot` or the swap is refused.
+## A started swap closes the bag (`RaidIntents.apply`, #434); a networked client gets true when the intent is sent.
+func wear_held(cursor: StackCursor, slot: StringName) -> bool:
+	if not _is_hand(cursor) or not cursor.is_holding():
+		return false
+	return _intent({"action": RaidIntents.WEAR_HELD, "held": _held_uid(), "slot": slot})
+
+
+## Weapon attachments (#380), the bag's mount and remove gestures: start the timed swap on `gun` (a bag stack) that
+## mounts `item` (an attachment in the bag or the pouch) in `slot`, or with `item` null removes what is in `slot` into
+## the bag. Sent as RaidIntents.ATTACH ({gun, item, slot}, item 0 = remove); offline it is applied now through
+## Player.start_attach, on a networked client it goes to the server. False when refused (offline) or not sent.
+func attach(gun: ItemStack, item: ItemStack, slot: StringName) -> bool:
+	if gun == null:
+		return false
+	return _intent({"action": RaidIntents.ATTACH, "gun": gun.uid, "item": item.uid if item != null else 0, "slot": slot})
 
 
 ## The intent for an item action on `stack`, named by its instance id and the grid of ours it is in (&"" when it is in
@@ -399,8 +421,60 @@ func transfer(stack: ItemStack) -> bool:
 	return stack != null and _intent(_item_intent(RaidIntents.TRANSFER, stack))
 
 
+## Seconds View must be held on a pad to toggle the minimap (#347); a shorter press is the bag tap.
+const VIEW_HOLD_SEC := 0.4
+var _view_down := false
+var _view_sec := 0.0
+var _view_fired := false
+
+
+## A pad's View button is the bag on a tap (acted on at release) and the minimap on a hold (#347): the press only
+## starts the clock. Keyboard Tab opens the bag on press, as before.
+func _pad_view_input(event: InputEvent) -> bool:
+	if not (event is InputEventJoypadButton) or not event.is_action("inventory"):
+		return false
+	if event.pressed:
+		if _has_current() or bag_open:
+			return false # the open panel's own close handling takes the press
+		_view_down = true
+		_view_sec = 0.0
+		_view_fired = false
+		return true
+	if not _view_down:
+		return false
+	_view_down = false
+	if not _view_fired and not _has_current() and not bag_open:
+		open_bag()
+	return true
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_view_down = false # the release may never arrive
+
+
+func _process(delta: float) -> void:
+	if _view_down and not Input.is_action_pressed("inventory"):
+		_view_down = false # the release was swallowed (pause, pad disconnect): no toggle, no bag
+		return
+	if _view_down and not _view_fired:
+		_view_sec += delta
+		if _view_sec >= VIEW_HOLD_SEC:
+			_view_fired = true
+			var a := InputEventAction.new()
+			a.action = &"toggle_minimap"
+			a.pressed = true
+			Input.parse_input_event(a)
+			var up := InputEventAction.new()
+			up.action = &"toggle_minimap"
+			up.pressed = false
+			Input.parse_input_event(up) # a press with no release would leave the action held for good
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if not _has_current() and event.is_action_pressed("interact") and interact():
+	if _pad_view_input(event):
+		get_viewport().set_input_as_handled()
+	elif not _has_current() and event.is_action_pressed("interact") and interact():
 		get_viewport().set_input_as_handled()
 	elif not _has_current() and not bag_open and event.is_action_pressed("inventory") and open_bag():
 		get_viewport().set_input_as_handled()
