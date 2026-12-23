@@ -8,13 +8,15 @@ extends Node
 ## sight while an enabled fog is live they still play, quieter and low-passed
 ## (the muffled bus). Player, UI and raid sounds: play(). Boss fight sounds (#34) pass map_wide: still positional
 ## and fog-muffled, but never culled by the player's hearing range.
-## Loud combat sounds play COMBAT_TRIM_DB quieter and the SFX bus has a compressor, so players can talk over a
-## fight (#776): voice chat runs outside the game, which therefore cannot duck it.
+## Loud combat sounds play COMBAT_TRIM_DB quieter, and in sight on their own compressed bus (COMBAT_BUS, which feeds
+## SFX), so players can talk over a fight (#776): voice chat runs outside the game, which therefore cannot duck it.
 ## Buses come from res://default_bus_layout.tres. The SFX volume (the - / = keys,
 ## 3 dB steps from 0 dB down to mute) persists in settings_path.
 
 const BUS := &"SFX"
 const MUFFLED_BUS := &"SFX Muffled"
+## Where a combat sound's voice plays instead of BUS; callers and the sink still say BUS.
+const COMBAT_BUS := &"Combat"
 const MUFFLED_DB := -9.0
 const VOLUME_STEP_DB := 3.0
 const MIN_VOLUME_DB := -30.0 # one step below this is mute
@@ -356,7 +358,7 @@ func _play(sound: StringName, positional: bool, pos: Vector2, bus: StringName, v
 	var p: Node = _voice(sound, positional)
 	var jitter: float = SOUNDS[sound][1]
 	p.set("stream", s)
-	p.set("bus", bus)
+	p.set("bus", COMBAT_BUS if bus == BUS and sound in COMBAT_SOUNDS else bus)
 	p.set("volume_db", voice_db(sound, volume_db))
 	p.set("pitch_scale", pitch * (_rng.randf_range(1.0 - jitter, 1.0 + jitter) if jitter > 0.0 else 1.0))
 	if positional:

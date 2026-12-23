@@ -605,24 +605,28 @@ others can loot them (`RaidRun._strip_armor_into`). No set bonuses.
 - Playback goes through one static `Sfx` helper (`scripts/sfx.gd`) with a small voice pool per sound. Repeated sounds
   (shots, steps, impacts, hits, ladder) get a slight random pitch (about ±5–8%).
 - **Movement trim** (#125): player steps, jumps and landings carry `SFX_MOVE_DB` (-12 dB, `scripts/player.gd`) so they
-  sit well below gunfire; crouch steps (-8 dB) and the fall-speed landing scale stay as offsets on top.
+  sit well below gunfire; crouch steps (-8 dB) and the fall-speed landing scale stay as offsets on top. Gunfire itself
+  now plays 8 dB quieter (#776, below), so the gap is smaller.
 - **Room for voice chat** (#776): players talk over a call outside the game, which therefore cannot duck it and can only
   be quieter in a fight.
   - **Combat trim:** the loud combat sounds (gunshot, explosion, wall impact, dummy hit and death, player hurt and death,
     crawler screech, and the captain's step, growl, roar, swipe, charge wind-up and spit) play 8 dB quieter
     (`Sfx.COMBAT_TRIM_DB`, the list in `Sfx.COMBAT_SOUNDS`). It is added where the voice is played, so it holds on the
     muffled bus and callers keep passing their own volume. The crawler skitter is left out: it is already quiet and is
-    the stealth cue. UI, movement, ambience, eerie, low-health and music levels are not trimmed.
-  - **Compressor:** the `SFX` bus has an `AudioEffectCompressor` (threshold -12 dB, ratio 4:1, attack 100 us, release
-    250 ms, no make-up gain) so stacked sounds do not add up. It acts on everything that goes through `SFX`, `Ambience`
-    included.
+    the stealth cue. UI, movement, ambience, eerie, low-health and music levels are not trimmed. The stalker's
+    breathing tops out 8 dB quieter too (`StalkerDread.NEAR_DB`, -10 dB).
+  - **Compressor:** in sight, the combat sounds play on a `Combat` bus (`Sfx.COMBAT_BUS`, feeds `SFX`) with an
+    `AudioEffectCompressor` (threshold -12 dB, ratio 1.9:1, attack 100 us, release 250 ms, no make-up gain) so stacked
+    sounds do not add up. Nothing else is compressed: Godot counts each dB over the threshold about 2.08 times, so on
+    the shared `SFX` bus it would turn down single UI and raid sounds, and a ratio above about 1.92 would make a louder
+    sound come out quieter. Muffled combat sounds keep the low-pass bus and are not compressed.
 - **Low-health cue** (#776, `scripts/hud/low_health.gd`, in the offline HUD and the networked client's): while the player
   is alive at 25% of max HP or less (where the health bar turns red), a `low_health` sound (heartbeat double thump and a
   soft tone) plays on entering and every 1.6 s after, with a `LOW HEALTH` line beside the health bar and a gently pulsing
   red edge. It stops on healing above 25%, death, extraction or the raid ending. Presentation only; a client reads the HP
   the server sends it.
-- Buses live in the committed `default_bus_layout.tres`: `SFX` (sends to Master) and `SFX Muffled` (a low-pass that
-  sends to `SFX`).
+- Buses live in the committed `default_bus_layout.tres`: `SFX` (sends to Master), `SFX Muffled` (a low-pass that
+  sends to `SFX`) and `Combat` (compressed, sends to `SFX`); `Ambience` also sends to `SFX`.
 - **SFX volume** is a real player setting, not debug: `-` and `=` step the `SFX` bus in 3 dB steps from 0 dB down to
   -30 dB, then mute. The HUD shows it briefly (e.g. `SFX -6 dB`, about 1.5 s). It is saved in `user://settings.cfg`
   (`[audio] sfx_volume_db`) and loaded at start.

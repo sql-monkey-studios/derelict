@@ -7,7 +7,7 @@ extends Control
 
 const HudScript := preload("res://scripts/hud.gd")
 
-const THRESHOLD := 0.25
+const THRESHOLD := HealthBar.LOW_RATIO
 const REPEAT_SEC := 1.6
 const SOUND := &"low_health"
 const TEXT := "LOW HEALTH"

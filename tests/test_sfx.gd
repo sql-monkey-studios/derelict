@@ -32,7 +32,7 @@ func _initialize() -> void:
 	await test_idle_on_ladder_is_silent()
 	await test_climbing_into_a_ceiling_is_silent()
 	test_bus_layout_is_committed()
-	test_sfx_bus_has_a_compressor()
+	test_only_combat_sounds_are_compressed()
 	await test_combat_sounds_play_trimmed()
 	await test_combat_trim_holds_on_the_muffled_bus()
 	test_volume_steps_clamp_mute_and_persist()
@@ -597,9 +597,9 @@ func test_bus_layout_is_committed() -> void:
 const TRIMMED: Array[StringName] = [&"shot", &"explosion", &"impact_wall", &"hit_dummy", &"dummy_death", &"player_hurt",
 		&"player_death", &"crawler_screech", &"boss_step", &"boss_growl", &"boss_roar", &"boss_swipe", &"boss_charge",
 		&"boss_spit"]
-## Left alone: UI, movement, eerie, and the crawler's skitter (already quiet).
+## Left alone: UI, movement, eerie, the low-health cue and the crawler's skitter (already quiet).
 const UNTRIMMED: Array[StringName] = [&"timer_tick", &"timer_warning", &"sting", &"empty_click", &"reload_start", &"step",
-		&"jump", &"land", &"ladder", &"eerie_thud", &"spark_crackle", &"door_open", &"crawler_skitter"]
+		&"jump", &"land", &"ladder", &"eerie_thud", &"spark_crackle", &"door_open", &"crawler_skitter", &"low_health"]
 
 
 ## The volume_db of the audio voice Sfx really plays for `sound` when `play_it` runs: every live voice is marked first,
@@ -620,13 +620,17 @@ func played(sound: StringName, play_it: Callable) -> Dictionary:
 
 func test_combat_sounds_play_trimmed() -> void:
 	var sink := record()
+	check(TRIMMED.size() == Sfx.COMBAT_SOUNDS.size() and TRIMMED.all(func(s: StringName) -> bool: return s in Sfx.COMBAT_SOUNDS),
+			"the trimmed sounds are exactly the ones checked here")
 	for sound in TRIMMED:
 		var v := await played(sound, func() -> void: Sfx.play(sound))
 		check(is_equal_approx(v.volume_db, -8.0), "%s plays 8 dB quieter (%.1f dB)" % [sound, v.volume_db])
+		check(v.bus == Sfx.COMBAT_BUS and last_named(sink, sound).bus == Sfx.BUS, "%s plays on the Combat bus (%s)" % [sound, v.bus])
 		check(last_named(sink, sound).volume_db == 0.0, "%s: the sink records what the caller passed" % sound)
 	for sound in UNTRIMMED:
 		var v := await played(sound, func() -> void: Sfx.play(sound))
 		check(is_equal_approx(v.volume_db, 0.0), "%s is not trimmed (%.1f dB)" % [sound, v.volume_db])
+		check(v.bus == Sfx.BUS, "%s stays off the compressed bus (%s)" % [sound, v.bus])
 	var suppressed := await played(&"shot", func() -> void: Sfx.play(&"shot", -8.0))
 	check(is_equal_approx(suppressed.volume_db, -16.0), "the trim adds to the caller's volume (%.1f dB)" % suppressed.volume_db)
 	var world := await played(&"shot", func() -> void: Sfx.play_at(&"shot", Vector2(100, 100)))
@@ -643,23 +647,31 @@ func test_combat_trim_holds_on_the_muffled_bus() -> void:
 	teardown(w)
 
 
-## Stacked gunfire must not add up: a compressor on the SFX bus, still there once the player's settings are applied.
-func test_sfx_bus_has_a_compressor() -> void:
+## Stacked gunfire must not add up, and a single UI or raid sound must not be turned down (#776): the compressor sits
+## on the Combat bus only. Godot counts each dB over the threshold 2.08 times, so a ratio above about 1.92 would make
+## a louder sound come out quieter.
+func test_only_combat_sounds_are_compressed() -> void:
 	var settings: Node = load("res://scripts/settings.gd").new()
 	settings.apply()
 	settings.free()
-	var sfx := AudioServer.get_bus_index(Sfx.BUS)
+	var combat := AudioServer.get_bus_index(Sfx.COMBAT_BUS)
+	check(combat != -1 and AudioServer.get_bus_send(combat) == Sfx.BUS, "the Combat bus feeds SFX, so the SFX volume holds")
+	var found: Array[String] = []
 	var comp: AudioEffectCompressor = null
-	for i in AudioServer.get_bus_effect_count(sfx):
-		var fx := AudioServer.get_bus_effect(sfx, i)
-		if fx is AudioEffectCompressor and AudioServer.is_bus_effect_enabled(sfx, i):
-			comp = fx
-	check(comp != null, "the SFX bus has an enabled compressor after Settings.apply()")
+	for b in AudioServer.bus_count:
+		for i in AudioServer.get_bus_effect_count(b):
+			var fx := AudioServer.get_bus_effect(b, i)
+			if fx is AudioEffectCompressor and AudioServer.is_bus_effect_enabled(b, i):
+				comp = fx
+				found.append(AudioServer.get_bus_name(b))
+	check(found == ["Combat"], "the only enabled compressor is on the Combat bus, after Settings.apply() (%s)" % [found])
 	if comp == null:
 		return
-	check(comp.threshold == -12.0 and comp.ratio == 4.0, "threshold -12 dB, ratio 4:1 (%.1f dB, %.1f)" % [comp.threshold, comp.ratio])
-	check(comp.attack_us <= 200.0 and comp.release_ms == 250.0 and comp.gain == 0.0,
-			"fast attack, 250 ms release, no make-up gain (%.0f us, %.0f ms, %.1f dB)" % [comp.attack_us, comp.release_ms, comp.gain])
+	check(comp.ratio > 1.0 and 2.08136898 * (comp.ratio - 1.0) / comp.ratio <= 1.0,
+			"a louder sound never comes out quieter (ratio %.2f)" % comp.ratio)
+	check(comp.threshold == -12.0 and comp.attack_us <= 200.0 and comp.release_ms == 250.0 and comp.gain == 0.0,
+			"threshold -12 dB, fast attack, 250 ms release, no make-up gain (%.1f dB, %.0f us, %.0f ms, %.1f dB)" % [
+			comp.threshold, comp.attack_us, comp.release_ms, comp.gain])
 	var amb := AudioServer.get_bus_index(Ambience.BUS)
 	check(amb != -1 and is_equal_approx(AudioServer.get_bus_volume_db(amb), -6.0), "the Ambience bus stays at -6 dB")
 
