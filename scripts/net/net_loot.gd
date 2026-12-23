@@ -29,8 +29,8 @@ const KIND_MAX := LootContainer.Kind.PILE
 const ENTRY_FIELDS := 4
 const STACK_FIELDS := 7
 ## OWN's busy bits: a med in use (Player.med_using), an armor swap in progress (Player.equipping). Both slow the avatar
-## (Player.MED_SPEED_MULT). #380: an attachment swap in progress (Player.attaching): no slowdown, but no shot either, so
-## the predicted avatar fires none the server would refuse. A swap's progress is not mirrored (no ring online).
+## (Player.MED_SPEED_MULT). #380: an attachment swap in progress (Player.attaching): no slowdown. No shot during either
+## swap (#773), so the predicted avatar fires none the server would refuse. A swap's progress is not mirrored (no ring online).
 const BUSY_MED := 1
 const BUSY_EQUIP := 2
 const BUSY_ATTACH := 4

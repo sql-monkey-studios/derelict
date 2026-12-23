@@ -556,16 +556,15 @@ others can loot them (`RaidRun._strip_armor_into`). No set bonuses.
   Ctrl-click no longer equips anything.
   On a pad, A on bag-grid armor does the same (#394). **The bag stays open during the swap** (#773, changed after the
   playtest; before it a started swap closed the bag, #434), offline and networked, and the player closes it with Tab /
-  Esc / B as usual; closing it does not cancel the swap. A click in the open bag is a click, not a shot, so it does not
-  cancel the swap either, nor does that press still held as the bag closes. While a swap runs, shift-click and pad A
-  do nothing on armor or attachments (bag or pouch), so a repeat cannot cancel it;
-  taking the item out of its grid another way still cancels the swap at completion.
+  Esc / B as usual; closing it does not cancel the swap. A click in the open bag is a click, not a shot, so it does
+  not cancel the swap either, nor does that press still held as the bag closes. While a swap runs, shift-click and pad
+  A do nothing on armor or attachments (bag or pouch), so a repeat cannot cancel it; taking the item out of its grid
+  another way still cancels the swap at completion.
   Armor on the wrong slot does nothing, and a worn piece cannot be dragged out of a slot mid-raid (swapping in a
-  replacement is how it comes off). The swap stays timed (`Player.start_equip`, the same simulation path as meds). It takes `Player.EQUIP_TIME` = 2.5 s at 50% move speed.
-  Taking damage, jumping, firing (a new press with no panel open, #773) or a melee swing cancels it and keeps both
-  pieces where they were.
-  The swap happens
-  only on completion: the new piece is worn and the replaced one goes into the bag, so soak and weight update then.
+  replacement is how it comes off). The swap stays timed (`Player.start_equip`, the same simulation path as meds). It
+  takes `Player.EQUIP_TIME` = 2.5 s at 50% move speed. Taking damage, jumping, firing (a new press with no panel open,
+  #773) or a melee swing cancels it and keeps both pieces where they were. The swap happens only on completion: the
+  new piece is worn and the replaced one goes into the bag, so soak and weight update then.
   A swap whose old piece cannot fit back in the bag is refused up front (and again at completion if the bag filled
   meanwhile). The HUD draws a blue ring around the crosshair like the med ring. Default taken (switch
   `Player.EQUIP_REFUSES_POCKETS`): a swap that wears or removes a pockets piece is refused mid-raid, because the raid
@@ -684,7 +683,7 @@ slot (`ItemDef.attach_slot`). Every number lives in one table, `Attachments.DEFS
   decides what a suppressed shot lets mobs hear and how far a scope widens that avatar's sight (Networking, N13). The
   client learns the swap from `OWN`: its busy bits gain `BUSY_ATTACH`, so its predicted avatar predicts no shot the
   server would refuse (a fresh fire press with the bag closed, or a jump or up press, cancels the swap there, as on
-  the server, #773), and its bag mirror
+  the server, #773; an armor swap, `BUSY_EQUIP`, is predicted the same way), and its bag mirror
   shows the attachment mounted only once the server has applied it. The swap's progress is not mirrored, so there is no
   ring online (as with the armor equip). Every stack entry carries the gun's mounted attachment ids, so a body's
   `CONTENTS` and the own-bag mirror show them (protocol 16).
@@ -704,22 +703,21 @@ slot (`ItemDef.attach_slot`). Every number lives in one table, `Attachments.DEFS
   the trader at levels 5, 6 and 7.
 - **Saving.** A gun row gains `"att": ["scope", "ext_mag"]` (slot order). Older rows have none and load bare; an id
   that is unknown, for a slot the gun lacks, or for a slot already filled is dropped. No profile version bump.
-- **UI (#380).** Three boxes (32x24 px in the raid bag, 24 px on the stash screen), **MUZ, OPT, MAG**, show the **gun in focus**: the last gun the mouse or pad
-  cursor
-  hovered in the bag (the stash screen: in any of its grids), otherwise the gun in hand (the stash: the first gun in the
-  loadout). The raid bag draws them under the four armor boxes; the stash screen beside the worn-armor slots. A slot the
-  gun lacks is drawn **crossed out** (the pistol's OPT box). A gun's cell draws a 1 px dot per mounted attachment, and
-  its tooltip lists "Muzzle: Suppressor" and so on. **Mount** by dropping a held attachment on its box or on the gun's
-  cell, or by shift-clicking an attachment (it goes to the gun in focus, into its own slot; one that fits nowhere
-  quick-moves as before). A drop on the wrong box or on a gun without that slot is refused and the hand keeps the
-  attachment. In the raid bag a drop that does fit puts the attachment back in its grid before ATTACH is sent, so a
-  swap that is then refused (a busy player, no room for the one it replaces; online the server's refusal arrives later)
-  leaves the attachment in the bag or pouch, not in the hand. **Remove** by clicking a filled box with an empty hand. In
-  a raid each gesture sends ATTACH, so it is the 3 s swap. The bag stays open during it, as for armor, and clicks in the
-  open bag do not cancel it (#773, changed after the playtest; before it a started swap closed the bag, #444). While a
-  swap runs, shift-click or pad A on an attachment that fits the gun in focus does nothing, so a repeat never moves the
-  one being mounted out of the bag (#773); on the stash
-  screen it is instant (`Profile.attach` / `detach`; a removal with no room says "No room: make space first").
+- **UI (#380).** Three boxes (32x24 px in the raid bag, 24 px on the stash screen), **MUZ, OPT, MAG**, show the **gun
+  in focus**: the last gun the mouse or pad cursor hovered in the bag (the stash screen: in any of its grids),
+  otherwise the gun in hand (the stash: the first gun in the loadout). The raid bag draws them under the four armor
+  boxes; the stash screen beside the worn-armor slots. A slot the gun lacks is drawn **crossed out** (the pistol's OPT
+  box). A gun's cell draws a 1 px dot per mounted attachment, and its tooltip lists "Muzzle: Suppressor" and so on.
+  **Mount** by dropping a held attachment on its box or on the gun's cell, or by shift-clicking an attachment (it goes
+  to the gun in focus, into its own slot; one that fits nowhere quick-moves as before). A drop on the wrong box or on
+  a gun without that slot is refused and the hand keeps the attachment. In the raid bag a drop that does fit puts the
+  attachment back in its grid before ATTACH is sent, so a swap that is then refused (a busy player, no room for the
+  one it replaces; online the server's refusal arrives later) leaves the attachment in the bag or pouch, not in the
+  hand. **Remove** by clicking a filled box with an empty hand. In a raid each gesture sends ATTACH, so it is the 3 s
+  swap. The bag stays open during it, as for armor, and clicks in the open bag do not cancel it (#773, changed after
+  the playtest; before it a started swap closed the bag, #444). While a swap runs, shift-click and pad A do nothing on
+  armor or attachments, so a repeat never moves the one being mounted out of the bag (#773); on the stash screen it is
+  instant (`Profile.attach` / `detach`; a removal with no room says "No room: make space first").
   **Pad, raid bag:** A on an attachment in the bag grid mounts it on the gun in focus (the cursor resting on a gun
   focuses it). Left off the bag grid's first column moves the cursor onto the three boxes; Up and Down walk them, and
   Right or B returns to the grid. A on a filled box starts the removal swap, as a click does (the bag stays open, #773);

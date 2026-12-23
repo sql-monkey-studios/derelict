@@ -155,7 +155,7 @@ func _gui_input(event: InputEvent) -> void:
 			if mb.button_index == MOUSE_BUTTON_LEFT:
 				looting.transfer(s)
 		elif mb.button_index == MOUSE_BUTTON_LEFT:
-			if _held_for_swap(s):
+			if _locked_by_swap(s):
 				return
 			if s.def.is_attachment() and hit.grid == RaidIntents.GRID_BAG and _mount_on_focus(s): # #380
 				return
@@ -244,7 +244,7 @@ func _mount_on_focus(att: ItemStack) -> bool:
 ## #773: the bag stays open during a swap, so a shift-click or pad A can name an item again, maybe the one being worn or
 ## mounted. While any swap runs, armor and attachments stay where they are: a new swap is refused while busy, and the
 ## quick-move it would fall back to could take the item away and cancel the running one.
-func _held_for_swap(s: ItemStack) -> bool:
+func _locked_by_swap(s: ItemStack) -> bool:
 	return player != null and (player.attaching or player.equipping) and (ArmorSet.fits(s) or s.def.is_attachment())
 
 
@@ -449,11 +449,6 @@ func _draw() -> void:
 	_draw_held()
 
 
-## The text of an empty armor box: the slot's full name (#773).
-static func armor_label(slot: StringName) -> String:
-	return String(slot)
-
-
 ## Where an armor or attachment box's label starts (its baseline): centred across the box, on a whole pixel.
 static func label_pos(font: Font, r: Rect2, text: String) -> Vector2:
 	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
@@ -485,7 +480,7 @@ func _draw_armor_slots(font: Font) -> void:
 		if worn != null:
 			ItemIcons.draw_stack(self, worn, icon_rect(r), 8)
 		else:
-			var text := armor_label(slot)
+			var text := String(slot) # the slot's full name (#773)
 			draw_string(font, label_pos(font, r, text), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.45, 0.5, 0.55))
 
 
@@ -583,7 +578,7 @@ func _pad_gui_input(event: InputEvent) -> bool:
 	elif event.is_action_pressed(&"ui_accept"):
 		var s := _pad_stack()
 		if s != null and looting.bag_open:
-			if _held_for_swap(s):
+			if _locked_by_swap(s):
 				pass # #773: a repeat during the swap leaves it where it is
 			elif s.def.is_attachment() and s.owner_inventory == _bag() and _mount_on_focus(s): # #380
 				pass

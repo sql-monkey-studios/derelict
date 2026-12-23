@@ -12,6 +12,7 @@ extends SceneTree
 ##   (e) the same by pad A, and (f) the same by dropping the held scope on the OPT box
 ##   (h) with the scope mounted and the avatar busy, a click on the filled OPT box is refused: bag open, scope stays
 ##   (g) once the scope is mounted, a click on the filled OPT box with an empty hand starts the removal, bag still open
+##   (i) fire in the open bag during a swap cancels nothing; a fresh press after closing does (#773)
 
 const NetHarness := preload("res://tests/net_harness.gd")
 const SEED := NetHarness.SEED

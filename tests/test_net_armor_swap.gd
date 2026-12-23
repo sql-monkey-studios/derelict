@@ -11,8 +11,10 @@ extends SceneTree
 ##       A's mirrored bag stay open
 ##   (b) pad A on the vest, refused: the same
 ##   (c) the vest dropped on the chest slot with the mouse (WEAR_HELD), refused: the same
-##   (d) with the plate off, a shift-click on the vest starts the equip, and the server's bag and A's close
+##   (d) with the plate off, a shift-click on the vest starts the equip, and the server's bag and A's stay
+##       open (#773)
 ##   (e) the same plate-off swap by dropping the held vest on the chest slot with the mouse (WEAR_HELD)
+##   (f) fire in the open bag during the swap cancels nothing and draws no shot; a fresh press after closing cancels (#773)
 
 const NetHarness := preload("res://tests/net_harness.gd")
 const SEED := NetHarness.SEED

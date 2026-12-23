@@ -145,7 +145,8 @@ The fixed contract is issue #380 (not restated here). Its criteria are reference
     - **Mount**: drop a held attachment on its box or on the gun's cell. Or shift-click an attachment in the bag grid,
       which mounts it on the gun in focus into its own slot.
     - **Remove**: click a filled box with an empty hand. The removal is timed, and the attachment goes to the bag.
-    - Each gesture sends ATTACH. A started swap closes the bag, as with armor (Q86). Superseded by #773: the bag stays open.
+    - Each gesture sends ATTACH. A started swap closes the bag, as with armor (Q86).
+      Superseded by #773: the bag stays open.
   - **Stash screen**: the same three boxes beside the worn-armor slots, showing the last hovered gun. The same gestures
     work there, but instantly, through `Profile.attach` / `Profile.detach`. A removed attachment goes to the gun's own
     grid, otherwise the stash, otherwise it is refused.
