@@ -1,0 +1,19 @@
+bash tools/fetch_call_recorder.sh
+call recorder 1.1.0 installed
+
+installed libraries:
+addons/call_recorder/bin/call_recorder.windows.x86_64.dll
+addons/call_recorder/bin/libcall_recorder.linux.x86_64.so
+addons/call_recorder/bin/libcall_recorder.macos.universal.dylib
+
+bash tests/run_all.sh -j 4: exit 0
+PASS tests/test_call_link.gd (2s)
+PASS tests/test_call_menu.gd (8s)
+PASS tests/test_call_recorder.gd (4s)
+PASS tests/test_call_state.gd (4s)
+call link tests: 74 checks, 0 failed
+call menu tests: 127 checks, 0 failed
+call recorder tests: 22 checks, 0 failed
+files passed: 200, failed: 0
+
+fresh clone, godot --headless --path . --import --quit: exit 0, 0 SCRIPT ERROR or Parse Error lines
