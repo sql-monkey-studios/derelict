@@ -309,6 +309,7 @@ class Pump:
 			links[key] = link
 			mutex.lock()
 			remotes[link.inner.get_local_port()] = ip
+			released.erase(link.inner.get_local_port()) # left by an earlier link that went before its release was due
 			mutex.unlock()
 		elif first and not released.is_empty():
 			mutex.lock()

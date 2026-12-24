@@ -113,6 +113,8 @@ class FakeDoor:
 				return
 
 	func poll() -> void:
+		if peer.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED:
+			return # closed by the test
 		peer.poll()
 		while peer.get_available_packet_count() > 0:
 			var id := peer.get_packet_peer()
@@ -463,6 +465,12 @@ func test_front_door_limits() -> void:
 	_raws.append(over)
 	await _sleep(1.0)
 	check(not over.connected() and DirectorServer.MAX_CONNECTIONS == 64, "E7 a 65th connection at once is not taken")
+	var pump := SmallPackets.Pump.new()
+	pump.enet_port = d.port
+	for port in range(1024, 65536):
+		pump.released[port] = 0 # as left by links that timed out before their release was due
+	var link := pump._link_for("10.0.0.1", 1, PackedByteArray([0x8F, 0xFF, 0, 0]), 100)
+	check(link != null and not pump._released(link, 100), "a new link is not ended by an old link's release of its port")
 
 
 # --- E2, E3, E5, E6, E7: login checks ------------------------------------------
