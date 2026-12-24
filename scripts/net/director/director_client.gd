@@ -21,12 +21,13 @@ var _request := PackedByteArray()
 var _sent := false
 var _connected := false
 var _done := false
-var _elapsed := 0.0
+var _since := 0 ## msec; both timeouts are real time, as the director's deadline is
 var _early := Callable() # a failure found in start(), reported by the first step
 
 
-## `config` is the parsed flags of the online session (host, port, dev_login, token).
+## `config` is the parsed flags of the online session (online_host, port, dev_login, token).
 func start(config: Dictionary, derelict: String) -> void:
+	_since = Time.get_ticks_msec()
 	var dev := str(config.get("dev_login", ""))
 	var kind := NetAuth.KIND_DEV
 	var credential := dev.to_utf8_buffer()
@@ -38,14 +39,14 @@ func start(config: Dictionary, derelict: String) -> void:
 			return
 	_request = DirectorProtocol.encode_request(kind, credential, derelict,
 			str(config.get("token", "")) if debug_build else "")
-	var joining := SmallPackets.join(config.host, int(config.port))
+	var joining := SmallPackets.join(config.online_host, int(config.port))
 	if joining[1] != OK:
 		_early = func() -> void: failed.emit(NO_CONNECTION)
 		return
 	_peer = joining[0]
 
 
-func step(delta: float) -> void:
+func step() -> void:
 	if _done:
 		return
 	if _early.is_valid():
@@ -54,7 +55,7 @@ func step(delta: float) -> void:
 		return
 	if _peer == null:
 		return
-	_elapsed += delta
+	var elapsed := (Time.get_ticks_msec() - _since) / 1000.0
 	if _peer.get_connection_status() != MultiplayerPeer.CONNECTION_DISCONNECTED:
 		_peer.poll()
 	var status := _peer.get_connection_status()
@@ -68,9 +69,9 @@ func step(delta: float) -> void:
 			_peer.set_target_peer(MultiplayerPeer.TARGET_PEER_SERVER)
 			_peer.transfer_mode = MultiplayerPeer.TRANSFER_MODE_RELIABLE
 			_peer.put_packet(_request)
-	if status == MultiplayerPeer.CONNECTION_DISCONNECTED or (not _connected and _elapsed >= CONNECT_TIMEOUT_SEC):
+	if status == MultiplayerPeer.CONNECTION_DISCONNECTED or (not _connected and elapsed >= CONNECT_TIMEOUT_SEC):
 		_fail(NO_ANSWER if _connected else NO_CONNECTION)
-	elif _elapsed >= REPLY_TIMEOUT_SEC:
+	elif elapsed >= REPLY_TIMEOUT_SEC:
 		_fail(NO_ANSWER)
 
 

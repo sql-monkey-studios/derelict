@@ -633,6 +633,10 @@ func dock() -> bool:
 	else:
 		ship.place(d.position + Sector.UNDOCK_OFFSET, 0.0) # a raid result puts you back beside the derelict
 		persist()
+		if not NetLaunch.online.is_empty(): # #801: the director names the raid; nothing is boarded or marked here
+			FindingRaid.derelict = String(d.id)
+			_go(FindingRaid.SCENE)
+			return true
 		ShipState.raid_from_space = true
 		ShipState.raid_dock = d.id
 		Profile.get_current().begin_raid()

@@ -20,6 +20,9 @@ static var show_title_headless := false
 ## One-shot: the title screen's Play sets it so this boot goes on into the game. Every other boot opens the title.
 static var play_requested := false
 
+## Tests set this to spy on the launch routes' scene changes; invalid = switch the real scene.
+var scene_changer := Callable()
+
 
 static func route(profile_existed: bool, tutorial_done := true) -> String:
 	if not profile_existed:
@@ -69,14 +72,20 @@ func _ready() -> void:
 			return
 		print("NET: starting single-player instead")
 	if decision == "net":
-		get_tree().change_scene_to_file.call_deferred(NET_SCENE)
+		_change_scene(NET_SCENE)
 		return
 	if decision == "director":
 		_run_director(net)
 		return
+	# --online (#801): the session stays single-player here; only a derelict dock differs.
+	NetLaunch.mark_online(net)
+	if str(net.net_dock) != "" and not NetLaunch.online.is_empty(): # debug hook: straight to the dock, no profile
+		FindingRaid.derelict = str(net.net_dock)
+		_change_scene(FindingRaid.SCENE)
+		return
 	MouseCapture.release() # non-raid screen: show the OS cursor; the raid HUD recaptures (#55)
 	if take_title_due(DisplayServer.get_name()):
-		get_tree().change_scene_to_file.call_deferred(TITLE_SCENE)
+		_change_scene(TITLE_SCENE)
 		return
 	Profile.save_path = save_path_override if save_path_override != "" else profile_path_for(DisplayServer.get_name())
 	var existed := FileAccess.file_exists(Profile.save_path)
@@ -87,6 +96,13 @@ func _ready() -> void:
 		_show_abandoned_summary(RaidStats.for_abandoned(profile.abandoned_loss), existed)
 		return
 	_go(existed)
+
+
+func _change_scene(path: String) -> void:
+	if scene_changer.is_valid():
+		scene_changer.call(path)
+	else:
+		get_tree().change_scene_to_file.call_deferred(path)
 
 
 ## --director (#801): no profile, no screens; the director runs under this node until the process ends.
@@ -104,7 +120,7 @@ func _go(existed: bool) -> void:
 	var profile := Profile.get_current()
 	if not existed:
 		profile.begin_raid() # first raid: free kit, since the stash screen is skipped
-	get_tree().change_scene_to_file.call_deferred(route(existed, profile.tutorial_done))
+	_change_scene(route(existed, profile.tutorial_done))
 
 
 ## A raid quit mid-way counts as a death (#40): show it as KIA, then route on as usual (#139).

@@ -105,6 +105,8 @@ var config := {}
 var standalone := true
 ## Tests set this to spy on the scene changes (leave to menu, login or connection failure); invalid = switch the real scene.
 var scene_changer := Callable()
+## A test sets this so a headless standalone client shows the failure screen instead of exiting.
+var fail_screen_headless := false
 ## Server (#268 D2): per peer id, the snapshots counted for RAID_STATE and whether its last one was in a zone.
 var _state_n := {}
 var _state_zone := {}
@@ -1143,10 +1145,14 @@ func _on_server_packet(_id: int, bytes: PackedByteArray) -> void:
 ## back to the title route as _login_failed does, rather than quitting the game; a headless client just exits with `code`.
 ## A playtest session (#821) always goes to the failure screen.
 func _fail_to_title(message: String, code: int, title: String) -> void:
-	if not _is_playtest() and (not standalone or DisplayServer.get_name() == "headless"):
+	if not _is_playtest() and (not standalone or _headless_exit()):
 		_quit(code)
 		return
 	_show_failure(title, message)
+
+
+func _headless_exit() -> bool:
+	return DisplayServer.get_name() == "headless" and not fail_screen_headless
 
 
 ## Client: close the link and open the failure screen with `title` and `message` (with Join again after a playtest).
@@ -1183,7 +1189,7 @@ func _login_failed(code: String) -> void:
 	else:
 		if not standalone:
 			return
-		if DisplayServer.get_name() == "headless":
+		if _headless_exit():
 			_quit(1)
 			return
 	_show_failure(PlaytestJoin.reject_title(code), message)
@@ -1234,6 +1240,7 @@ func _on_result_received(stats: RaidStats) -> void:
 		return
 	MouseCapture.release()
 	summary = RaidSummary.new()
+	summary.online = bool(config.get("online", false)) # #801: this raid's config, not the process's --online
 	add_child(summary)
 	summary.setup(stats)
 	summary.continued.connect(leave_to_menu)

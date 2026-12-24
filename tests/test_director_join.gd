@@ -16,6 +16,9 @@ var _raws: Array = []
 var _instances := {} # port -> the harness server the director "launched" there
 var _offset := {} # director -> [seconds its clock runs ahead]
 var _n := 0
+var _save_path := Profile.save_path
+var _went := "" ## the scene the screen under test asked for
+var _spy := func(path: String) -> void: _went = path
 
 
 ## The director's launcher with the OS call replaced: its "children" are harness server branches, started from the very
@@ -125,7 +128,8 @@ func _initialize() -> void:
 	await process_frame
 	physics_frame.connect(_step_clients)
 	for scenario: Callable in [test_flags, test_pools, test_forged, test_front_door_limits, test_login_checks,
-			test_start_and_args, test_frame_order, test_cancel]:
+			test_start_and_args, test_frame_order, test_cancel, test_space_dock, test_net_dock, test_join_path,
+			test_failures, test_summary_lost, test_screen_replies]:
 		var at := Time.get_ticks_msec()
 		await scenario.call()
 		_teardown()
@@ -211,7 +215,7 @@ func test_flags() -> void:
 
 func _step_clients() -> void:
 	for a: Asker in _askers:
-		a.client.step(1.0 / 60.0)
+		a.client.step()
 	for r: Object in _raws:
 		r.poll()
 
@@ -270,7 +274,7 @@ func _launcher(d: DirectorServer) -> InProcessLauncher:
 
 func _ask(d: DirectorServer, who: String, pool := POOL, config := {}) -> Asker:
 	var a := Asker.new()
-	var c := {"host": "127.0.0.1", "port": d.port, "dev_login": "t_" + who, "token": ""}
+	var c := {"online_host": "127.0.0.1", "port": d.port, "dev_login": "t_" + who, "token": ""}
 	c.merge(config, true)
 	a.client.start(c, pool)
 	_askers.append(a)
@@ -331,6 +335,12 @@ func _teardown() -> void:
 	NetLaunch.login_error = ""
 	NetLaunch.login_title = ""
 	Profile.current = null
+	Profile.save_path = _save_path
+	ShipState.snapshot = {}
+	ShipState.raid_from_space = false
+	ShipState.raid_dock = &""
+	Engine.max_fps = 0
+	_went = ""
 	H._wipe_profiles()
 
 
@@ -470,7 +480,7 @@ func test_login_checks() -> void:
 	big = Asker.new()
 	big.client.ticket_provider = func() -> PackedByteArray: return ticket
 	_askers.append(big)
-	big.client.start({"host": "127.0.0.1", "port": d.port}, POOL)
+	big.client.start({"online_host": "127.0.0.1", "port": d.port}, POOL)
 	check(DirectorProtocol.encode_request(NetAuth.KIND_STEAM, ticket, POOL).size() > SmallPackets.MAX_PACKET,
 			"E5 fixture: the request is larger than one packet")
 	await H.wait(func() -> bool: return big.result != "", "the Steam player's answer")
@@ -512,7 +522,8 @@ func test_login_checks() -> void:
 	await H.wait(func() -> bool: return d.director._locks.has("steam_76561198000000002"), "the request to be placed")
 	check(late.got.is_empty(), "E2 fixture: the request is waiting for its instance")
 	_advance(d, 10.5)
-	await H.wait(func() -> bool: return not late.got.is_empty(), "the deadline")
+	# Short wait: a launch that is given up after READY_TIMEOUT also answers busy, much later.
+	await H.wait(func() -> bool: return not late.got.is_empty(), "the deadline", 3.0)
 	check(late.reply().get("code") == "busy", "E2 the request ends 60 s after it arrived at the front door")
 
 
@@ -640,3 +651,356 @@ func test_cancel() -> void:
 	await H.wait(func() -> bool: return not d.director._locks.has("dev_t_b"), "unseated")
 	var after := await _answer(d, "b")
 	check(after.result == "assigned", "C3.10 and afterwards it is not refused (%s)" % after.result)
+
+
+# --- client helpers ------------------------------------------------------------
+
+## What --online <director> --dev-login t_<who> leaves in NetLaunch.online.
+func _online(port: int, who: String) -> Dictionary:
+	var c := _parse(["--online", "127.0.0.1", "--port", str(port)])
+	c["dev_login"] = "t_" + who
+	return c
+
+
+## A saved profile with the guided raid and the flight prompts done: no gun, no credits, the scav cooldown clear, so a
+## local begin_raid() would issue a scav kit.
+func _local_profile() -> String:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_dir_root))
+	var p := Profile.new()
+	p.path = _dir_root.path_join("local%d.json" % _n)
+	_n += 1
+	p.tutorial_done = true
+	p.flight_prompts_pending = false
+	p.undock_hint_seen = true
+	p.credits = 0
+	check(p.save(), "fixture: the local profile is written")
+	Profile.save_path = p.path
+	Profile.current = null
+	return p.path
+
+
+func _json(path: String) -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string(path))
+
+
+## The space map as it opens, its ship put beside `dock_id`.
+func _space(dock_id: StringName) -> SpaceMap:
+	var m: SpaceMap = load(Boot.SPACE_SCENE).instantiate()
+	m.scene_changer = _spy
+	root.add_child(m)
+	m.ship.place(Sector.dock_by_id(dock_id).position + Vector2(0, 30), 0.0)
+	return m
+
+
+## The "Finding a raid" screen as the scene change opens it, up to the scene it asks for.
+func _find() -> String:
+	_went = ""
+	var f := _screen()
+	await H.wait(func() -> bool: return _went != "", "the screen to move on", 15.0)
+	f.free()
+	return _went
+
+
+func _screen() -> FindingRaid:
+	var f: FindingRaid = load(FindingRaid.SCENE).instantiate()
+	f.scene_changer = _spy
+	f.fail_screen_headless = true
+	root.add_child(f)
+	return f
+
+
+## Dock at `pool` on the space map and follow it through the screen.
+func _dock(pool: StringName) -> String:
+	ShipState.snapshot = {}
+	var m := _space(pool)
+	_went = ""
+	check(m.dock() and _went == FindingRaid.SCENE, "C3.5b docking at %s online asks the director" % pool)
+	m.free()
+	return await _find()
+
+
+## The networked scene as the game starts it: standalone, taking the pending config.
+func _join() -> NetRaid:
+	_n += 1
+	var vp := SubViewport.new()
+	vp.name = "C%d" % _n
+	vp.world_2d = World2D.new()
+	vp.size = Vector2i(640, 360)
+	root.add_child(vp)
+	H.branches.append(vp)
+	set_multiplayer(SceneMultiplayer.new(), vp.get_path())
+	var raid := NetRaid.new()
+	raid.fail_screen_headless = true
+	raid.scene_changer = _spy
+	raid.show_summary = true
+	raid.level_ready.connect(func() -> void: raid.client.input_override = NetInput.new())
+	_went = ""
+	vp.add_child(raid)
+	H.raids.append(raid)
+	return raid
+
+
+func _joined(c: NetRaid, what: String) -> bool:
+	return await H.wait(func() -> bool: return c.client != null, what, 15.0)
+
+
+func _peer(s: NetRaid, player_id: String) -> NetServer.Peer:
+	for p: NetServer.Peer in s.server.peers.values():
+		if p.player_id == player_id:
+			return p
+	return null
+
+
+func _failure() -> Array:
+	return [_went, NetLaunch.login_title, NetLaunch.login_error]
+
+
+# --- C3.6, L9: the space map's dock --------------------------------------------
+
+func test_space_dock() -> void:
+	print("-- the space map's dock")
+	var path := _local_profile()
+	var d_pos := Sector.dock_by_id(&"derelict_a").position
+	var m := _space(&"derelict_a")
+	m.ship.fuel = 37.0
+	m.persist()
+	var before := _json(path)
+	m.ship.fuel = 36.0
+	_went = ""
+	NetLaunch.online = _online(1, "a")
+	check(m.dock() and _went == FindingRaid.SCENE and FindingRaid.derelict == "derelict_a",
+			"L9 with --online a derelict dock opens the Finding a raid screen")
+	m.free()
+	var after := _json(path)
+	var changed := after.keys().filter(func(k: String) -> bool: return str(after[k]) != str(before.get(k)))
+	check(changed == ["ship"], "C3.6, C3.9 the online dock changes only the profile's ship (%s)" % [changed])
+	check(not ShipState.raid_from_space and ShipState.raid_dock == &"", "L9 no offline raid is marked")
+	ShipState.snapshot = {}
+	Profile.current = null
+	m = load(Boot.SPACE_SCENE).instantiate()
+	root.add_child(m)
+	check(m.ship.position.is_equal_approx(d_pos + Sector.UNDOCK_OFFSET) and is_equal_approx(m.ship.fuel, 36.0),
+			"C3.9 on return the ship is beside the derelict with the fuel it had")
+	m.free()
+	NetLaunch.online = {}
+	ShipState.snapshot = {}
+	path = _local_profile()
+	m = _space(&"derelict_a")
+	_went = ""
+	check(m.dock() and _went == Boot.RAID_SCENE and ShipState.raid_from_space,
+			"C3.6 without --online a dock starts the offline raid as before")
+	check(_json(path).scav_ready_at > 0, "C3.6 and it boards as before (fixture: a scav kit is issued)")
+	m.free()
+
+
+# --- C3.9: --net-dock ------------------------------------------------------------
+
+func test_net_dock() -> void:
+	print("-- --online --net-dock")
+	var d := _director()
+	Profile.save_path = _dir_root.path_join("never.json")
+	Profile.current = null
+	var config := _online(d.port, "a")
+	config["net_dock"] = "derelict_a"
+	NetLaunch.pending = config
+	var boot := Boot.new()
+	boot.scene_changer = _spy
+	root.add_child(boot)
+	await H.wait(func() -> bool: return _went != "", "Boot's route", 3.0)
+	check(_went == FindingRaid.SCENE and NetLaunch.online.get("port") == d.port,
+			"C3.9 --online --net-dock goes to the Finding a raid screen and marks the session online")
+	boot.free()
+	check(await _find() == Boot.NET_SCENE and NetLaunch.pending.get("port", 0) != 0,
+			"C3.9 and reaches the director, which assigns an instance")
+	check(Profile.current == null and not FileAccess.file_exists(Profile.save_path),
+			"C3.9 without Profile.get_current(): the local profile is neither created nor changed")
+
+
+# --- C3.3, C3.4, C3.4b, C3.5: join, drop, return, extract, again --------------
+
+func test_join_path() -> void:
+	print("-- the join path")
+	_local_profile()
+	var d := _director()
+	NetLaunch.online = _online(d.port, "a")
+	check(await _dock(&"derelict_a") == Boot.NET_SCENE, "the dock ends in the networked scene")
+	var first_port: int = NetLaunch.pending.get("port", 0)
+	check(NetLaunch.pending.get("online") == true and NetLaunch.pending.get("host") == "127.0.0.1"
+			and NetLaunch.pending.get("mode") == NetLaunch.Mode.CLIENT and first_port != d.port,
+			"L9 the pending config is the assigned instance's")
+	var c := _join()
+	if not await _joined(c, "A to join its instance"):
+		return
+	var s: NetRaid = _instances[first_port]
+	var p := _peer(s, "dev_t_a")
+	var avatar := p.avatar
+	var entity := c.my_id
+	p.avatar.take_damage(30.0)
+	p.raid_inventory.auto_place(ItemStack.new(ItemRegistry.get_def(&"alien_alloy"), 1))
+	var hp := avatar.hp
+	var bag := p.raid_inventory.count_of(&"alien_alloy")
+	check(hp < 100.0 and bag == 1, "fixture: A is hurt and carries something")
+	check((await _answer(d, "a")).result == "in_raid", "C3.4 asking again while connected gets in_raid")
+	c.multiplayer.multiplayer_peer.close()
+	H.free_branch(c)
+	var held := func() -> bool: return not d.director._locks.get("dev_t_a", {}).get("held", {}).is_empty()
+	await H.wait(func() -> bool: return p.disconnected and held.call(), "A's avatar to be held")
+	check(await _dock(&"derelict_b") == NetRaid.LOGIN_FAILED_SCENE, "C3.4b the other derelict refuses A")
+	check(_failure().slice(1) == [FindingRaid.TITLE_REFUSED, NetAuth.message_for("in_raid")],
+			"C3.4b with in_raid, titled as a director refusal (%s)" % [_failure()])
+	check(p.avatar == avatar and p.disconnected and avatar.hp == hp, "C3.4b and the avatar is untouched")
+	check(await _dock(&"derelict_a") == Boot.NET_SCENE and NetLaunch.pending.get("port") == first_port,
+			"C3.4b the same derelict sends A back to its instance")
+	c = _join()
+	if not await _joined(c, "A to come back"):
+		return
+	p = _peer(s, "dev_t_a")
+	check(c.my_id == entity and p.avatar == avatar and avatar.hp == hp and p.raid_inventory.count_of(&"alien_alloy") == bag,
+			"C3.4b A has its own avatar back: same entity id, hp and bag")
+	p.run.end(Raid.Outcome.EXTRACTED)
+	if not await H.wait(func() -> bool: return c.summary != null, "A's result screen"):
+		return
+	_went = ""
+	c.summary.continue_now()
+	check(_went == NetRaid.MENU_SCENE and NetLaunch.net_disabled and not NetLaunch.online.is_empty(),
+			"C3.5b Continue leaves for the title route; the session stays online")
+	H.free_branch(c)
+	await H.wait(func() -> bool: return not d.director._locks.has("dev_t_a"), "the director to free A")
+	check(NetLaunch.net_disabled, "fixture: net_disabled is set before the second dock")
+	check(await _dock(&"derelict_a") == Boot.NET_SCENE, "C3.5b after Continue the next dock asks the director again")
+	var second_port: int = NetLaunch.pending.get("port", 0)
+	var inst: Variant = d.director._instances.values().filter(func(i) -> bool: return i.port == first_port)
+	check(second_port != first_port and inst.size() == 1 and inst[0].time_left > d.director.min_left,
+			"C3.5 it is a different instance, though the first still runs with time left")
+	c = _join()
+	check(await _joined(c, "A to join its second instance") and c.mode == NetLaunch.Mode.CLIENT,
+			"C3.5b and A joins it (not an offline raid)")
+
+
+# --- C3.5b: busy and a failed connect; L9 Esc -----------------------------------
+
+func test_failures() -> void:
+	print("-- busy, a failed connect, cancel")
+	var path := _local_profile()
+	var d := _director(["--director-seat-ttl", "1"])
+	var replies := [0]
+	d.director.reply.connect(func(_n2: int, _msg: Dictionary) -> void: replies[0] += 1)
+	NetLaunch.online = _online(d.port, "a")
+	var max_instances := d.director.max_instances
+	d.director.max_instances = 0
+	check(await _dock(&"derelict_a") == NetRaid.LOGIN_FAILED_SCENE, "a busy director refuses")
+	check(_failure().slice(1) == [FindingRaid.TITLE_REFUSED, NetAuth.message_for("busy")] and NetLaunch.net_disabled,
+			"L9 'Could not join a raid' and why, with net_disabled set")
+	d.director.max_instances = max_instances
+	check(await _dock(&"derelict_a") == Boot.NET_SCENE and replies[0] == 2,
+			"C3.5b after a busy refusal the next dock asks the director again")
+	NetLaunch.pending["port"] = randi_range(48001, 49000) # nothing listens there
+	var c := _join()
+	# NetRaid counts frame deltas, which run slower than real time under the harness's one physics step a frame.
+	await H.wait(func() -> bool: return _went != "", "the connect to fail", NetRaid.CONNECT_TIMEOUT_SEC * 4.0)
+	check(_failure() == [NetRaid.LOGIN_FAILED_SCENE, PlaytestJoin.TITLE_NO_JOIN, "Could not connect to the server."]
+			and not NetLaunch.rejoin, "L9 a failed connect to the instance says so, without Join again (%s)" % [_failure()])
+	H.free_branch(c)
+	await _sleep(1.0)
+	var went := await _dock(&"derelict_a")
+	check(went == Boot.NET_SCENE and replies[0] == 3,
+			"C3.5b after a failed connect the next dock asks the director again (same login)")
+	check(not ShipState.raid_from_space and _json(path).scav_ready_at == 0,
+			"C3.5b none of it started an offline raid or boarded locally")
+	# Esc / pad B on the screen.
+	NetLaunch.online = _online(d.port, "b")
+	_launcher(d).hold = true
+	FindingRaid.derelict = "derelict_b"
+	_went = ""
+	var f := _screen()
+	await H.wait(func() -> bool: return d.director._locks.has("dev_t_b"), "b's request to wait")
+	var cancel := InputEventAction.new()
+	cancel.action = "ui_cancel"
+	cancel.pressed = true
+	root.push_input(cancel)
+	await H.wait(func() -> bool: return _went != "", "the cancel")
+	check(_went == Boot.SPACE_SCENE, "L9 Esc on the screen returns to the space map")
+	f.free()
+	await H.wait(func() -> bool: return d.director._locks.get("dev_t_b", {}).get("state", "") == "", "the director's cancel")
+	check(not d.director._locks.has("dev_t_b"), "L9, C3.10 and cancels the request")
+
+
+# --- C3.4c: the stash-full step and a lost connection ----------------------------
+
+func test_summary_lost() -> void:
+	print("-- the stash-full step online")
+	var d := _director()
+	for online: bool in [true, false]:
+		var who := "c" if online else "e"
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(NetHarness.PROFILE_DIR))
+		var p := Profile.new()
+		p.path = "%s/dev_t_%s.json" % [NetHarness.PROFILE_DIR, who]
+		for i in 40:
+			p.stash.auto_place(ItemStack.new(ItemRegistry.get_def(&"alien_alloy"), 1))
+		p.loadout.place(ItemStack.new(ItemRegistry.get_def(&"rifle"), 1), Vector2i(0, 0))
+		check(p.save(), "fixture: a full stash and a rifle")
+		NetLaunch.online = _online(d.port, who)
+		var a := await _answer(d, who)
+		var config := _online(d.port, who)
+		config.merge({"mode": NetLaunch.Mode.CLIENT, "host": a.host, "port": a.port, "online": online}, true)
+		if not online:
+			config.erase("online") # the process is online; this raid is not (M1)
+		NetLaunch.pending = config
+		var c := _join()
+		if not await _joined(c, who + " to join"):
+			return
+		var s: NetRaid = _instances[a.port]
+		_peer(s, "dev_t_" + who).run.end(Raid.Outcome.EXTRACTED)
+		if not await H.wait(func() -> bool: return c.summary != null and c.summary.reconciling(), who + "'s step"):
+			return
+		var head := c.summary.reconcile_head.text
+		if online:
+			check(head.begins_with("STASH FULL") and head.contains("3 minutes"),
+					"C3.4c the online step's heading names the 3-minute limit (%s)" % head)
+		else:
+			check(head.begins_with("STASH FULL") and not head.contains("minutes"),
+					"C3.4c without an online raid the heading is as before (%s)" % head)
+		s.multiplayer.multiplayer_peer.disconnect_peer(c.my_id)
+		if not await H.wait(func() -> bool: return not c.summary.reconciling(), "the step to close", 4.0):
+			return
+		var sum := c.summary
+		check(sum.box.visible and not sum.continue_button.disabled and sum.lost_label != null
+				and sum.lost_label.text == RaidSummary.LOST_OVERFLOW,
+				"C3.4c the disconnect closes the step, enables Continue and says what happened")
+		_went = ""
+		sum.continue_now()
+		check(_went == NetRaid.MENU_SCENE, "C3.4c Continue returns to the title route")
+		H.free_branch(c)
+
+
+# --- C3.3, E8: a reply the client must not act on -------------------------------
+
+func test_screen_replies() -> void:
+	print("-- the screen and a bad reply")
+	var door := FakeDoor.new()
+	_raws.append(door)
+	NetLaunch.online = _online(door.port, "a")
+	FindingRaid.derelict = "derelict_a"
+	var long := "h".repeat(DirectorProtocol.MAX_HOST + 1)
+	for reply: String in ['{"result":"assigned","host":"","port":5000}',
+			'{"result":"assigned","host":"%s","port":5000}' % long, '{"result":"assigned","host":"h","port":0}',
+			'{"result":"assigned","host":"h","port":70000}', '{"result":"assigned","host":"h","port":1.5}',
+			'{"result":"assigned","host":5,"port":5000}', '{"result":"assigned","host":"h","port":5000,"seed":1}',
+			'{"result":"refused","code":""}', 'nonsense']:
+		door.answer = reply.to_utf8_buffer()
+		NetLaunch.pending = {}
+		var went := await _find()
+		check(went == NetRaid.LOGIN_FAILED_SCENE and NetLaunch.pending.is_empty()
+				and _failure().slice(1) == [PlaytestJoin.TITLE_NO_JOIN, PlaytestJoin.UNREADABLE],
+				"C3.3, E8 reply %s reaches the failure screen" % reply.left(60))
+	door.answer = '{"result":"assigned","host":"127.0.0.1","port":5000}'.to_utf8_buffer()
+	check(await _find() == Boot.NET_SCENE and NetLaunch.pending.port == 5000, "E8 control: a good reply is acted on")
+	door.answer = '{"result":"refused","code":"version"}'.to_utf8_buffer()
+	await _find()
+	check(_failure() == [NetRaid.LOGIN_FAILED_SCENE, PlaytestJoin.reject_title("version"), NetAuth.message_for("version")],
+			"L9 a login refusal keeps the login titles")
+	door.peer.close()
+	NetLaunch.online = _online(randi_range(48001, 49000), "a")
+	await _find()
+	check(_failure().slice(1) == [PlaytestJoin.TITLE_NO_JOIN, "Could not connect to the server."],
+			"an unreachable director says the server cannot be reached")
