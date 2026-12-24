@@ -950,11 +950,16 @@ func _near_shooter(shooter: int, at: Vector2) -> bool:
 	return false
 
 
-## The victim alone learns the amount (after armor) and the direction; never who or what hit it (N7a).
+## The victim alone learns the amount (after armor) and the direction; never who or what hit it (N7a). A lethal hit's is
+## sent after its DEATH (deferred past `died`): the two can arrive a tick apart, and the hit must not sound as a hurt.
 func _on_damaged(amount: float, id: int) -> void:
 	var p: Peer = peers.get(id)
 	if p != null:
-		_emit(id, NetEvent.damage(tick, amount, p.avatar.last_damage_dir))
+		var ev := NetEvent.damage(tick, amount, p.avatar.last_damage_dir)
+		if p.avatar.hp > 0.0:
+			_emit(id, ev)
+		else:
+			_emit.call_deferred(id, ev)
 
 
 ## 0 HP: the avatar is killed in action. It leaves play (no stepping, no snapshot entry, not damageable, no collision),

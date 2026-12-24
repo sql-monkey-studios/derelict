@@ -236,7 +236,7 @@ var _melee_seq := 0 # input seq of the last melee press: a reload that ends at i
 var _reload_seq := 0 # input seq of the last reload press: until it is acked, no shot is predicted
 var _med_asked: ItemStack # the med the last MED intent asked for (null: unknown, as after a join)
 var _med_due := -1 # the client tick the use under way runs out at (-1: unknown)
-var _hurts := 0 # DAMAGE events not yet heard: a DEATH in the same batch takes the lethal one
+var _hurts := 0 # DAMAGE events not yet heard
 var _dead := false
 var _combat_seen := {} # the server's last combat state (empty until the first snapshot, which is silent)
 var _own_seen := {} # the last OWN's busy actions and what each changes when it completes
@@ -481,13 +481,13 @@ func _apply_event(ev: Array) -> void:
 					_remove_cosmetic(c, "end")
 					break
 		NetEvent.DAMAGE:
-			_hurts += 1 # heard at the next tick, unless the DEATH that follows says it was lethal
+			if not _dead: # the lethal hit's arrives after its DEATH, and is heard as the death
+				_hurts += 1 # heard at the next tick
 			local.damaged.emit(float(ev[2])) # the hurt vignette and shake (CombatFeedback.watch_player); HP is the snapshot's
 		NetEvent.BULLET_ENTER:
 			_on_bullet_enter(ev)
 		NetEvent.DEATH:
 			_dead = true
-			_hurts = maxi(_hurts - 1, 0)
 			Sfx.play(&"player_death")
 		NetEvent.GONE:
 			var ns := NetEvent.gone_ns(ev)

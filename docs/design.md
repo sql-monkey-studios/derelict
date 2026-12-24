@@ -2026,7 +2026,7 @@ management** (deciding what each peer may know).
   - `BULLET_HIT` and `BULLET_DESPAWN` (bullet id), to the peers that still know the bullet; a `BULLET_DESPAWN` also
     goes to a peer when the bullet leaves its sight (N6, #265);
   - `DAMAGE` (amount after armor, direction), to the victim only: no attacker or source id (N7a);
-  - `DEATH`, to the victim;
+  - `DEATH`, to the victim; it is sent before the lethal hit's `DAMAGE` (#814), so that hit sounds as the death alone;
   - `GONE` (entity id), once, when an avatar the peer was told about leaves its sight (sight lost, KIA, an extract, or
     its peer removed; #265, #268);
   - `SOUND` (cue, position; no entity id), an unseen gunshot within 900 px (N7, #265).

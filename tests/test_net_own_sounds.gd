@@ -421,7 +421,13 @@ func scenario_death() -> void:
 	check(av.start_med(), "S10: a med in use")
 	await H.wait(func() -> bool: return A.client.local.med_using, "A sees the med")
 	var mark := _mark()
+	var deaths_at_hit := [] # death sounds heard when each DAMAGE reached A
+	var seen := func(_amount: float) -> void: deaths_at_hit.append(_heard(mark, [&"player_death"]).size())
+	A.client.local.damaged.connect(seen)
 	av.take_damage(1000.0, Vector2.LEFT, av.global_position, null)
 	await _answers()
+	A.client.local.damaged.disconnect(seen)
+	check(deaths_at_hit == [1], "S10: A knows it died before the lethal hit arrives, so the two cannot sound apart: %s"
+			% str(deaths_at_hit))
 	check(_heard(mark) == [&"med_cancel", &"player_death"] or _heard(mark) == [&"player_death", &"med_cancel"],
 			"S10: one death sound, no hurt, the med cancelled: %s" % str(_heard(mark)))
