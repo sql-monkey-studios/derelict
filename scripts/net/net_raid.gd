@@ -578,7 +578,7 @@ func _set_timeout(id: int) -> void:
 
 ## Server: transport peer `net`'s login is accepted, before anything is sent to it: ENet's long timeout (#819: only an
 ## accepted peer gets it), and no login budget at the relay (#836, SmallPackets.MAX_BYTES_BEFORE_LOGIN).
-func _logged_in(net: int) -> void:
+func _accept_login(net: int) -> void:
 	_set_timeout(net)
 	var enp := multiplayer.multiplayer_peer as ENetMultiplayerPeer
 	if enp != null and net in multiplayer.get_peers():
@@ -690,7 +690,7 @@ func _on_peer_packet(id: int, bytes: PackedByteArray) -> void:
 	# #267: armed from this server profile before it enters the tree; its loadout is the raid inventory (loot lands here).
 	var avatar := _spawn_avatar(id, Player.NetRole.SERVER, opened)
 	server.add_peer(id, avatar, true, opened)
-	_logged_in(id)
+	_accept_login(id)
 	var p: NetServer.Peer = server.peers[id]
 	p.player_id = player_id
 	p.as_joined = as_joined
@@ -761,7 +761,7 @@ func _reattachable(p: NetServer.Peer) -> bool:
 ## (P7): this is the same run.
 func _reattach(p: NetServer.Peer, net: int) -> void:
 	server.reattach(p.id, net)
-	_logged_in(net)
+	_accept_login(net)
 	_state_n.erase(p.id)
 	_state_zone.erase(p.id)
 	print("NET: peer %d reattached to its avatar" % net)

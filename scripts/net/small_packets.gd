@@ -8,12 +8,14 @@ extends RefCounted
 ## A packet that fits passes unchanged, so an older game, or DevServer's probe, still gets an answer. A larger one goes
 ## out as pieces, joined at the other end; a lost piece loses that one packet, and ENet handles it like any other loss.
 ## host() and join() return the ENet peer to use. It owns this object: freeing the peer sends what ENet still had queued
-## (its goodbye), stops the thread and frees the ports.
+## (its goodbye), stops the thread and frees the ports. A server also limits what one machine can take (#836):
+## MAX_LINKS_PER_ADDRESS places per address, one ENet connection per place, and MAX_BYTES_BEFORE_LOGIN until the login
+## is accepted.
 
 ## 512 bytes got through where 520 did not; the 12 to spare are for whatever a tunnel on the way adds.
 const MAX_PACKET := 500
 ## A piece: MAGIC (2 bytes), the packet's number (2), the piece's index (1), how many pieces (1), then its share. The
-## magic reads as ENet peer 0xDE1, far over MAX_PEERS, so an end without this file drops a piece as a stranger's.
+## magic reads as ENet peer 0xDE1, far over MAX_LINKS, so an end without this file drops a piece as a stranger's.
 const MAGIC_0 := 0x0D
 const MAGIC_1 := 0xE1
 const HEADER := 6
@@ -30,10 +32,11 @@ const MAX_LINKS := 64
 const LINK_MSEC := 60000
 const LINK_IDLE_MSEC := 35000
 const EVICT_MSEC := 10
-## Server (#836): places one address may hold, so one machine cannot take them all. The director lets one address hold 8
-## connections; this is double, for reconnects and leftovers. At the cap a new remote of that address is refused: ending
-## one of its own links would leave that one's ENet slot taken.
-const MAX_LINKS_PER_ADDRESS := 16
+## Server (#836): places one address may hold, so one machine cannot take them all. A "Join online" join takes two
+## (PlaytestScreen's DevServer.answers probe holds one for LINK_MSEC, then the join), so 8 players behind one address
+## hold 16, and 8 are left for rejoins and retries. At the cap a new remote of that address is refused: ending one of
+## its own links would leave that one's ENet slot taken.
+const MAX_LINKS_PER_ADDRESS := 24
 ## Server (#836): what ENet is given of a remote before its owner accepts its login: every datagram it sends, pieces
 ## counted as they came. Past it nothing more goes through, so ENet cannot be made to put a huge message together for a
 ## stranger. A hello, and the director's one request, are a few KB at most.
@@ -234,7 +237,8 @@ class Link:
 		return SmallPackets.split(packet, _number)
 
 
-## What the thread runs. Once started, only the thread touches it, but for `stopping`.
+## What the thread runs. Once started, only the thread touches it, but for `stopping`, `per_address` (set_per_address,
+## tests only) and what `mutex` guards.
 class Pump:
 	var outer := PacketPeerUDP.new()
 	var client: Link # a client's one link; null on a server

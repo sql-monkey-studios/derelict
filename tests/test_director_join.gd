@@ -1121,7 +1121,6 @@ func test_silent_rejects() -> void:
 	print("-- rejected connections that go silent")
 	var d := _director()
 	d.request_timeout = 60.0 # the accepted ones stay
-	SmallPackets.set_per_address(d._peer, 20) # all 20 past the relay (#836), so the director's own cap rejects them
 	var held: Array[Raw] = []
 	for i in 20:
 		held.append(Raw.new(d.port))

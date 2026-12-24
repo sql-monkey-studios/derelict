@@ -1,10 +1,12 @@
 extends SceneTree
-## Raid capacity (#264 D3, #36 S2 criterion S2.6; design.md "Networking": the server caps a raid at 8 peers).
+## Raid capacity (#264 D3, #36 S2 criterion S2.6; design.md "Networking": the server caps a raid at 8 players).
 ## Run: godot --headless --path . -s tests/test_net_capacity.gd
 ## In process on tests/net_harness.gd: one server and 8 real ENet clients over 127.0.0.1, each through the real hello and
 ## dev login, each receiving snapshots. Then a 9th player is refused "full" at its hello (#836: ENet itself has more
 ## slots, so connections that never log in take no player's place), its profile file untouched, and the 8 are
-## unaffected. A player that leaves, or is dropped, frees its relay place in about a second (#836).
+## unaffected. A player that leaves, or is dropped, frees its relay place in about a second (#836). Its owner is
+## refused "full" too once others have taken the player's places, and a connection that never logs in keeps its relay
+## place when it goes.
 
 const NetHarness := preload("res://tests/net_harness.gd")
 const CLIENTS := 8
@@ -25,8 +27,6 @@ func _initialize() -> void:
 func _run() -> void:
 	if not await H.start(NetHarness.SEED): # server + A + B
 		return
-	# 8 silent, 8 players and a 9th, all from this one machine: more than one address may hold
-	SmallPackets.set_per_address(H.S.multiplayer.multiplayer_peer, SmallPackets.MAX_LINKS)
 	var silent: Array[ENetMultiplayerPeer] = []
 	for i in CLIENTS:
 		silent.append(SmallPackets.join("127.0.0.1", H.port)[0])
@@ -98,6 +98,60 @@ func _run() -> void:
 	H.S.drop_peer(H.S.server.peers[clients[6].my_id])
 	var freed := func() -> bool: return SmallPackets.remote_ip(enet, dropped) == ""
 	H.check(await H.wait(freed, "the dropped one's place", 2.5), "A8 and so does one the server drops")
+	await _held_owner_when_full(ids[7])
+	await _never_logged_in(enet)
+
+
+## #836: a held avatar holds no player's place, so its owner is refused "full" while 8 others are connected.
+func _held_owner_when_full(held: int) -> void:
+	var others: Array[NetRaid] = [H.branch("E"), H.branch("F")]
+	for c in others:
+		c.start_client("127.0.0.1", H.port)
+	if not await H.wait(func() -> bool: return others.all(func(c: NetRaid) -> bool: return c.client != null),
+			"two newcomers in the free places"):
+		return
+	H.check(H.S.server.links.size() == CLIENTS and H.S.server.peers[held].disconnected,
+			"A7 fixture: 8 players connected and the leaver's avatar still held")
+	var back := H.branch("Back")
+	back.config["dev_login"] = "t_c7" # the leaver
+	back.start_client("127.0.0.1", H.port)
+	await H.wait(func() -> bool: return back.client != null or not back.login_error.is_empty(), "the owner's answer")
+	H.check(back.client == null and back.login_error == "full" and H.S.server.peers[held].disconnected,
+			"A7 a held avatar's owner is refused full while 8 others are connected (%s)" % back.login_error)
+
+
+## #836: a connection that never logs in keeps its relay place after it goes, whether it leaves or the server's hello
+## timeout ends it, so connecting and leaving passes no cap.
+func _never_logged_in(enet: ENetMultiplayerPeer) -> void:
+	var leaver: ENetMultiplayerPeer = SmallPackets.join("127.0.0.1", H.port)[0]
+	var timed: ENetMultiplayerPeer = SmallPackets.join("127.0.0.1", H.port)[0]
+	var ids: Array[int] = [leaver.get_unique_id(), timed.get_unique_id()]
+	var there := func() -> bool:
+		leaver.poll()
+		timed.poll()
+		return ids.all(func(id: int) -> bool: return id in H.S.multiplayer.get_peers())
+	if not await H.wait(there, "two connections that say no hello"):
+		return
+	var ports := ids.map(func(id: int) -> int: return enet.get_peer(id).get_remote_port())
+	var refused := H.S.refused
+	leaver.close()
+	var left := func() -> bool:
+		timed.poll()
+		return not ids[0] in H.S.multiplayer.get_peers()
+	if not await H.wait(left, "the server to hear one leave", 3.0):
+		return
+	var timed_out := func() -> bool:
+		if timed.get_connection_status() != MultiplayerPeer.CONNECTION_DISCONNECTED:
+			timed.poll()
+		return not ids[1] in H.S.multiplayer.get_peers()
+	if not await H.wait(timed_out, "the server to time the other out", NetRaid.HELLO_TIMEOUT_SEC + 3.0):
+		return
+	H.check(H.S.refused == refused + 1, "A8 fixture: one left by itself, the server refused the other")
+	await H.ticks(180) # 3 s, well past RELEASE_MSEC
+	H.check(SmallPackets.remote_ip(enet, ports[0]) == "127.0.0.1",
+			"A8 a connection that never logged in keeps its relay place when it leaves")
+	H.check(SmallPackets.remote_ip(enet, ports[1]) == "127.0.0.1", "A8 and when the server times it out")
+	timed.close()
 
 
 func _seen(clients: Array[NetRaid]) -> Array[int]:

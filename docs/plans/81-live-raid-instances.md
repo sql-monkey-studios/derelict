@@ -69,8 +69,8 @@ design.md "Raids on planets" holds the #81 wording.
 - **Reconnect exists (#363).** A peer that drops mid-raid leaves its avatar *held* (`Peer.disconnected`, `remote`
   false, profile open). The same validated player id logging in within `RECONNECT_WINDOW_SEC` (120 s, server ticks)
   gets it back through `_reattachable` / `_reattach`, which run before the `played` check and open no profile. After
-  the window the avatar stays until it is killed or the clock ends (KIA). A held avatar holds no ENet slot, so today a
-  full server can keep its owner out (design.md "Disconnect").
+  the window the avatar stays until it is killed or the clock ends (KIA). A held avatar holds no player's place, so
+  today a full server can keep its owner out (design.md "Disconnect").
 - **A settled peer keeps its profile open, and may need it.** `_settle` (`net_raid.gd:1352-1393`) removes a peer and
   calls `profiles.close` only when it is already disconnected; once `in_raid` is false `NetServer.receive_intent`
   applies and saves its profile intents (`net_server.gd:1123-1145`). An extract that does not fit the stash sets
@@ -86,9 +86,9 @@ design.md "Raids on planets" holds the #81 wording.
   `NetLaunch.net_disabled = true` (`net_raid.gd:893, 919, 992`), after which `NetLaunch.current()` parses no flags
   (`net_launch.gd:179-180`).
 - **Every avatar spawns at `level.player_spawn`** (`NetRaid._spawn_avatar`).
-- **Capacity.** `NetRaid.MAX_PEERS := 8` is the ENet connection cap (since #836 the cap on logged-in players, checked at
-  the hello; ENet has 64 slots). ENet alone does not cap live avatars at 8 (a held
-  one has no slot), and a settled peer that is still connected holds a slot with no run.
+- **Capacity.** `NetRaid.MAX_PEERS := 8` was the ENet connection cap; since #836 it caps logged-in players, checked at
+  the hello (ENet has 64 slots). That alone does not cap live avatars at 8 (a held one holds no player's place), and a
+  settled peer that is still connected holds a player's place with no run.
 - **A placeholder join rule exists.** `RaidInstances` (`scripts/meta/raid_instances.gd`, #551) holds `CAPACITY := 6`,
   `MIN_JOIN_SECONDS := 480`, `can_join` and `pick` (the first joinable). Only `tests/test_raid_instances.gd` uses it,
   and its header says the choice among instances is not decided. D16 decides both: 8, busiest first.
@@ -182,8 +182,9 @@ distinct from `NetRaid.standalone`, which means "a real process, not the in-proc
   unfinished runs including held ones and `seats` counts seats and reservations; `connected + held + max(waiting,
   seats) < NetRaid.MAX_PEERS`, where `connected` is its admitted ENet peers (live or settled), `waiting` its peers
   whose Steam check is pending (#836: not those that have said no hello, which take no player's place; usually the
-  seated players themselves, so they are not added to their seats), and `held` its held runs still inside the reconnect window (so neither a lingering
-  settled peer nor a new joiner can take the connection slot a seated or a returning player needs); and its remaining
+  seated players themselves, so they are not added to their seats), and `held` its held runs still inside the reconnect
+  window (so neither a lingering settled peer nor a new joiner can take the player's place a seated or a returning
+  player needs); and its remaining
   clock is at least `MIN_TIME_LEFT + SEAT_TTL + STATUS_SLACK` (480 + 30 + 2 = 512 s) at the moment of seating, so a
   joiner who uses the whole seat time still enters with at least 8 minutes left even on a status report up to 1 s old.
   Two short miscounts are accepted: a held player who is logging in again counts in both `held` and `waiting`, so a

@@ -129,6 +129,8 @@ func _initialize() -> void:
 	_split_and_join()
 	_links()
 	_one_address()
+	_join_online_household()
+	_dead_link()
 	_one_connection()
 	_budget()
 	_accepted()
@@ -230,7 +232,7 @@ func _links() -> void:
 		"a remote silent for longer gives its place to a newcomer")
 
 
-## #836: one address takes at most 16 places (an IPv6 one with its whole /64).
+## #836: one address takes at most 24 places (an IPv6 one with its whole /64).
 func _one_address() -> void:
 	var hello := PackedByteArray(HELLO)
 	var play := PackedByteArray(PLAY)
@@ -246,18 +248,72 @@ func _one_address() -> void:
 		"A1 64 links from one address, each past its first packet, leave room for a newcomer; a player keeps its place")
 
 	var home: Array = []
-	for port in range(1, 17):
+	for port in range(1, 25):
 		home.append(pump._link_for("10.6.6.6", port, hello, 3))
 	H.check(home.slice(0, 8).all(func(l: Variant) -> bool: return l != null),
 		"A4 a household's 8 connections get through")
-	H.check(not home.has(null) and pump._link_for("10.6.6.6", 17, hello, 4) == null
-		and pump._link_for("10.6.6.6", 1, play, 4) == home[0], "A4 its 17th link is refused, and it keeps the others")
+	H.check(not home.has(null) and pump._link_for("10.6.6.6", 25, hello, 4) == null
+		and pump._link_for("10.6.6.6", 1, play, 4) == home[0], "A4 its 25th link is refused, and it keeps the others")
 
+	pump = SmallPackets.Pump.new() # the /64 needs a table with room for 24
+	pump.enet_port = 9
 	var six := 0
-	for i in 16:
+	for i in 24:
 		six += int(pump._link_for("2001:db8:0:1:0:0:0:%x" % i, 1, hello, 5) != null)
-	H.check(six == 16 and pump._link_for("2001:db8:0:1:ffff:0:0:1", 1, hello, 5) == null
+	H.check(six == 24 and pump._link_for("2001:db8:0:1:ffff:0:0:1", 1, hello, 5) == null
 		and pump._link_for("2001:db8:0:2:0:0:0:1", 1, hello, 5) != null, "A5 the addresses of one IPv6 /64 share a cap")
+
+
+## #836: a "Join online" join takes two places (the screen's probe, then the join), so 8 players behind one address
+## hold 16: 8 probes and 8 logged-in connections. 8 more are left for rejoins and retries.
+func _join_online_household() -> void:
+	var hello := PackedByteArray(HELLO)
+	var play := PackedByteArray(PLAY)
+	var past_budget := _bytes(SmallPackets.MAX_BYTES_BEFORE_LOGIN + 1)
+	var pump := SmallPackets.Pump.new()
+	pump.enet_port = 9
+	var held: Array = []
+	for port in range(1, 17):
+		var link := pump._link_for("10.5.5.5", port, hello, 0)
+		pump._link_for("10.5.5.5", port, play, 0)
+		if port > 8:
+			pump.accepted[link.inner.get_local_port()] = true # as accept() writes it
+			pump._link_for("10.5.5.5", port, past_budget, 0)
+		held.append(link)
+	var more: Array = range(17, 25).map(
+		func(port: int) -> Variant: return pump._link_for("10.5.5.5", port, hello, 1))
+	H.check(not held.has(null) and not more.has(null) and pump._link_for("10.5.5.5", 25, hello, 1) == null,
+		"A4 an address with 8 probes and 8 logged-in connections still gets 8 more places, and no 25th")
+
+
+## #836: a link that went past the budget without logging in is the first to give up its place when all are taken, and
+## goes LINK_MSEC after its last forwarded packet, however much it sends after.
+func _dead_link() -> void:
+	var hello := PackedByteArray(HELLO)
+	var play := PackedByteArray(PLAY)
+	var past_budget := _bytes(SmallPackets.MAX_BYTES_BEFORE_LOGIN + 1)
+	var pump := SmallPackets.Pump.new()
+	pump.enet_port = 9
+	for i in SmallPackets.MAX_LINKS - 1: # players, by now silent long enough to lose their places
+		pump._link_for("10.1.0.%d" % i, 1, hello, 0)
+		pump._link_for("10.1.0.%d" % i, 1, play, 0)
+	var now := SmallPackets.LINK_IDLE_MSEC + 1000
+	for p: PackedByteArray in [hello, play, past_budget]:
+		pump._link_for("10.2.0.1", 1, p, now)
+	var newcomer := pump._link_for("10.3.0.1", 1, hello, now + SmallPackets.EVICT_MSEC)
+	H.check(newcomer != null and not pump.links.has("10.2.0.1:1") and pump.links.size() == SmallPackets.MAX_LINKS,
+		"an over-budget link is the first to give up its place when the table is full")
+
+	pump = SmallPackets.Pump.new()
+	pump.enet_port = 9
+	pump._link_for("10.2.0.1", 1, hello, 10)
+	pump._link_for("10.2.0.1", 1, play, 10)
+	pump._link_for("10.2.0.1", 1, past_budget, 20000)
+	pump._link_for("10.2.0.1", 1, play, 40000)
+	pump._server_out(10 + SmallPackets.LINK_MSEC)
+	var kept := pump.links.size()
+	pump._server_out(10 + SmallPackets.LINK_MSEC + 1)
+	H.check(kept == 1 and pump.links.is_empty(), "and it goes LINK_MSEC after its last forwarded packet")
 
 
 func _size(packets: Array[PackedByteArray]) -> int:
@@ -315,6 +371,15 @@ func _accepted() -> void:
 	var v := b.remote()
 	var got := _size(b.send(v, [_connect_datagram()])) + _size(b.send(v, chunks))
 	H.check(got <= 32768, "A6 an accept for an old link does not exempt a new one on its port (%d)" % got)
+	var r := Bench.new()
+	var w := r.remote()
+	r.send(w, [_connect_datagram()])
+	var port: int = r.pump.remotes.keys()[0]
+	r.pump.accepted[port] = true # logged in, never past the budget, then finished with
+	r.pump.released[port] = Time.get_ticks_msec() + SmallPackets.RELEASE_MSEC
+	got = _size(r.send(w, [_connect_datagram()])) + _size(r.send(w, chunks))
+	H.check(got > 32000 and got <= 32768,
+		"A6 nor does its login exempt the next connection on a released link (%d)" % got)
 
 
 ## A6 over real ENet: it never puts a multi-megabyte message together for a connection that has not logged in.
@@ -411,7 +476,7 @@ func _half_open_floods() -> void:
 	H.check(await _service([server, late], 3.0, up.bind(late)),
 		"A2 a director-sized server takes a newcomer during 64 half-open connections from one address")
 	var held := _held(server, "127.0.0.1")
-	H.check(held == 16, "A2 the relay holds 16 places for that address (%d)" % held)
+	H.check(held == 24, "A2 the relay holds 24 places for that address (%d)" % held)
 	late.close()
 	server.close()
 
@@ -438,8 +503,8 @@ func _half_open_floods() -> void:
 	H.check(raid.server.links.has(near.my_id) and near.client.newest_tick > tick + 40,
 		"A3 a connected player keeps its place and its snapshots during the flood")
 	held = _held(raid.multiplayer.multiplayer_peer, "127.0.0.1")
-	H.check(held == 16,
-		"A2 the raid server's relay holds 16 places for that address, the player's among them (%d)" % held)
+	H.check(held == 24,
+		"A2 the raid server's relay holds 24 places for that address, the player's among them (%d)" % held)
 
 
 ## A server told to listen on a name (a host's `fly-global-services`) binds the address it names.
