@@ -1,0 +1,422 @@
+#801 full suite, code at d101e95
+$ bash tests/run_all.sh -j 4   -> exit 0
+lines matching SCRIPT ERROR|Parse Error|FAIL: -> 0
+test files: 209 .gd
+
+PASS tests/test_acid_spit.gd (5s)
+PASS tests/test_alliances.gd (5s)
+PASS tests/test_ambience.gd (5s)
+PASS tests/test_armor.gd (6s)
+PASS tests/test_attachments.gd (6s)
+PASS tests/test_bag.gd (6s)
+PASS tests/test_battery.gd (5s)
+PASS tests/test_battery_gauge.gd (4s)
+PASS tests/test_blueprints.gd (9s)
+PASS tests/test_boarding.gd (6s)
+PASS tests/test_boss.gd (21s)
+PASS tests/test_boss_music.gd (5s)
+PASS tests/test_bounties.gd (4s)
+PASS tests/test_brute.gd (8s)
+PASS tests/test_call_link.gd (4s)
+PASS tests/test_call_menu.gd (9s)
+PASS tests/test_call_recorder.gd (4s)
+PASS tests/test_call_state.gd (7s)
+PASS tests/test_camera.gd (14s)
+PASS tests/test_chunks.gd (22s)
+PASS tests/test_combat_frame.gd (5s)
+PASS tests/test_combat_trace.gd (6s)
+PASS tests/test_contract_kinds.gd (4s)
+PASS tests/test_contract_rewards.gd (3s)
+PASS tests/test_cosmetic_bullet.gd (4s)
+PASS tests/test_cosmetic_grenade.gd (4s)
+PASS tests/test_crawler.gd (5s)
+PASS tests/test_crimes.gd (4s)
+PASS tests/test_dark.gd (7s)
+PASS tests/test_darkness.gd (4s)
+PASS tests/test_debug_gate_guard.gd (7s)
+PASS tests/test_design_refs.sh (16s)
+PASS tests/test_dev_server.gd (25s)
+PASS tests/test_dev_server_processes.gd (99s)
+PASS tests/test_director.gd (17s)
+PASS tests/test_director_join.gd (60s)
+PASS tests/test_director_link.gd (103s)
+PASS tests/test_dock_scan.gd (4s)
+PASS tests/test_dock_speed.gd (5s)
+PASS tests/test_docking_fees.gd (4s)
+PASS tests/test_door_guards.gd (4s)
+PASS tests/test_doors.gd (6s)
+PASS tests/test_dummy.gd (4s)
+PASS tests/test_durability.gd (6s)
+PASS tests/test_equip.gd (5s)
+PASS tests/test_equip_raid.gd (5s)
+PASS tests/test_escape_pods.gd (4s)
+PASS tests/test_events.gd (4s)
+PASS tests/test_extract_overflow.gd (5s)
+PASS tests/test_extract_zone.gd (5s)
+PASS tests/test_extracts.gd (5s)
+PASS tests/test_factions.gd (4s)
+PASS tests/test_feedback.gd (7s)
+PASS tests/test_flake_hunt_signals.sh (11s)
+PASS tests/test_flashlight.gd (4s)
+PASS tests/test_flight.gd (4s)
+PASS tests/test_flow.gd (4s)
+PASS tests/test_fog.gd (12s)
+PASS tests/test_fog_worlds.gd (5s)
+PASS tests/test_font.gd (6s)
+PASS tests/test_footsteps.gd (5s)
+PASS tests/test_fx_nodes.gd (4s)
+PASS tests/test_game_camera.gd (5s)
+PASS tests/test_glyph_event_names.gd (5s)
+PASS tests/test_glyphs.gd (5s)
+PASS tests/test_grenades.gd (4s)
+PASS tests/test_guns.gd (5s)
+PASS tests/test_health_bar.gd (4s)
+PASS tests/test_hitch.gd (5s)
+PASS tests/test_hud.gd (5s)
+PASS tests/test_hud_weight.gd (4s)
+PASS tests/test_input_device_nav.gd (4s)
+PASS tests/test_input_glyph_labels.gd (5s)
+PASS tests/test_inventory.gd (4s)
+PASS tests/test_inventory_fit.gd (5s)
+PASS tests/test_item_icons.gd (5s)
+PASS tests/test_item_stack.gd (4s)
+PASS tests/test_item_tooltip_placement.gd (5s)
+PASS tests/test_items.gd (5s)
+PASS tests/test_join_online_menu.gd (5s)
+PASS tests/test_labels.gd (5s)
+PASS tests/test_ladder_cheese.gd (131s)
+PASS tests/test_lair_lights.gd (4s)
+PASS tests/test_level.gd (5s)
+PASS tests/test_level_cells.gd (5s)
+PASS tests/test_light_tuning.gd (5s)
+PASS tests/test_login_failed.gd (5s)
+PASS tests/test_loot.gd (5s)
+PASS tests/test_low_health.gd (5s)
+PASS tests/test_market_board.gd (4s)
+PASS tests/test_meds.gd (5s)
+PASS tests/test_melee.gd (9s)
+PASS tests/test_meta_consistency.gd (4s)
+PASS tests/test_minimap.gd (6s)
+PASS tests/test_minimap_bounds.gd (6s)
+PASS tests/test_mob.gd (5s)
+PASS tests/test_mob_puppet.gd (5s)
+PASS tests/test_mob_spawner.gd (5s)
+PASS tests/test_mob_targets.gd (6s)
+PASS tests/test_mouse_capture.gd (5s)
+PASS tests/test_move_trace.gd (4s)
+PASS tests/test_navmap.gd (5s)
+PASS tests/test_net.gd (17s)
+PASS tests/test_net_announce.gd (26s)
+PASS tests/test_net_armor_swap.gd (10s)
+PASS tests/test_net_attachment_swap.gd (20s)
+PASS tests/test_net_attachments.gd (30s)
+PASS tests/test_net_auth.gd (8s)
+PASS tests/test_net_autopilot.gd (4s)
+PASS tests/test_net_battery.gd (16s)
+PASS tests/test_net_blackout.gd (10s)
+PASS tests/test_net_capacity.gd (18s)
+PASS tests/test_net_combat.gd (20s)
+PASS tests/test_net_crosshair.gd (6s)
+PASS tests/test_net_doors.gd (10s)
+PASS tests/test_net_events.gd (57s)
+PASS tests/test_net_fog.gd (5s)
+PASS tests/test_net_full_raid_processes.gd (61s)
+PASS tests/test_net_gone_fade.gd (8s)
+PASS tests/test_net_input_v3.gd (4s)
+PASS tests/test_net_interest.gd (21s)
+PASS tests/test_net_launch_path.gd (4s)
+PASS tests/test_net_loot.gd (19s)
+PASS tests/test_net_loot_ui.gd (26s)
+PASS tests/test_net_mobs.gd (62s)
+PASS tests/test_net_own_sounds.gd (45s)
+PASS tests/test_net_own_sounds_smg.gd (17s)
+PASS tests/test_net_pad_panel.gd (16s)
+PASS tests/test_net_playtest.gd (20s)
+PASS tests/test_net_pouch_save.gd (7s)
+PASS tests/test_net_presentation.gd (10s)
+PASS tests/test_net_processes.gd (20s)
+PASS tests/test_net_profile.gd (13s)
+PASS tests/test_net_raid_client.gd (11s)
+PASS tests/test_net_raid_cues.gd (12s)
+PASS tests/test_net_raid_rules.gd (99s)
+PASS tests/test_net_reconnect.gd (8s)
+PASS tests/test_net_route.gd (52s)
+PASS tests/test_net_server_flags.gd (23s)
+PASS tests/test_net_small.gd (4s)
+PASS tests/test_net_small_packets.gd (15s)
+PASS tests/test_net_stall.gd (120s)
+PASS tests/test_net_summary_disconnect.gd (5s)
+PASS tests/test_onboarding_journey.gd (5s)
+PASS tests/test_overload.gd (14s)
+PASS tests/test_overworld.gd (4s)
+PASS tests/test_overworld2.gd (5s)
+PASS tests/test_pad.gd (6s)
+PASS tests/test_pad_coverage.gd (5s)
+PASS tests/test_pause_pad.gd (5s)
+PASS tests/test_pirates.gd (4s)
+PASS tests/test_pirates_profile.gd (4s)
+PASS tests/test_pirates_space.gd (4s)
+PASS tests/test_places.gd (4s)
+PASS tests/test_planet_card.gd (4s)
+PASS tests/test_planet_kinds.gd (4s)
+PASS tests/test_player.gd (5s)
+PASS tests/test_player_helpers.gd (4s)
+PASS tests/test_playtest_join.gd (8s)
+PASS tests/test_power_switch.gd (4s)
+PASS tests/test_profile.gd (4s)
+PASS tests/test_profile_contract_reward.gd (4s)
+PASS tests/test_profile_dock_fee.gd (3s)
+PASS tests/test_profile_standing.gd (4s)
+PASS tests/test_profile_store.gd (4s)
+PASS tests/test_quick_keys.gd (5s)
+PASS tests/test_quit_hint.gd (5s)
+PASS tests/test_raid.gd (5s)
+PASS tests/test_raid_events_helpers.gd (4s)
+PASS tests/test_raid_gate.sh (6s)
+PASS tests/test_raid_instances.gd (5s)
+PASS tests/test_raid_intents.gd (5s)
+PASS tests/test_raid_runs.gd (4s)
+PASS tests/test_raid_sh.sh (21s)
+PASS tests/test_raid_stats.gd (4s)
+PASS tests/test_raid_summary.gd (6s)
+PASS tests/test_regional_goods.gd (4s)
+PASS tests/test_regional_goods_items.gd (4s)
+PASS tests/test_registry_consistency.gd (4s)
+PASS tests/test_resource_refs.gd (5s)
+PASS tests/test_result_screen.gd (7s)
+PASS tests/test_run_all_parallel.sh (9s)
+PASS tests/test_scav.gd (6s)
+PASS tests/test_scav_ui.gd (5s)
+PASS tests/test_scav_worthless.gd (4s)
+PASS tests/test_sector.gd (4s)
+PASS tests/test_settings.gd (5s)
+PASS tests/test_sfx.gd (7s)
+PASS tests/test_shadow_budget.gd (5s)
+PASS tests/test_ship_crafting.gd (5s)
+PASS tests/test_ship_data.gd (4s)
+PASS tests/test_ship_hull.gd (4s)
+PASS tests/test_ship_modules.gd (4s)
+PASS tests/test_ship_prices.gd (4s)
+PASS tests/test_ship_state.gd (4s)
+PASS tests/test_space_inventory.gd (9s)
+PASS tests/test_space_pad.gd (4s)
+PASS tests/test_spitter.gd (7s)
+PASS tests/test_stack_split.gd (6s)
+PASS tests/test_stalker.gd (6s)
+PASS tests/test_stalker_dread.gd (4s)
+PASS tests/test_standing.gd (4s)
+PASS tests/test_stash_upgrade.gd (4s)
+PASS tests/test_swarm.gd (7s)
+PASS tests/test_title_screen.gd (6s)
+PASS tests/test_trader.gd (4s)
+PASS tests/test_tutorial.gd (5s)
+PASS tests/test_tutorial_over.gd (4s)
+PASS tests/test_vault.gd (10s)
+PASS tests/test_vent_moth.gd (8s)
+PASS tests/test_view_hold.gd (5s)
+PASS tests/test_weapon_bar.gd (6s)
+PASS tests/test_workbench.gd (4s)
+PASS tests/test_xp.gd (5s)
+acid spit tests: 53 checks, 0 failed
+alliances tests: 37 checks, 0 failed
+ambience tests: 47 checks, 0 failed
+armor tests: 112 checks, 0 failed
+attachments tests: 279 checks, 0 failed
+bag tests: 63 checks, 0 failed
+battery tests: 69 checks, 0 failed
+battery gauge tests: 21 checks, 0 failed
+blueprint tests: 4210 checks, 0 failed
+boarding tests: 59 checks, 0 failed
+boss tests: 133 checks, 0 failed
+bounties tests: 43 checks, 0 failed
+brute tests: 64 checks, 0 failed
+call link tests: 74 checks, 0 failed
+call menu tests: 127 checks, 0 failed
+call state tests: 51 checks, 0 failed
+camera tests: 6 checks, 0 failed
+chunk tests: 485 checks, 0 failed
+combat frame tests: 28 checks, 0 failed
+combat trace: 1154 ticks, 1168 checks, 0 failed
+contract kinds tests: 29 checks, 0 failed
+contract rewards tests: 89 checks, 0 failed
+cosmetic bullet tests: 20 checks, 0 failed
+cosmetic grenade tests: 10 checks, 0 failed
+crawler tests: 44 checks, 0 failed
+crimes tests: 15 checks, 0 failed
+dark tests: 68 checks, 0 failed
+darkness tests: 34 checks, 0 failed
+debug gate guard tests: 33 checks, 0 failed
+dev server tests: 24 checks, 0 failed
+dev server process tests: 25 checks, 0 failed
+director tests: 261 checks, 0 failed
+director join tests: 148 checks, 0 failed
+director link tests: 191 checks, 0 failed
+dock scan tests: 13 checks, 0 failed
+dock speed tests: 28 checks, 0 failed
+docking fees tests: 26 checks, 0 failed
+door guard tests: 65 checks, 0 failed
+door tests: 35 checks, 0 failed
+dummy tests: 15 checks, 0 failed
+durability tests: 45 checks, 0 failed
+equip tests: 15 checks, 0 failed
+equip_raid tests: 70 checks, 0 failed
+escape pods tests: 29 checks, 0 failed
+events tests: 35 checks, 0 failed
+extract overflow tests: 53 checks, 0 failed
+extract zone tests: 19 checks, 0 failed
+extracts tests: 35 checks, 0 failed
+factions tests: 57 checks, 0 failed
+feedback tests: 41 checks, 0 failed
+flashlight tests: 24 checks, 0 failed
+flight tests: 104 checks, 0 failed
+flow tests: 50 checks, 0 failed
+fog tests: 79 checks, 0 failed
+fog worlds tests: 21 checks, 0 failed
+font tests: 437 checks, 0 failed
+footstep tests: 23 checks, 0 failed
+fx node tests: 28 checks, 0 failed
+game camera tests: 22 checks, 0 failed
+glyph event name tests: 42 checks, 0 failed
+glyph tests: 225 checks, 0 failed
+grenade tests: 70 checks, 0 failed
+gun tests: 39 checks, 0 failed
+health bar tests: 23 checks, 0 failed
+hud tests: 48 checks, 0 failed
+hud weight tests: 19 checks, 0 failed
+input device nav tests: 77 checks, 0 failed
+input glyph label tests: 47 checks, 0 failed
+inventory tests: 164 checks, 0 failed
+inventory fit tests: 296 checks, 0 failed
+item icon tests: 37 checks, 0 failed
+item stack tests: 37 checks, 0 failed
+item tooltip placement tests: 19 checks, 0 failed
+item tests: 146 checks, 0 failed
+join online menu tests: 6 checks, 0 failed
+ladder cheese tests: 91 checks, 0 failed
+lair lights tests: 14 checks, 0 failed
+level tests: 12 checks, 0 failed
+level cells tests: 55 checks, 0 failed
+light tuning tests: 26 checks, 0 failed
+login_failed tests: 22 checks, 0 failed
+loot tests: 61 checks, 0 failed
+low health tests: 42 checks, 0 failed
+market board tests: 84 checks, 0 failed
+meds tests: 169 checks, 0 failed
+melee tests: 34 checks, 0 failed
+meta consistency tests: 22 checks, 0 failed
+minimap tests: 40 checks, 0 failed
+minimap bounds tests: 46 checks, 0 failed
+mob tests: 43 checks, 0 failed
+mob puppet tests: 69 checks, 0 failed
+mob spawner tests: 40 checks, 0 failed
+mob target tests: 38 checks, 0 failed
+mouse capture tests: 36 checks, 0 failed
+move trace: 547 ticks, 555 checks, 0 failed
+navmap tests: 164 checks, 0 failed
+net tests: 136 checks, 0 failed
+net announce tests: 108 checks, 0 failed
+net armor swap tests: 48 checks, 0 failed
+net attachment swap tests: 74 checks, 0 failed
+net attachments tests: 57 checks, 0 failed
+net auth tests: 116 checks, 0 failed
+net autopilot tests: 19 checks, 0 failed
+net battery tests: 36 checks, 0 failed
+net blackout tests: 56 checks, 0 failed
+net capacity tests: 20 checks, 0 failed
+net combat tests: 90 checks, 0 failed
+net crosshair tests: 21 checks, 0 failed
+net door tests: 50 checks, 0 failed
+net events tests: 67 checks, 0 failed
+net fog tests: 12 checks, 0 failed
+net full raid process tests: 16 checks, 0 failed
+net gone fade tests: 39 checks, 0 failed
+net input v3 tests: 26 checks, 0 failed
+net interest tests: 75 checks, 0 failed
+net launch path tests: 32 checks, 0 failed
+net loot tests: 115 checks, 0 failed
+net loot ui tests: 86 checks, 0 failed
+net mobs tests: 121 checks, 0 failed
+net own sound tests: 41 checks, 0 failed
+net own sound smg tests: 14 checks, 0 failed
+net pad panel tests: 57 checks, 0 failed
+net playtest tests: 20 checks, 0 failed
+net pouch save tests: 30 checks, 0 failed
+net presentation tests: 51 checks, 0 failed
+net process tests: 8 checks, 0 failed
+net profile tests: 99 checks, 0 failed
+net raid client tests: 31 checks, 0 failed
+net raid cues tests: 79 checks, 0 failed
+net raid rules tests: 114 checks, 0 failed
+net reconnect tests: 42 checks, 0 failed
+net route tests: 9 checks, 0 failed
+net server flag tests: 35 checks, 0 failed
+net small tests: 20 checks, 0 failed
+net small packets tests: 35 checks, 0 failed
+net stall tests: 28 checks, 0 failed
+net summary disconnect tests: 14 checks, 0 failed
+onboarding journey: 24 checks, 0 failed
+overload tests: 19 checks, 0 failed
+overworld tests: 26 checks, 0 failed
+overworld2 tests: 83 checks, 0 failed
+pad tests: 174 checks, 0 failed
+pad coverage tests: 47 checks, 0 failed
+pause pad tests: 17 checks, 0 failed
+pirates tests: 73 checks, 0 failed
+pirates profile tests: 34 checks, 0 failed
+pirates space tests: 35 checks, 0 failed
+places tests: 26 checks, 0 failed
+planet card tests: 19 checks, 0 failed
+planet kinds tests: 22 checks, 0 failed
+player tests: 56 checks, 0 failed
+player helper tests: 74 checks, 0 failed
+playtest join tests: 62 checks, 0 failed
+power switch tests: 25 checks, 0 failed
+profile tests: 254 checks, 0 failed
+profile contract reward tests: 19 checks, 0 failed
+profile dock fee tests: 14 checks, 0 failed
+profile standing tests: 23 checks, 0 failed
+profile store tests: 97 checks, 0 failed
+quick keys tests: 139 checks, 0 failed
+quit hint tests: 15 checks, 0 failed
+raid tests: 30 checks, 0 failed
+raid events helpers tests: 19 checks, 0 failed
+raid instances tests: 17 checks, 0 failed
+raid intent tests: 184 checks, 0 failed
+raid run tests: 39 checks, 0 failed
+raid stats tests: 26 checks, 0 failed
+raid summary tests: 97 checks, 0 failed
+regional goods tests: 35 checks, 0 failed
+regional goods item tests: 105 checks, 0 failed
+registry consistency tests: 402 checks, 0 failed
+resource ref tests: 211 checks, 0 failed
+result screen tests: 54 checks, 0 failed
+scav tests: 82 checks, 0 failed
+scav ui tests: 43 checks, 0 failed
+scav worthless tests: 37 checks, 0 failed
+test_sector: 47 checks, 0 failed
+settings tests: 184 checks, 0 failed
+sfx tests: 183 checks, 0 failed
+ship crafting tests: 32 checks, 0 failed
+ship data tests: 43 checks, 0 failed
+ship hull tests: 60 checks, 0 failed
+ship modules tests: 24 checks, 0 failed
+ship prices tests: 67 checks, 0 failed
+ship state tests: 22 checks, 0 failed
+space inventory tests: 152 checks, 0 failed
+spitter tests: 49 checks, 0 failed
+stack split tests: 203 checks, 0 failed
+stalker tests: 71 checks, 0 failed
+stalker dread tests: 18 checks, 0 failed
+standing tests: 51 checks, 0 failed
+stash upgrade tests: 60 checks, 0 failed
+swarm tests: 50 checks, 0 failed
+title screen tests: 54 checks, 0 failed
+trader tests: 73 checks, 0 failed
+tutorial tests: 96 checks, 0 failed
+tutorial over tests: 15 checks, 0 failed
+vault tests: 32 checks, 0 failed
+vent moth tests: 76 checks, 0 failed
+view hold tests: 13 checks, 0 failed
+weapon bar tests: 53 checks, 0 failed
+workbench tests: 419 checks, 0 failed
+xp tests: 86 checks, 0 failed

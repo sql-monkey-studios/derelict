@@ -1,0 +1,186 @@
+#801 C3 director join evidence, code at d101e95, godot 4.6.2 headless
+
+$ godot --headless --path . --import --quit    -> exit 0, no SCRIPT ERROR|Parse Error|FAIL:
+$ godot --headless --path . --quit-after 300   -> exit 0, no SCRIPT ERROR|Parse Error|FAIL:|ERROR
+$ git diff --exit-code ffd11af -- (the 11 pass-unchanged test files)   -> exit 0
+$ bash tests/flake_hunt.sh director_join 10 1  -> exit 0
+director_join: 0/10 failed
+
+$ real processes: --director --allow-dev-login, then a headless client --online 127.0.0.1 --dev-login <name> --net-dock derelict_a
+NET: director listening on 127.0.0.1:31388
+NET: instance 1 launched pid 41753 port 37679 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_zz801smoke to instance 1
+NET: login accepted for peer <n> (debug)
+NET: player dev_zz801smoke joined
+NET: director link lost
+NET: director link lost for 60 s; ending without saving
+NET: joined as peer <n> seed <s>
+$ --director --bind 0.0.0.0   -> exit 1
+NET: the director cannot start: --bind 0.0.0.0 is every address: give --public-host, the address clients are told to join
+
+$ godot --headless --path . -s tests/test_director_join.gd   -> exit 0
+-- launch flags
+PASS: C3.9 --online without --port uses the director port 24590 and stays on the title path
+PASS: C3.9 --online with --port 30000 uses 30000
+PASS: C3.9 a bare --director resolves to 127.0.0.1:24590
+PASS: the director's default instance ports and limit
+PASS: the director's real flags parse
+PASS: a bad --instance-ports is an error
+PASS: a bad --instance-ports is an error
+PASS: a bad --max-instances is an error
+PASS: a bad --public-host is an error
+PASS: C3.9 --online with --connect is an error that starts single-player
+PASS: C3.9 --online h --server exits non-zero
+PASS: C3.9 --server --online h exits non-zero
+PASS: C3.9 --director --online h exits non-zero
+PASS: C3.9 --online h --director exits non-zero
+PASS: C3.9 --director --server exits non-zero
+PASS: C3.9 --director --connect x exits non-zero
+PASS: Boot: --director runs the director, --online takes the title path
+PASS: the L11 hooks parse in a debug build
+PASS: C3.8 a release build parses --director and ignores every L11 hook
+PASS: C3.8 a release build parses --online and ignores --net-dock
+PASS: a bad or a playtest config never marks an online session
+PASS: the online session is kept through net_disabled and later boots
+PASS: the director's reject codes
+-- pools, assignment, reply host
+PASS: server: instance 1 starts from the director's command line
+PASS: C3.1 two requests for derelict_a are assigned the same instance
+PASS: C3.7 with --bind 127.0.0.1 the reply host is 127.0.0.1
+PASS: server: instance 2 starts from the director's command line
+PASS: C3.1 derelict_b gets a different instance
+PASS: server: instance 1 starts from the director's command line
+PASS: C3.3, C3.7 the reply carries only result, host and port; --public-host is that host
+PASS: C3.7 the instance is launched with the director's --bind
+PASS: D5 the link secret is in no command line and no reply
+-- forged requests
+PASS: C3.2 junk is refused bad_hello
+PASS: C3.2 broken JSON is refused bad_hello
+PASS: C3.2 oversized is refused bad_hello
+PASS: C3.2 a missing field is refused bad_hello
+PASS: C3.2 a wrong type is refused bad_hello
+PASS: C3.2 a request naming a host is refused bad_hello
+PASS: C3.2 a request naming a port is refused bad_hello
+PASS: C3.2 a request naming a seed is refused bad_hello
+PASS: C3.2 a request naming a instance is refused bad_hello
+PASS: C3.2 an unknown derelict is refused
+PASS: another protocol version is refused
+PASS: C3.2 a bad dev name is refused
+PASS: C3.2 none of them launched anything
+PASS: C3.2 a second request on one connection is refused and launches nothing
+PASS: C3.2 a dev login without --allow-dev-login is refused
+PASS: C3.2 a release build refuses a dev login
+-- front door limits
+PASS: E4 70 requests one after another from one machine are all answered (70)
+PASS: E7 a silent connection is left alone at first
+PASS: E7 a connection silent for 5 s is refused bad_hello
+PASS: E7 a 65th connection at once is not taken
+-- join code and Steam
+PASS: server: instance 1 starts from the director's command line
+PASS: E6 the right join code is taken and passed to the instance
+PASS: E6 a wrong join code is refused and launches nothing
+PASS: E3 after 10 wrong codes that address is refused for a minute, the right code too
+PASS: E5 fixture: the request is larger than one packet
+PASS: server: instance 1 starts from the director's command line
+PASS: E5 a request over 500 bytes and its reply cross SmallPackets (assigned)
+PASS: L10 the player id is derived from the ticket
+PASS: a ticket Steam does not know is refused
+PASS: E7 a Steam check is waited for 12 s, then refused unavailable
+PASS: E2 a client that leaves during the check never becomes a request
+PASS: E2 fixture: the request is waiting for its instance
+PASS: E2 the request ends 60 s after it arrived at the front door
+-- startup and instance arguments
+PASS: C3.7 --bind 0.0.0.0 without --public-host refuses to start
+PASS: C3.7 --bind :: without --public-host refuses to start
+PASS: C3.7 --bind * without --public-host refuses to start
+PASS: server: instance 1 starts from the director's command line
+PASS: C3.11 every L11 hook reaches the instance's command line (--headless --path /Users/tkneeland/.claude-hive/hives/tkneeland__sqlmonkey-hive/work/tkneeland/tkneeland__derelict/801/ --log-file /Users/tkneeland/Library/
+PASS: L11 the director's own hooks apply
+PASS: C3.11 without the hooks none is passed
+PASS: C3.11 a release build passes none
+PASS: C3.11, D4 a release build ignores the hooks even when they are given
+-- the director's frame order
+PASS: E1 fixture: the instance is linked and takes a seat
+PASS: E1 a request arriving in the frame a link loss falls due is not seated on that instance
+-- a client that leaves
+PASS: C3.10 a client that leaves while waiting leaves no reservation or lock
+PASS: server: instance 1 starts from the director's command line
+PASS: C3.10 and its next dock is served (assigned)
+PASS: C3.10 until the hold passes the next dock is told try_again
+PASS: C3.10 and afterwards it is not refused (assigned)
+-- the space map's dock
+PASS: fixture: the local profile is written
+PASS: L9 with --online a derelict dock opens the Finding a raid screen
+PASS: C3.6, C3.9 the online dock changes only the profile's ship (["ship"])
+PASS: L9 no offline raid is marked
+PASS: C3.9 on return the ship is beside the derelict with the fuel it had
+PASS: fixture: the local profile is written
+PASS: C3.6 without --online a dock starts the offline raid as before
+PASS: C3.6 and it boards as before (fixture: a scav kit is issued)
+-- --online --net-dock
+PASS: C3.9 --online --net-dock goes to the Finding a raid screen and marks the session online
+PASS: server: instance 1 starts from the director's command line
+PASS: C3.9 and reaches the director, which assigns an instance
+PASS: C3.9 without Profile.get_current(): the local profile is neither created nor changed
+-- the join path
+PASS: fixture: the local profile is written
+PASS: C3.5b docking at derelict_a online asks the director
+PASS: server: instance 1 starts from the director's command line
+PASS: the dock ends in the networked scene
+PASS: L9 the pending config is the assigned instance's
+PASS: fixture: A is hurt and carries something
+PASS: C3.4 asking again while connected gets in_raid
+PASS: C3.5b docking at derelict_b online asks the director
+PASS: C3.4b the other derelict refuses A
+PASS: C3.4b with in_raid, titled as a director refusal (["res://scenes/login_failed.tscn", "Could not join a raid", "You are still in another raid. Dock at that derelict to go back in, or wait for it to end."])
+PASS: C3.4b and the avatar is untouched
+PASS: C3.5b docking at derelict_a online asks the director
+PASS: C3.4b the same derelict sends A back to its instance
+PASS: C3.4b A has its own avatar back: same entity id, hp and bag
+PASS: C3.5b Continue leaves for the title route; the session stays online
+PASS: fixture: net_disabled is set before the second dock
+PASS: C3.5b docking at derelict_a online asks the director
+PASS: server: instance 2 starts from the director's command line
+PASS: C3.5b after Continue the next dock asks the director again
+PASS: C3.5 it is a different instance, though the first still runs with time left
+PASS: C3.5b and A joins it (not an offline raid)
+-- busy, a failed connect, cancel
+PASS: fixture: the local profile is written
+PASS: C3.5b docking at derelict_a online asks the director
+PASS: a busy director refuses
+PASS: L9 'Could not join a raid' and why, with net_disabled set
+PASS: C3.5b docking at derelict_a online asks the director
+PASS: server: instance 1 starts from the director's command line
+PASS: C3.5b after a busy refusal the next dock asks the director again
+PASS: L9 a failed connect to the instance says so, without Join again (["res://scenes/login_failed.tscn", "Could not join", "Could not connect to the server."])
+PASS: C3.5b docking at derelict_a online asks the director
+PASS: C3.5b after a failed connect the next dock asks the director again (same login)
+PASS: C3.5b none of it started an offline raid or boarded locally
+PASS: L9 Esc on the screen returns to the space map
+PASS: L9, C3.10 and cancels the request
+-- the stash-full step online
+PASS: fixture: a full stash and a rifle
+PASS: server: instance 1 starts from the director's command line
+PASS: C3.4c the online step's heading names the 3-minute limit (STASH FULL: 1 item did not fit. Choose within 3 minutes)
+PASS: C3.4c the disconnect closes the step, enables Continue and says what happened
+PASS: C3.4c Continue returns to the title route
+PASS: fixture: a full stash and a rifle
+PASS: C3.4c without an online raid the heading is as before (STASH FULL: 1 item did not fit)
+PASS: C3.4c the disconnect closes the step, enables Continue and says what happened
+PASS: C3.4c Continue returns to the title route
+-- the screen and a bad reply
+PASS: C3.3, E8 reply {"result":"assigned","host":"","port":5000} reaches the failure screen
+PASS: C3.3, E8 reply {"result":"assigned","host":"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh reaches the failure screen
+PASS: C3.3, E8 reply {"result":"assigned","host":"h","port":0} reaches the failure screen
+PASS: C3.3, E8 reply {"result":"assigned","host":"h","port":70000} reaches the failure screen
+PASS: C3.3, E8 reply {"result":"assigned","host":"h","port":1.5} reaches the failure screen
+PASS: C3.3, E8 reply {"result":"assigned","host":5,"port":5000} reaches the failure screen
+PASS: C3.3, E8 reply {"result":"assigned","host":"h","port":5000,"seed":1} reaches the failure screen
+PASS: C3.3, E8 reply {"result":"refused","code":""} reaches the failure screen
+PASS: C3.3, E8 reply nonsense reaches the failure screen
+PASS: E8 control: a good reply is acted on
+PASS: L9 a login refusal keeps the login titles
+PASS: an unreachable director says the server cannot be reached
+director join tests: 148 checks, 0 failed
