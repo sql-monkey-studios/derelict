@@ -20,8 +20,12 @@ ends and keep everything) or **die** (lose everything except the secure pouch) â
   display (#19). On a Mac with an AMD GPU, ANGLE stalls for 5-6 s waiting on the GPU mid-draw, so the game sets
   `ANGLE_FEATURE_OVERRIDES_ENABLED=useShadowBuffersWhenAppropriate` and relaunches itself once, as the variable must be
   set before ANGLE starts (#819, `scripts/mac_gpu_fix.gd`). Game flags, user args and a scene path carry over to the
-  relaunch; engine flags (such as `--resolution` or `--position`) do not. Runs under the editor debugger and `-s`
-  script runs are not relaunched, so they can still freeze.
+  relaunch; engine flags (such as `--resolution` or `--position`) do not. The relaunched process is given
+  `--log-file` for the usual `user://logs/godot.log` (unless the caller passed their own), so the logs rotate once a
+  launch. The process the caller started exits at once: its exit code and Ctrl+C no longer follow the game. Opt out
+  with `--no-mac-gpu-fix` (`godot --path . -- --no-mac-gpu-fix`, or the exported binary with `++ --no-mac-gpu-fix`).
+  Runs under the editor debugger and `-s` script runs are not relaunched, so they can still freeze, as can an opted-out
+  run.
 
 ## World
 

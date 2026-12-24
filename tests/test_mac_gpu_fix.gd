@@ -3,6 +3,8 @@ extends SceneTree
 ## hands to the new process. Run: godot --headless --path . -s tests/test_mac_gpu_fix.gd
 
 const FIX := preload("res://scripts/mac_gpu_fix.gd")
+const SETTINGS := preload("res://scripts/settings.gd")
+const HITCH_PATH := "user://test_mac_gpu_fix_hitches.log"
 const FLAG := "useShadowBuffersWhenAppropriate"
 
 ## The case that relaunches: a windowed game on an AMD Mac, on ANGLE, not yet relaunched. Each test changes one input.
@@ -32,6 +34,12 @@ func _initialize() -> void:
 	test_env_condition()
 	test_env_appending()
 	test_relaunch_args()
+	test_opt_out()
+	test_log_file_for_the_child()
+	await test_exiting_boot_starts_nothing()
+	await test_exiting_net_raid_starts_nothing()
+	test_exiting_process_leaves_the_window_alone()
+	await test_exiting_process_logs_no_hitch()
 	test_autoload_is_first()
 	print("mac gpu fix tests: %d checks, %d failed" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -98,14 +106,89 @@ func test_env_appending() -> void:
 
 
 func test_relaunch_args() -> void:
-	check(FIX.relaunch_args(PackedStringArray(), PackedStringArray()) == PackedStringArray(["++", "--mac-gpu-fix"]),
+	check(FIX.relaunch_args(PackedStringArray(), PackedStringArray(), "") == PackedStringArray(["++", "--mac-gpu-fix"]),
 			"with no args, only the marker follows ++")
-	check(FIX.relaunch_args(PackedStringArray(), PackedStringArray(["--dev", "--stalker"]))
+	check(FIX.relaunch_args(PackedStringArray(), PackedStringArray(["--dev", "--stalker"]), "")
 			== PackedStringArray(["++", "--dev", "--stalker", "--mac-gpu-fix"]),
 			"user args are re-passed after ++, then the marker")
-	check(FIX.relaunch_args(PackedStringArray(["--online", "host.example"]), PackedStringArray(["--dev"]))
+	check(FIX.relaunch_args(PackedStringArray(["--online", "host.example"]), PackedStringArray(["--dev"]), "")
 			== PackedStringArray(["--online", "host.example", "++", "--dev", "--mac-gpu-fix"]),
 			"game flags given before ++ stay before it (NetLaunch reads both lists)")
+
+
+func test_opt_out() -> void:
+	check(not decide({"args": ["--no-mac-gpu-fix"]}), "--no-mac-gpu-fix keeps the game in the process it started in")
+	check(not decide({"args": ["--dev", "--no-mac-gpu-fix"]}), "the opt-out counts among other user args")
+
+
+## A child given --log-file does not rotate the logs a second time, so the previous session's log survives.
+func test_log_file_for_the_child() -> void:
+	var path := "/Users/a b/logs/godot.log"
+	check(FIX.relaunch_args(PackedStringArray(["--online", "host.example"]), PackedStringArray(), path)
+			== PackedStringArray(["--online", "host.example", "--log-file", path, "++", "--mac-gpu-fix"]),
+			"the log file is passed as an engine flag, before ++")
+	check(FIX.child_log_file("/Apps/Derelict.app/Contents/MacOS/Derelict", path) == path,
+			"the child writes the usual log")
+	check(FIX.child_log_file("godot --path . --log-file /tmp/mine.log", path) == "",
+			"a caller's own --log-file is not overridden")
+
+
+## The scene paths a Boot asks for; show_title_headless makes a headless boot ask for the title screen.
+func boot_scene_changes(exiting: bool) -> Array[String]:
+	var changed: Array[String] = []
+	var boot := Boot.new()
+	boot.scene_changer = func(path: String) -> void: changed.append(path)
+	Boot.show_title_headless = true
+	FIX.relaunching = exiting
+	root.add_child(boot)
+	await process_frame
+	boot.free()
+	FIX.relaunching = false
+	Boot.show_title_headless = false
+	return changed
+
+
+func test_exiting_boot_starts_nothing() -> void:
+	check(await boot_scene_changes(false) == [Boot.TITLE_SCENE], "a staying process boots to the title screen")
+	check(await boot_scene_changes(true) == [], "an exiting process changes no scene")
+
+
+func test_exiting_net_raid_starts_nothing() -> void:
+	var raid: NetRaid = load(Boot.NET_SCENE).instantiate()
+	raid.config = NetLaunch.parse(PackedStringArray(["--server", "--bind", "127.0.0.1", "--port", "47819"]))
+	raid.standalone = false
+	FIX.relaunching = true
+	root.add_child(raid)
+	await physics_frame
+	await process_frame
+	check(raid.server == null and root.multiplayer.multiplayer_peer is OfflineMultiplayerPeer,
+			"a net raid opened directly binds no port in an exiting process")
+	raid.free()
+	FIX.relaunching = false
+
+
+func test_exiting_process_leaves_the_window_alone() -> void:
+	check(SETTINGS.sets_window_mode("macOS"), "a staying windowed game applies its window mode")
+	check(not SETTINGS.sets_window_mode("headless"), "a headless run has no window mode")
+	FIX.relaunching = true
+	check(not SETTINGS.sets_window_mode("macOS"), "an exiting process does not switch to fullscreen")
+	FIX.relaunching = false
+
+
+func test_exiting_process_logs_no_hitch() -> void:
+	DirAccess.remove_absolute(HITCH_PATH)
+	FIX.relaunching = true
+	var logger := HitchLogger.new()
+	logger.log_path = HITCH_PATH
+	root.add_child(logger)
+	await process_frame
+	OS.delay_msec(int(HitchLogger.THRESHOLD_MS) + 50) # the slow startup frame
+	await process_frame
+	await process_frame
+	check(not FileAccess.file_exists(HITCH_PATH), "a slow frame in an exiting process is not logged as a hitch")
+	logger.free()
+	FIX.relaunching = false
+	DirAccess.remove_absolute(HITCH_PATH)
 
 
 func test_autoload_is_first() -> void:
