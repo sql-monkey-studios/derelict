@@ -66,14 +66,16 @@ var orphan_sec := 60.0
 var host_lock_port := 24589
 
 var _instances := {} # id -> Instance, oldest first; a pending launch has a negative id
-var _locks := {} # player id -> {state, insts: Array, conn, expires, held_until}
+## player id -> {state, insts: Array, conn, expires, held_until, seat_only}. `seat_only` (a breached lock only, L4):
+## instance id -> [until, kick_on_join] for each named instance that holds nothing but an unused seat.
+var _locks := {}
 var _requests := {} # conn -> {player_id, pool, deadline, ack_due, tries, excluded}
 var _next_id := 1
 var _next_pending := -1
 var _adopting := false
 var _adopt_broken := false
 var _adopt_until := 0.0
-var _exiting: Array[Array] = [] # [instance id, pid] of own children still to be reaped
+var _exiting: Array[Array] = [] # [instance id, pid, kill at] of finished own children still to be reaped
 var _lock_server: TCPServer
 
 
@@ -117,7 +119,9 @@ func start() -> String:
 			inst.awaiting = true
 			_instances[inst.id] = inst
 		_adopting = not _instances.is_empty()
-	registry.ensure_secret()
+	if registry.ensure_secret() == "":
+		stop()
+		return "cannot write the link secret in %s" % registry.dir
 	return ""
 
 
@@ -215,9 +219,13 @@ func link_message(instance_id: int, msg: Dictionary) -> void:
 		"seat_refused":
 			if mine and (lock["state"] == "seat" or lock["state"] == "unseating"):
 				_seat_refused(id, lock, instance_id)
+			elif mine and lock["seat_only"].has(instance_id):
+				_drop_from_lock(id, instance_id)
 		"unseated":
 			if mine and lock["state"] == "unseating":
 				_locks.erase(id)
+			elif mine and lock["seat_only"].has(instance_id):
+				_drop_from_lock(id, instance_id)
 		"joined":
 			_joined(inst, id)
 		"held":
@@ -231,11 +239,11 @@ func link_message(instance_id: int, msg: Dictionary) -> void:
 				lock["state"] = "open"
 				lock["held_until"] = 0.0
 		"released":
-			if mine and lock["state"] != "requested":
+			# A lock still waiting for its seat ack (conn >= 0) has no profile to release.
+			if mine and lock["state"] != "requested" and lock["conn"] < 0:
 				_drop_from_lock(id, instance_id)
 		"retire_refused":
 			if inst.retiring:
-				inst.retiring = false
 				_retire_failed(inst)
 		"finished":
 			inst.finished = true
@@ -249,7 +257,7 @@ func link_closed(instance_id: int) -> void:
 	if inst.finished:
 		# Counts as the instance's exit; an own child is still reaped by pid.
 		if inst.own:
-			_exiting.append([inst.id, inst.pid])
+			_exiting.append([inst.id, inst.pid, clock.call() + _adopt_sec()])
 		_remove(inst)
 	else:
 		inst.lost = true
@@ -263,6 +271,9 @@ func tick() -> void:
 		if not launcher.is_running(child[1]):
 			print("NET: instance %d exited code %d" % [child[0], launcher.exit_code(child[1])])
 			_exiting.erase(child)
+		elif now >= child[2]:
+			child[2] = INF
+			launcher.kill(child[1]) # finished and closed its link, but hangs
 	for inst: Instance in _instances.values():
 		if not _instances.has(inst.id) or inst.replaces != 0:
 			continue
@@ -287,8 +298,7 @@ func tick() -> void:
 			for conn: int in _waiting_on(inst.id):
 				_end_request(conn, "busy")
 			launcher.kill(inst.pid)
-		if inst.retiring and inst.retire_due > 0.0 and now >= inst.retire_due:
-			inst.retire_due = 0.0
+		if inst.retiring and now >= inst.retire_due:
 			_retire_failed(inst)
 	for conn: int in _requests.keys():
 		var req: Dictionary = _requests[conn]
@@ -301,6 +311,12 @@ func tick() -> void:
 			var inst: Instance = _instances.get(lock["insts"][0])
 			if inst == null or inst.linked: # a lost link keeps every lock (L7)
 				_locks.erase(id)
+	for id: String in _locks.keys():
+		var seat_only: Dictionary = _locks[id]["seat_only"]
+		for instance_id: int in seat_only.keys():
+			var inst: Instance = _instances.get(instance_id)
+			if now >= seat_only[instance_id][0] and inst != null and inst.linked:
+				_drop_from_lock(id, instance_id)
 	if _adopting:
 		_check_adoption(now)
 
@@ -308,7 +324,7 @@ func tick() -> void:
 # --- Placing -------------------------------------------------------------------------------------------------------
 
 func _lock(state: String, insts: Array, conn: int) -> Dictionary:
-	return {"state": state, "insts": insts, "conn": conn, "expires": 0.0, "held_until": 0.0}
+	return {"state": state, "insts": insts, "conn": conn, "expires": 0.0, "held_until": 0.0, "seat_only": {}}
 
 
 func _adopt_sec() -> float:
@@ -318,7 +334,8 @@ func _adopt_sec() -> float:
 func _seats(instance_id: int) -> int:
 	var n := 0
 	for lock: Dictionary in _locks.values():
-		if lock["insts"].has(instance_id) and lock["state"] in ["requested", "seat", "unseating"]:
+		if lock["seat_only"].has(instance_id) \
+				or (lock["insts"].has(instance_id) and lock["state"] in ["requested", "seat", "unseating"]):
 			n += 1
 	return n
 
@@ -469,27 +486,42 @@ func _seat_refused(id: String, lock: Dictionary, instance_id: int) -> void:
 
 func _joined(inst: Instance, id: String) -> void:
 	var lock: Dictionary = _locks.get(id, {})
-	if not lock.is_empty() and lock["insts"].has(inst.id) and lock["state"] in ["run", "open"]:
+	var named: bool = not lock.is_empty() and lock["insts"].has(inst.id)
+	var spare: Array = lock["seat_only"].get(inst.id, []) if named else []
+	if named and spare.is_empty() and lock["state"] in ["run", "open"]:
 		return
-	var granted: bool = not lock.is_empty() and lock["insts"].has(inst.id) and lock["state"] != "requested"
+	var granted: bool = named and lock["state"] != "requested"
 	inst.played[id] = true
 	inst.live += 1
 	inst.connected += 1
 	if granted:
+		lock["seat_only"].erase(inst.id)
 		if lock["conn"] >= 0:
 			_assign(lock["conn"], inst)
 		lock["state"] = "run"
+		if not spare.is_empty() and spare[1]:
+			send.emit(inst.id, {"type": "kick", "player_id": id}) # told before it had a peer to drop
 		return
-	# The design rules this out; contain it (L4).
-	print("NET: ERROR ungranted join")
 	if not lock.is_empty() and lock["state"] == "requested":
 		_end_request(lock["conn"], "try_again")
 		lock = {}
 	if lock.is_empty():
+		print("NET: ERROR ungranted join")
 		_locks[id] = _lock("run", [inst.id], -1)
 		return
+	_breach(inst, id, lock)
+
+
+## `inst` names an id that is locked to another instance. The design rules this out; contain it (L4): the id is a run
+## naming both, freed once each has released it or been forgotten.
+func _breach(inst: Instance, id: String, lock: Dictionary) -> void:
+	print("NET: ERROR ungranted join")
+	var unused: bool = lock["state"] in ["seat", "unseating"]
 	if lock["conn"] >= 0:
 		_end_request(lock["conn"], "try_again")
+	if unused:
+		for other: int in lock["insts"]:
+			lock["seat_only"][other] = [lock["expires"], false]
 	lock["state"] = "run"
 	lock["insts"].append(inst.id)
 	send.emit(inst.id, {"type": "kick", "player_id": id})
@@ -498,6 +530,7 @@ func _joined(inst: Instance, id: String) -> void:
 func _drop_from_lock(id: String, instance_id: int) -> void:
 	var lock: Dictionary = _locks[id]
 	lock["insts"].erase(instance_id)
+	lock["seat_only"].erase(instance_id)
 	if lock["insts"].is_empty():
 		_locks.erase(id)
 
@@ -528,8 +561,9 @@ func _restore_locks(inst: Instance, hello: Dictionary) -> void:
 				_end_request(lock["conn"], "try_again")
 				lock = {}
 			else:
-				lock["insts"].append(inst.id)
-				send.emit(inst.id, {"type": "kick", "player_id": id})
+				_breach(inst, id, lock)
+				if state == "seat":
+					lock["seat_only"][inst.id] = [wanted[id][1], true]
 				continue
 		if lock.is_empty():
 			lock = _lock(state, [inst.id], -1)
@@ -539,7 +573,10 @@ func _restore_locks(inst: Instance, hello: Dictionary) -> void:
 			# The instance still holds it: give it L7's margin again from this hello.
 			if lock["state"] in ["seat", "unseating"]:
 				lock["expires"] = maxf(lock["expires"], wanted[id][1])
+			elif lock["seat_only"].has(inst.id):
+				lock["seat_only"][inst.id][0] = maxf(lock["seat_only"][inst.id][0], wanted[id][1])
 		else:
+			lock["seat_only"].erase(inst.id)
 			if lock["conn"] >= 0:
 				_assign(lock["conn"], inst)
 			lock["state"] = state
@@ -580,7 +617,7 @@ func _retire(inst: Instance) -> void:
 
 ## Move the waiting launch to the next idle instance, or end its reservations in `busy`.
 func _retire_failed(inst: Instance) -> void:
-	inst.retire_due = 0.0
+	inst.retiring = false # refused or lost: it takes requests and can be asked again
 	for pending: Instance in _instances.values():
 		if pending.replaces != inst.id:
 			continue

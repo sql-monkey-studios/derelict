@@ -66,15 +66,32 @@ func write(next_id: int, instances: Array) -> bool:
 	return DirAccess.rename_absolute(tmp, path()) == Error.OK
 
 
-## The link secret, created once (32 random bytes, hex) and read back on every later start. Never log it.
+## The link secret, created once (32 random bytes, hex) and read back on every later start; a file that does not hold
+## one is replaced. "" when it cannot be written. Never log it.
 func ensure_secret() -> String:
+	var secret := _read_secret()
+	if secret != "":
+		return secret
+	var tmp := secret_path() + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		return ""
+	# Before the secret is in it. Windows has no unix permissions: the error is ignored.
+	FileAccess.set_unix_permissions(tmp, FileAccess.UNIX_READ_OWNER | FileAccess.UNIX_WRITE_OWNER)
+	f.store_string(Crypto.new().generate_random_bytes(32).hex_encode())
+	f.flush()
+	f.close()
+	if DirAccess.rename_absolute(tmp, secret_path()) != Error.OK:
+		return ""
+	return _read_secret()
+
+
+## The stored secret, or "" when there is none that reads as 64 hex characters.
+func _read_secret() -> String:
 	if not FileAccess.file_exists(secret_path()):
-		var f := FileAccess.open(secret_path(), FileAccess.WRITE)
-		if f == null:
-			return ""
-		f.store_string(Crypto.new().generate_random_bytes(32).hex_encode())
-		f.close()
-	return FileAccess.get_file_as_string(secret_path()).strip_edges()
+		return ""
+	var text := FileAccess.get_file_as_string(secret_path()).strip_edges()
+	return text if RegEx.create_from_string("^[0-9a-fA-F]{64}$").search(text) != null else ""
 
 
 func _highest_log_id() -> int:

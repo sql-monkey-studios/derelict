@@ -9,6 +9,7 @@ const B := "derelict_b"
 var _failures := 0
 var _checks := 0
 var _dirs := 0
+var _root := "user://test_director/%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()]
 
 
 class FakeLauncher:
@@ -182,14 +183,33 @@ func _initialize() -> void:
 	test_reconnect()
 	test_locks()
 	test_ungranted()
+	test_breach()
+	test_lost_retire_and_hung_child()
 	test_link_loss()
 	test_restart()
 	test_registry_safety()
+	test_link_secret()
+	test_reused_pid()
 	test_open_instances()
 	test_full_server()
+	test_launcher_ports_and_args()
 	test_real_processes()
 	print("director tests: %d checks, %d failed" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
+
+
+## Runs on every quit: this run's directories go, and their parent once no other run uses it.
+func _finalize() -> void:
+	_remove_tree(ProjectSettings.globalize_path(_root))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_director")) # only when empty
+
+
+func _remove_tree(path: String) -> void:
+	for sub in DirAccess.get_directories_at(path):
+		_remove_tree(path.path_join(sub))
+	for file in DirAccess.get_files_at(path):
+		DirAccess.remove_absolute(path.path_join(file))
+	DirAccess.remove_absolute(path)
 
 
 func _check(ok: bool, what: String) -> void:
@@ -201,7 +221,7 @@ func _check(ok: bool, what: String) -> void:
 
 func _dir() -> String:
 	_dirs += 1
-	var dir := "user://test_director/%d_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec(), _dirs]
+	var dir := _root.path_join(str(_dirs))
 	DirAccess.make_dir_recursive_absolute(dir)
 	return dir
 
@@ -228,10 +248,21 @@ func test_allocation() -> void:
 	w = _world()
 	w.place(1, "p1")
 	w.msg(1, "joined", "p1")
-	w.status(1, {"live": 8, "connected": 8})
-	w.req(2, "p2")
-	_check(w.fake.launches.size() == 2, "live + seats = 8 is skipped")
+	w.status(1, {"live": 6, "connected": 3})
+	w.place(2, "p2")
+	w.place(3, "p3")
+	_check(w.fake.launches.size() == 1, "live + seats = 7 is not full")
+	w.req(4, "p4")
+	_check(w.fake.launches.size() == 2, "live + seats = 8 is skipped, below the connection cap")
 	w.close()
+
+	for case: Array in [[511.0, 2], [512.0, 1]]:
+		w = _world()
+		w.d.raid_duration = case[0]
+		w.req(1, "p1")
+		w.req(2, "p2")
+		_check(w.fake.launches.size() == case[1], "a starting instance counts as %d s left" % case[0])
+		w.close()
 
 	w = _world()
 	w.play_out(1, "p0")
@@ -346,12 +377,17 @@ func test_one_request_per_player() -> void:
 	w.close()
 
 	w = _world(1)
-	w.play_out(1, "p")
-	w.req(2, "p")
+	w.play_out(1, "x")
+	w.req(2, "p", B)
 	w.req(3, "p")
 	w.req(4, "p", B)
 	_check(w.count("retire") == 1, "retiring")
 	_check(w.answer(3) == "try_again" and w.answer(4) == "try_again", "waiting on a retire")
+	w.msg(1, "finished")
+	w.state.erase(1)
+	w.d.link_closed(1)
+	w.up(2)
+	_check(w.count("seat", "p") == 1 and w.count("seat", "p", 2) == 1, "one seat (retire)")
 	w.close()
 
 	w = _world()
@@ -575,8 +611,24 @@ func test_locks() -> void:
 	id = w.place(1, "p")
 	w.advance(37.0)
 	w.req(2, "p")
-	_check(w.answer(2) == "", "an expired seat frees slot and lock")
+	_check(w.answer(2) == "", "an expired seat frees the lock")
 	w.close()
+
+	for acked: bool in [true, false]:
+		w = _world(1)
+		w.place(1, "x")
+		w.msg(1, "joined", "x")
+		w.status(1, {"live": 7, "connected": 3})
+		w.req(2, "p")
+		if acked:
+			w.msg(1, "seated", "p")
+		w.advance(2.0)
+		w.req(3, "q")
+		_check(w.answer(3) == "busy", "a %s seat keeps its slot" % ("held" if acked else "unseating"))
+		w.advance(35.0)
+		w.req(4, "r")
+		_check(w.count("seat", "r", 1) == 1, "an expired seat frees its slot")
+		w.close()
 
 	w = _world()
 	id = w.place(1, "other")
@@ -690,6 +742,183 @@ func test_ungranted() -> void:
 	w.close()
 
 
+## Instances 1 and 2 are up; "p" gets a seat in 1 (request 3, acked or not); then 2 re-links naming "p" as live.
+func _breached(acked: bool) -> World:
+	var w := _world()
+	w.place(1, "x")
+	w.msg(1, "joined", "x")
+	w.status(1, {"live": 8, "connected": 8})
+	w.place(2, "y")
+	w.d.link_closed(2)
+	w.status(1, {"live": 1, "connected": 1})
+	w.req(3, "p")
+	if acked:
+		w.msg(1, "seated", "p")
+	w.hello(2, {"ready": true, "live": ["p"]})
+	w.status(2, {"live": 8, "connected": 8}) # full, so that only instance 1 is in play
+	return w
+
+
+## A director restarted over two running instances, which re-link with `first` and `second` in their hellos.
+func _adopted(first: Dictionary, second: Dictionary) -> World:
+	var dir := _dir()
+	var old := World.new(dir)
+	old.place(1, "a")
+	old.status(1, {"live": 8, "connected": 8})
+	old.place(2, "b")
+	var ports := [old.port_of(1), old.port_of(2)]
+	old.close()
+	var w := World.new(dir)
+	for i in 2:
+		var h := {"id": i + 1, "port": ports[i], "pool": A, "ready": true, "time_left": 900.0}
+		h.merge([first, second][i])
+		_check(w.d.link_hello(h), "adopted instance %d" % (i + 1))
+		w.state[i + 1] = {"time_left": 900.0}
+	w.d.tick()
+	return w
+
+
+# C1.3b, L4: an id two instances name stays locked until each has released it or been forgotten.
+func test_breach() -> void:
+	for acked: bool in [true, false]:
+		var how := "assigned" if acked else "waiting"
+		for end: String in ["unseated", "seat_refused"]:
+			var w := _breached(acked)
+			_check(w.count("kick", "p", 2) == 1 and w.answer(3) == ("assigned" if acked else "try_again"),
+					"%s seat breached: kick the newcomer" % how)
+			w.msg(1, end, "p")
+			w.req(4, "p")
+			_check(w.answer(4) == "in_raid", "%s: %s from the seat holder does not free the run elsewhere" % [how, end])
+			w.msg(2, "released", "p")
+			w.req(5, "p")
+			_check(w.answer(5) == "", "%s: %s then released frees" % [how, end])
+			w.close()
+
+		var w := _breached(acked)
+		w.advance(37.0)
+		w.req(4, "p")
+		_check(w.answer(4) == "in_raid", "%s: the seat's expiry does not free the run elsewhere" % how)
+		w.msg(2, "released", "p")
+		w.req(5, "p")
+		_check(w.answer(5) == "", "%s: expired seat and released free" % how)
+		w.close()
+
+		w = _breached(acked)
+		w.msg(2, "released", "p")
+		w.advance(36.0)
+		w.req(4, "p")
+		_check(w.answer(4) == "in_raid", "%s: an unused seat still holds the lock at 36 s" % how)
+		w.advance(1.0)
+		w.req(5, "p")
+		_check(w.answer(5) == "", "%s: and only until SEAT_HOLD" % how)
+		w.close()
+
+		w = _breached(acked)
+		w.d.link_closed(1)
+		w.msg(2, "released", "p")
+		w.advance(40.0, [1])
+		w.req(4, "p")
+		_check(w.answer(4) == "in_raid", "%s: a lost link keeps the seat holder" % how)
+		w.close()
+
+		for load: Array in [[6, 2, "live"], [1, 6, "connected"]]:
+			w = _breached(acked)
+			w.status(1, {"live": load[0], "connected": load[1]})
+			w.msg(1, "joined", "p")
+			_check(w.place(6, "q") == 1, "%s: room for one more" % how)
+			var before := w.fake.launches.size()
+			w.req(7, "r")
+			_check(w.fake.launches.size() == before + 1, "%s: a late joined counts in %s" % [how, load[2]])
+			w.msg(2, "released", "p")
+			w.advance(37.0)
+			w.req(8, "p")
+			_check(w.answer(8) == "in_raid", "%s: a joined seat holder is not seat-only" % how)
+			w.msg(1, "released", "p")
+			w.status(1, {"live": 0, "connected": 0})
+			w.req(9, "p")
+			_check(w.answer(9) == "" and w.count("seat", "p", 1) == 1, "%s: and it is in the played set" % how)
+			w.close()
+
+	var w := _breached(true)
+	w.status(1, {"live": 7, "connected": 3})
+	w.req(6, "q")
+	_check(w.fake.launches.size() == 3, "an unused seat in a breached lock keeps its slot")
+	w.close()
+
+	var seats := {"seats": [{"player_id": "p", "ttl_left": 10.0}]}
+	w = _adopted(seats, {"live": ["p"]})
+	_check(w.count("kick", "p", 2) == 1, "restart: seats[] then live[] kicks the second")
+	w.msg(2, "released", "p")
+	w.advance(16.0)
+	w.req(1, "p")
+	_check(w.answer(1) == "in_raid", "restart: the restored seat holds at 16 s")
+	w.advance(1.0)
+	w.req(2, "p")
+	_check(w.answer(2) == "", "restart: and only for ttl_left + 7 s")
+	w.close()
+
+	w = _adopted(seats, {"live": ["p"]})
+	w.msg(1, "joined", "p")
+	w.msg(2, "released", "p")
+	w.advance(17.0)
+	w.req(1, "p")
+	_check(w.answer(1) == "in_raid", "restart: a joined on the restored seat keeps the lock")
+	w.close()
+
+	w = _adopted({"live": ["p"]}, seats)
+	w.msg(2, "unseated", "p")
+	w.req(1, "p")
+	_check(w.answer(1) == "in_raid", "a newcomer's seat ends, the run stays locked")
+	w.msg(1, "released", "p")
+	w.req(2, "p")
+	_check(w.answer(2) != "in_raid", "and the newcomer is no longer named")
+	w.close()
+
+	w = _adopted({"live": ["p"]}, seats)
+	w.msg(2, "joined", "p")
+	_check(w.count("kick", "p", 2) == 2, "a join on a kicked newcomer's seat is kicked again")
+	w.close()
+
+
+func test_lost_retire_and_hung_child() -> void:
+	var w := _world(1)
+	w.play_out(1, "p")
+	w.req(2, "p")
+	w.advance(10.0)
+	_check(w.answer(2) == "busy", "a lost retire ends busy")
+	w.req(3, "q")
+	_check(w.count("seat", "q", 1) == 1, "and the instance takes requests again")
+	w.msg(1, "seated", "q")
+	w.msg(1, "joined", "q")
+	w.msg(1, "released", "q")
+	w.status(1, {"live": 0, "connected": 0})
+	w.req(4, "p")
+	_check(w.count("retire") == 2, "and can be retired again")
+	w.close()
+
+	w = _world()
+	w.place(1, "x")
+	w.req(2, "p")
+	w.msg(1, "released", "p")
+	w.d.tick()
+	w.msg(1, "seated", "p")
+	_check(w.answer(2) == "assigned", "a released before the seat ack is ignored")
+	w.close()
+
+	w = _world()
+	w.place(1, "p")
+	w.msg(1, "finished")
+	w.state.clear()
+	w.d.link_closed(1)
+	w.advance(69.0)
+	_check(w.fake.kills.is_empty(), "a finished child has 70 s to exit")
+	w.advance(1.0)
+	_check(w.fake.kills == [101], "then the hung child is killed")
+	w.advance(5.0)
+	_check(w.fake.kills.size() == 1, "once")
+	w.close()
+
+
 # C1.4, running director
 func test_link_loss() -> void:
 	var w := _world()
@@ -717,6 +946,54 @@ func test_link_loss() -> void:
 	w.d.tick()
 	w.req(5, "p")
 	_check(w.answer(5) == "" , "freed on reap")
+	w.close()
+
+	w = _world()
+	id = w.place(1, "p")
+	w.advance(4.0, [id])
+	var closes := w.count("close")
+	w.advance(51.0, [id])
+	w.hello(id, {"ready": true})
+	w.d.tick()
+	_check(closes == 1 and w.count("close") == closes, "an accepted hello renews the link")
+	w.close()
+
+	w = _world()
+	id = w.place(1, "p")
+	w.msg(id, "joined", "p")
+	w.d.link_closed(id)
+	w.hello(id, {"ready": true})
+	w.req(2, "p")
+	_check(w.answer(2) != "in_raid", "a re-link hello without an id frees its lock")
+	w.close()
+
+	w = _world()
+	w.place(1, "p")
+	w.status(1, {"accepting": false})
+	w.req(2, "q")
+	_check(w.fake.launches.size() == 2, "an instance that is not accepting takes no new request")
+	w.close()
+
+	# Adopted instances are not the director's own children: a lost one is dropped, not killed.
+	w = _adopted({}, {})
+	w.msg(1, "joined", "p")
+	w.msg(2, "joined", "p")
+	w.msg(1, "released", "p")
+	w.status(1, {"live": 8, "connected": 8})
+	w.status(2, {"live": 8, "connected": 8})
+	w.fake.first_port = 24601
+	w.fake.last_port = 24602
+	w.req(1, "q")
+	_check(w.answer(1) == "busy" and w.fake.launches.is_empty(), "no port while both are registered")
+	w.advance(69.0, [2])
+	w.req(2, "p")
+	_check(w.answer(2) == "in_raid", "locked until the lost instance is dropped")
+	w.advance(1.0, [2])
+	var ids: Array = w.d.registry.read()["instances"].map(func(e: Dictionary) -> int: return e["id"])
+	_check(ids == [1] and w.fake.kills.is_empty(), "a lost non-own instance leaves the registry through tick")
+	w.req(3, "p")
+	_check(w.answer(3) != "in_raid", "ungranted join: freed by the drop")
+	_check(w.fake.launches.size() == 1 and w.fake.launches[0]["port"] == 24602, "and its port is free again")
 	w.close()
 
 
@@ -755,6 +1032,12 @@ func test_restart() -> void:
 	_check(w.answer(7) == "try_again", "seat held past ttl_left, inside the margin")
 	w.msg(1, "joined", "s")
 	_check(w.count("kick") == 0, "and a joined there is granted")
+	w.advance(43.0)
+	w.req(9, "h")
+	_check(w.answer(9) == "assigned", "a restored held run at 59 of 60 s")
+	w.advance(1.0)
+	w.req(10, "h")
+	_check(w.answer(10) == "in_raid", "not after its window_left")
 	_check(w.fake.asked.is_empty() and w.fake.kills.is_empty(), "never touches a registry pid")
 	w.req(8, "gone")
 	w.up(3)
@@ -816,6 +1099,38 @@ func test_registry_safety() -> void:
 	_check(secret.length() == 64 and DirectorRegistry.new(tmp_dir).ensure_secret() == secret, "secret created once")
 
 
+func test_link_secret() -> void:
+	var hex := RegEx.create_from_string("^[0-9a-f]{64}$")
+	for damaged: String in ["", "abc", "z".repeat(64)]:
+		var dir := _dir()
+		var registry := DirectorRegistry.new(dir)
+		FileAccess.open(registry.secret_path(), FileAccess.WRITE).store_string(damaged)
+		var secret := registry.ensure_secret()
+		_check(hex.search(secret) != null, "a damaged secret '%s' is replaced" % damaged.left(3))
+		_check(FileAccess.get_file_as_string(registry.secret_path()) == secret, "and written")
+		_check(not FileAccess.file_exists(registry.secret_path() + ".tmp"), "with no .tmp left")
+		if OS.get_name() != "Windows":
+			var mode := FileAccess.get_unix_permissions(registry.secret_path())
+			_check(mode == FileAccess.UNIX_READ_OWNER | FileAccess.UNIX_WRITE_OWNER, "readable by its owner only")
+
+	var dir := _dir()
+	DirAccess.make_dir_recursive_absolute(dir.path_join("link_secret.tmp")) # the write cannot happen
+	var w := World.new(dir)
+	_check(w.error != "", "no secret: the director does not start")
+	w.close()
+
+
+func test_reused_pid() -> void:
+	var launcher := ReusingLauncher.new()
+	var pid := launcher.launch({})
+	var deadline := Time.get_ticks_msec() + 60000
+	while launcher.is_running(pid) and Time.get_ticks_msec() < deadline:
+		OS.delay_msec(100)
+	_check(launcher.exit_code(pid) == 0, "the first child with this pid exited")
+	launcher.reuse = pid
+	_check(launcher.launch({}) == pid and launcher.exit_code(pid) == -1, "a reused pid has not exited")
+
+
 # C1.5
 func test_open_instances() -> void:
 	var w := _world()
@@ -849,7 +1164,28 @@ class QuitLauncher:
 				"60", "--quit-after", str(frames)])
 
 
+## The OS hands `reuse` out again.
+class ReusingLauncher:
+	extends QuitLauncher
+	var reuse := -1
+
+	func _spawn(args: PackedStringArray) -> int:
+		return reuse if reuse > 0 else super(args)
+
+
 # C1.6
+func test_launcher_ports_and_args() -> void:
+	var launcher := LocalProcessLauncher.new()
+	launcher.first_port = 24601
+	launcher.last_port = 24602
+	_check(launcher.free_port([24601, 24602]) == -1, "no free port")
+	var secret := DirectorRegistry.new(_dir()).ensure_secret()
+	OS.set_environment("DERELICT_LINK_SECRET", secret)
+	var args := " ".join(launcher.args_for({"id": 1, "port": 24601, "pool": A}))
+	_check(secret.length() == 64 and not args.contains(secret), "no secret on the command line")
+	OS.unset_environment("DERELICT_LINK_SECRET")
+
+
 func test_real_processes() -> void:
 	var launcher := QuitLauncher.new()
 	var quitting := launcher.launch({})

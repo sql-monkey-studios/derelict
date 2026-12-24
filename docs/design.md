@@ -2709,23 +2709,28 @@ the instance link and director-mode admission (C2), the `--director` front door 
   (live runs + seats), then most time left, then oldest; 8 players (D16). Joinable also means a free connection slot,
   at least 8 min left plus the seat time and status slack (512 s), and the player not in its played set. Otherwise a
   new instance starts; at the host's limit the idle instance with the least time left is retired first; with none idle
-  the request is refused `busy`, in one place (`_refuse_full`, #768).
+  the request is refused `busy`, in one place (`_refuse_full`, #768). An instance that has not finished 10 s after a
+  `retire` takes requests again.
 - **Waiting.** Requests for a starting instance reserve slots, so many at once cause one launch. No `ready` in 20 s:
   `busy`, and the child is killed. A child that exits before `ready` is tried once more. A request ends after 60 s.
 - **Session lock.** Taken as soon as the login yields a player id, so one id never gets two seats; released only when
   the instance reports `released` (never on `settled` alone) or the director forgets the instance. A locked id is
   refused `in_raid` (a run) or `try_again`, except a reconnect: the same derelict, while the run is held, returns the
-  player to that instance. A join the director did not grant locks the id or is kicked.
+  player to that instance. A join the director did not grant locks the id or is kicked. An id that two instances name
+  (that join, or a re-link hello naming an id locked elsewhere) is a run locked to both until each has released it or
+  been forgotten; one that holds only an unused seat also leaves on `unseated`, `seat_refused` or the seat's expiry.
 - **Seats.** `seat` then `seated` then the client's answer. A seat lasts 30 s; the director holds slot and lock for
   37 s from sending. No ack in 2 s: the client gets `busy` and the seat is unseated.
 - **Frame order.** Buffered link events, then timers, then requests. All timing is monotonic.
 - **Link loss and crashes.** A link is lost on a close or 3 s of silence; its locks are kept until it re-links or 70 s
   after it was last heard, then the instance is dropped. The director only checks or kills processes it launched
-  itself: one that never became ready, or one still running after 70 s of silence.
+  itself: one that never became ready, or one still running 70 s after it fell silent or after it finished and closed
+  its link.
 - **Registry and restart.** `user://director/instances.json` is written before a launch, atomically. A restarted
   director refuses `busy` (reconnects excepted) until every registered instance re-linked or 70 s passed; an
   unreadable registry, or a missing one beside `link_secret`, holds the whole window. The link secret is 32 random
-  bytes in `link_secret`, never logged, never on a command line, never sent to a client.
+  bytes in `link_secret` (owner-only, written whole, replaced when damaged; without it the director does not start),
+  never logged, never on a command line, never sent to a client.
 
 ## Overworld slice 2 (#160)
 

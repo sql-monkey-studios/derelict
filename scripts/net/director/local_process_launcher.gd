@@ -19,10 +19,16 @@ func args_for(spec: Dictionary) -> PackedStringArray:
 
 
 func launch(spec: Dictionary) -> int:
-	var pid := OS.create_process(executable, args_for(spec))
+	var pid := _spawn(args_for(spec))
 	if pid > 0:
 		_children[pid] = true
+		_exit_codes.erase(pid) # the OS may hand out an ended child's pid again
 	return pid
+
+
+## The OS call that creates the process, overridden by tests.
+func _spawn(args: PackedStringArray) -> int:
+	return OS.create_process(executable, args)
 
 
 func is_running(pid: int) -> bool:
