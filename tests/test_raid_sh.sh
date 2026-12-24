@@ -54,8 +54,9 @@ run next "75 75 0"
 check $? "exit 0 after the raids"
 [ "$(runs next)" = 3 ]
 check $? "a finished raid starts the next one; idle ends the loop"
-grep -q -- "--net-idle-exit 300 --net-restart-when-done --net-stop-file" "$tmp/next" &&
-	grep -q -- "--allow-dev-login --net-token k" "$tmp/next"
+grep -q -- "--net-idle-exit 300 --net-restart-when-done" "$tmp/next" &&
+	grep -q -- "--allow-dev-login --net-token k" "$tmp/next" &&
+	grep -q -- "--net-reconnect-window 3600" "$tmp/next"
 check $? "the server flags"
 [ ! -e "$tmp/next.leak" ]
 check $? "the gate's credential does not reach the game"

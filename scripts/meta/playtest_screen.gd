@@ -288,6 +288,7 @@ func _build() -> void:
 	box.add_child(_form)
 	name_field = _field("Name", 28)
 	code_field = _field("Join code", 128)
+	code_field.secret = true
 	join_button = _button(box, "Join", submit)
 	retry_button = _button(box, "Try again", func() -> void: _start(0.0))
 	change_button = _button(box, "Change name or code", change)

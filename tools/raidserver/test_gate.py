@@ -3,6 +3,7 @@
 import http.client
 import json
 import threading
+import time
 import unittest
 import urllib.error
 from http.server import ThreadingHTTPServer
@@ -96,6 +97,29 @@ class GateTest(unittest.TestCase):
         self.assertEqual(self.join(address="5.6.7.8")[0], 200)
         self.now += gate.WRONG_WINDOW_SEC + 1
         self.assertEqual(self.join()[0], 200)
+
+    def test_guesses_sent_side_by_side_are_still_limited(self):
+        # Every request passes the early check before any body is read: the limit must hold when the bodies arrive.
+        held = []
+        for i in range(gate.WRONG_LIMIT + 5):
+            body = json.dumps({"code": "nope" if i < gate.WRONG_LIMIT + 4 else "secret-code"}).encode()
+            conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+            conn.putrequest("POST", "/join")
+            conn.putheader("Fly-Client-IP", "9.9.9.9")
+            conn.putheader("Content-Length", str(len(body)))
+            conn.endheaders()
+            held.append((conn, body))
+        time.sleep(0.3)
+        statuses = []
+        for conn, body in held:
+            conn.send(body)
+            response = conn.getresponse()
+            response.read()
+            statuses.append(response.status)
+            conn.close()
+        self.assertEqual(statuses.count(403), gate.WRONG_LIMIT)
+        self.assertEqual(statuses[-1], 429)  # the right code, past the limit, is not looked at
+        self.assertEqual(self.api.starts, 0)
 
     def test_an_api_failure_says_the_server_will_not_start(self):
         self.api.broken = True

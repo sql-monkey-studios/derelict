@@ -1891,7 +1891,7 @@ reservation), **unlinked server** (a `--server` started without `--director-link
   connected within that long of listening, or about 1 s after its last connected peer leaves; a disconnected player's
   held avatar does not count), `--net-token`, `--net-autopilot`, `--net-report`, `--net-raid-duration`,
   and #269's `--net-autopilot-route <file>`, `--net-autopilot-hunt`, `--net-mob-ignore-peers`; the last two take no
-  value, and #821's `--net-idle-exit <sec>`, `--net-restart-when-done` and `--net-stop-file <path>`, see "Join online") are read only when `OS.is_debug_build()`. A bad net flag (an unusable `--port`, `--seed`, `--bind` or `--connect`) logs
+  value, and #821's `--net-idle-exit <sec>`, `--net-restart-when-done`, `--net-stop-file <path>` and `--net-reconnect-window <sec>`, see "Join online") are read only when `OS.is_debug_build()`. A bad net flag (an unusable `--port`, `--seed`, `--bind` or `--connect`) logs
   `NET: bad launch flags: ...` and starts single-player instead, so a release player is never locked out of the game;
   with `--server` it still exits non-zero, so a misconfigured server is loud.
   **Dev launch path (#269).** Debug builds only: the stash screen's "Join dev server" button (beside Undock) and the
@@ -2535,7 +2535,8 @@ reservation), **unlinked server** (a `--server` started without `--director-link
     avatar in the world and in the raid, damageable, standing still with no input (its buffer cleared, its held input
     neutral). The server keeps its `Peer` (`disconnected`, `disconnected_tick`, and `remote` false so `_send` never
     targets it) and its profile open. While the link is live a second login with that id is refused (`in_use`). Within
-    `NetRaid.RECONNECT_WINDOW_SEC` (120 s, counted in server ticks, inclusive; each drop starts a new window) the same
+    `NetRaid.RECONNECT_WINDOW_SEC` (120 s, counted in server ticks, inclusive; each drop starts a new window; the playtest
+    server widens it to the whole raid, #821) the same
     validated player id logging in again gets the held avatar back (`NetServer.reattach`): same entity id, hp, loadout,
     pouch, position and run; it is sent `raid_info` (with the entity id, the clock as it stands) and its profile and then
     snapshots as on a first join. Nothing about the old avatar comes from the client: the only input is the validated
@@ -2753,7 +2754,7 @@ stays the way in as docking (#801) and the shared space map (#804) arrive. Plan:
   the profile); a refused code asks again. Then "Starting the server...": it POSTs `{"code": ...}` to
   `https://derelict-raid.fly.dev/join` every 3 s (the right code starts the stopped machine) and, once that says
   `started`, probes `derelict-raid.fly.dev:24600` over UDP (IPv4) until the server answers, then joins with a `playtest`
-  client config. It gives up after 90 s ("The server will not start. Try again in a minute."). Too many wrong codes (429):
+  client config. It gives up after 90 s ("The server will not start. Check your internet, then try again in a minute."). Too many wrong codes (429):
   "Too many wrong codes. Wait a minute."
 - **Versions.** The gate reports the server's release; when both sides have one and they differ, the screen says so
   before connecting. The protocol check at the hello stays.
@@ -2762,14 +2763,20 @@ stays the way in as docking (#801) and the shared space map (#804) arrive. Plan:
   that differs from the server (map mismatch, malformed data) is told. A second run while the team is still in: "Your
   team is still in the raid. Join again when it ends." The result screen offers **Join again** (J / pad X) beside
   Continue (a connection lost while it is up stays on it); joining again waits 2 s before it probes. A player who
-  disconnected gets the same character back inside the reconnect window (#363). The online Esc menu has **Back to single
+  disconnected gets the same character back while the raid is still running. The online Esc menu has **Back to single
   player**; the avatar stays in the raid.
 - **The server's flags** (debug builds; `tools/raidserver`). `--net-idle-exit <sec>` quits 0 after that long with no
   logged-in player, from the start and after the last one leaves (a connection that never logs in does not count; the
   playtest server uses 300). `--net-restart-when-done`: the end of a raid quits 75 instead of 0, and the machine's script
   starts a fresh one. `--net-stop-file <path>` (looked for once a second): the raid is **voided**: every unsettled
   player's profile is written back as it was right after they joined (held avatars included), everyone is disconnected
-  and the server quits 0.
+  and the server quits 0. `--net-reconnect-window <sec>`: how long a dropped player can take their avatar back (the
+  playtest server passes the raid limit, 3600, so it is the whole raid). The end of a raid that only held avatars saw
+  quits 0, not 75: nobody is waiting for another.
+- **What a voided raid does not undo.** A raider who already extracted or died keeps that result, so an item they carried
+  out of another raider's kit exists twice after a void. Accepted for the dev playtest.
+- **Join code guesses.** The gate refuses an address after 10 wrong codes in a minute, and so does the game server
+  (every hello from it, the right code too, until the minute passes).
 - **Hard limits.** One raid at most 1 hour; the machine at most 4 hours from boot, whatever happens. An update or a limit
   voids the raid (no death, no loot, nobody loses gear). A crash counts as a death, as does an avatar left behind when
   the server idles out.

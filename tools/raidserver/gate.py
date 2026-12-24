@@ -90,11 +90,19 @@ class WrongCodes:
         with self.lock:
             return len(self._recent(address)) >= WRONG_LIMIT
 
-    def add(self, address):
+    def judge(self, address, right):
+        """'limited', 'wrong' or 'ok', deciding and recording under one lock: requests sent side by side cannot all
+        pass the limit before any of them is counted."""
         with self.lock:
+            recent = self._recent(address)
+            if len(recent) >= WRONG_LIMIT:
+                return "limited"
+            if right:
+                return "ok"
             if address not in self.times and len(self.times) >= MAX_TRACKED:
                 self.times.pop(next(iter(self.times)))
-            self.times[address] = self._recent(address) + [self.clock()]
+            self.times[address] = recent + [self.clock()]
+            return "wrong"
 
 
 def make_handler(code, api, version, wrong):
@@ -127,8 +135,10 @@ def make_handler(code, api, version, wrong):
                 given = given.encode()
             except (ValueError, KeyError, TypeError, AttributeError):
                 return self._answer(400, {"error": "bad_request"})
-            if not hmac.compare_digest(given, code.encode()):
-                wrong.add(address)
+            verdict = wrong.judge(address, hmac.compare_digest(given, code.encode()))
+            if verdict == "limited":
+                return self._answer(429, {"error": "rate"})
+            if verdict == "wrong":
                 return self._answer(403, {"error": "code"})
             state = start_raid(api)
             if state is None:

@@ -48,7 +48,11 @@ const REJECT_GRACE_SEC := 0.3
 const MAX_PEERS := 8
 ## #363 (Q23): a peer that dropped mid-raid gets its held avatar back when the same player id logs in again within this
 ## many seconds of server time (physics ticks); after it the avatar stays held until its death or the raid's end (KIA).
+## The playtest server widens it to the whole raid (--net-reconnect-window, #821).
 const RECONNECT_WINDOW_SEC := 120.0
+## #821: wrong join codes one address may send the server within the window before every hello from it is refused.
+const WRONG_TOKEN_LIMIT := 10
+const WRONG_TOKEN_WINDOW_MSEC := 60000
 ## N1: ENet's default packet throttle interval and acceleration (ENET_PEER_PACKET_THROTTLE_INTERVAL and _ACCELERATION),
 ## kept when _unthrottle sets the deceleration to 0.
 const THROTTLE_INTERVAL_MS := 5000
@@ -140,6 +144,8 @@ var _stop_file := ""
 var _stop_poll := 0.0
 ## Server (#821): the raid was voided; nothing steps, settles or saves any more.
 var voided := false
+var _reconnect_window := RECONNECT_WINDOW_SEC
+var _wrong_tokens := {} # address -> the times (msec) of its wrong join codes within the window
 ## The exit code last asked for (-1 = none). A harness server (standalone false) records it and does not quit.
 var requested_exit := -1
 ## Client (#821): false in a release build. Tests set it false to run a release client's rules.
@@ -315,6 +321,9 @@ func start_server(bind: String, port: int, seed_value: int) -> Error:
 		_empty_left = float(config.get("exit_when_empty", 0.0))
 		_idle_limit = float(config.get("idle_exit", 0.0))
 		_idle_left = _idle_limit
+		var window := float(config.get("reconnect_window", 0.0))
+		if window > 0.0:
+			_reconnect_window = window
 		_stop_file = str(config.get("stop_file", ""))
 	return OK
 
@@ -544,8 +553,6 @@ func _on_peer_packet(id: int, bytes: PackedByteArray) -> void:
 		return
 	if not _unaccepted.has(id):
 		return # a peer that is neither waiting nor accepted
-	if voided:
-		return
 	_unaccepted.erase(id)
 	var hello := decode_hello(bytes)
 	if hello.is_empty():
@@ -555,7 +562,7 @@ func _on_peer_packet(id: int, bytes: PackedByteArray) -> void:
 		_refuse_peer(id, "protocol mismatch (client %d, server %d)" % [int(hello[0]), PROTOCOL_VERSION], "version")
 		return
 	var token: String = config.get("token", "") if OS.is_debug_build() else ""
-	if not token.is_empty() and str(hello[3]) != token:
+	if not token.is_empty() and not _token_accepted(_address_of(id), str(hello[3]) == token):
 		_refuse_peer(id, "token mismatch", "token")
 		return
 	# The player id (#156) is derived here, from a credential the server checks; a client never names its own id.
@@ -651,12 +658,33 @@ func _on_peer_packet(id: int, bytes: PackedByteArray) -> void:
 	push_profile(id)
 
 
+## Server (#821): whether a hello's join code is taken. An address that sent WRONG_TOKEN_LIMIT wrong ones within the
+## window is refused even with the right one, so the code cannot be guessed at packet speed.
+func _token_accepted(address: String, right: bool) -> bool:
+	var now := Time.get_ticks_msec()
+	var recent: Array = _wrong_tokens.get(address, []).filter(func(t: int) -> bool: return now - t < WRONG_TOKEN_WINDOW_MSEC)
+	if recent.size() >= WRONG_TOKEN_LIMIT:
+		_wrong_tokens[address] = recent
+		return false
+	if not right:
+		recent.append(now)
+		_wrong_tokens[address] = recent
+	return right
+
+
+func _address_of(id: int) -> String:
+	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if enet == null or enet.get_peer(id) == null:
+		return ""
+	return enet.get_peer(id).get_remote_address()
+
+
 ## #363 (P3, P6): a held (disconnected) avatar may be taken back: still in the raid, not dead, extracted or settled, and
 ## inside RECONNECT_WINDOW_SEC (server ticks, inclusive) of its drop.
 func _reattachable(p: NetServer.Peer) -> bool:
 	if not p.disconnected or not p.in_raid or p.kia or p.extracted or p.run == null or p.run.is_over():
 		return false
-	return server.tick - p.disconnected_tick <= int(RECONNECT_WINDOW_SEC * Engine.physics_ticks_per_second)
+	return server.tick - p.disconnected_tick <= int(_reconnect_window * Engine.physics_ticks_per_second)
 
 
 ## #363: transport peer `net` takes over the held avatar `p` (NetServer.reattach), told as on a first join (raid_info with
@@ -1781,6 +1809,8 @@ func _end_process() -> void:
 	if voided:
 		return
 	var restart := OS.is_debug_build() and bool(config.get("restart_when_done", false))
+	if server.links.is_empty() and not server.peers.is_empty():
+		restart = false # only held avatars saw the end: nobody is waiting for another raid, so the machine stops
 	_disconnect_and_quit(RESTART_EXIT if restart else 0)
 
 

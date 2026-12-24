@@ -20,6 +20,8 @@ func _initialize() -> void:
 	H.cleanup()
 	await scenario_void()
 	H.cleanup()
+	test_token_limit()
+	test_window()
 	await scenario_processes()
 	_wipe()
 	print("net server flag tests: %d checks, %d failed" % [H.checks, H.failures])
@@ -150,6 +152,37 @@ func scenario_void() -> void:
 	check(_file("dev_t_a") == joined_a, "nothing later overwrites it")
 	check(s.server.peers.values().all(func(p: NetServer.Peer) -> bool: return p.run.stats.outcome != Raid.Outcome.MIA),
 		"no run is settled as MIA")
+
+
+## Wrong join codes from one address are counted: past the limit even the right one is refused, others are not.
+func test_token_limit() -> void:
+	print("-- join code guesses")
+	var s := NetRaid.new()
+	for i in NetRaid.WRONG_TOKEN_LIMIT - 1:
+		s._token_accepted("1.1.1.1", false)
+	check(s._token_accepted("1.1.1.1", true), "the right code is still taken below the limit")
+	s._token_accepted("1.1.1.1", false)
+	check(not s._token_accepted("1.1.1.1", true), "at the limit that address is refused, right code or not")
+	check(s._token_accepted("2.2.2.2", true), "another address is not")
+	s._wrong_tokens["1.1.1.1"] = s._wrong_tokens["1.1.1.1"].map(
+		func(t: int) -> int: return t - NetRaid.WRONG_TOKEN_WINDOW_MSEC)
+	check(s._token_accepted("1.1.1.1", true), "a minute later it is taken again")
+	s.free()
+
+
+func test_window() -> void:
+	print("-- reconnect window")
+	var r := NetLaunch.parse(PackedStringArray(["--server", "--net-reconnect-window", "3600"]), true)
+	check(r.error == "" and r.reconnect_window == 3600.0, "a debug build reads --net-reconnect-window")
+	check(NetLaunch.parse(PackedStringArray(["--server", "--net-reconnect-window", "3600"]), false).reconnect_window == 0.0,
+		"a release build ignores it")
+	var s := _server({"reconnect_window": 3600.0})
+	var p := NetServer.Peer.new()
+	p.run = RaidRun.new()
+	p.disconnected = true
+	p.disconnected_tick = 0
+	s.server.tick = int((NetRaid.RECONNECT_WINDOW_SEC + 60.0) * Engine.physics_ticks_per_second)
+	check(s._reattachable(p), "the playtest server gives the avatar back after the default window has passed")
 
 
 func _wipe() -> void:

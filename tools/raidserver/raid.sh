@@ -36,7 +36,8 @@ while [ "$stopping" -eq 0 ]; do
 	rm -f "$stop_file"
 	started=$SECONDS
 	"$GODOT" --headless --path "$GAME_DIR" -- --server --bind "$RAID_BIND" --port "$RAID_PORT" --allow-dev-login \
-		--net-token "$RAID_TOKEN" --net-idle-exit "$RAID_IDLE_SEC" --net-restart-when-done --net-stop-file "$stop_file" &
+		--net-token "$RAID_TOKEN" --net-idle-exit "$RAID_IDLE_SEC" --net-restart-when-done \
+		--net-reconnect-window "$RAID_MAX_SEC" --net-stop-file "$stop_file" &
 	pid=$!
 	asked=""
 	while kill -0 "$pid" 2>/dev/null; do

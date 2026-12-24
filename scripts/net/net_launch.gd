@@ -22,7 +22,8 @@ enum Mode { OFFLINE, SERVER, CLIENT }
 
 const DEFAULT_PORT := 24600
 const DEBUG_FLAGS := ["--net-quit-after", "--net-token", "--net-autopilot", "--net-report", "--net-raid-duration",
-	"--net-autopilot-route", "--net-exit-when-empty", "--net-idle-exit", "--net-stop-file"]
+	"--net-autopilot-route", "--net-exit-when-empty", "--net-idle-exit", "--net-stop-file",
+	"--net-reconnect-window"]
 ## Debug-only flags with NO value (#269): read like DEBUG_FLAGS, but they never swallow the argument after them.
 const DEBUG_SWITCHES := ["--net-autopilot-hunt", "--net-mob-ignore-peers", "--net-restart-when-done"]
 ## Set when a client login failed: Boot then ignores the net flags and starts single-player (the title route).
@@ -39,14 +40,15 @@ static var pending := {}
 
 ## Parse `args`. Returns {mode, host, port, bind, seed (-1 = roll one), error ("" when fine), and the debug hooks
 ## quit_after (0 = off), token, autopilot_ticks (0 = off), report ("" = off), raid_duration (0 = off), route ("" = off),
-## hunt, mob_ignore_peers, exit_when_empty (0 = off), idle_exit (0 = off), restart_when_done, stop_file ("" = off)}. The debug hooks are read only when
+## hunt, mob_ignore_peers, exit_when_empty (0 = off), idle_exit (0 = off), restart_when_done, stop_file ("" = off),
+## reconnect_window (0 = the #363 default)}. The debug hooks are read only when
 ## `debug` is true; otherwise they are skipped with their value.
 static func parse(args: PackedStringArray, debug := OS.is_debug_build()) -> Dictionary:
 	var r := {
 		"mode": Mode.OFFLINE, "host": "", "port": DEFAULT_PORT, "bind": "*", "seed": -1, "error": "",
 		"quit_after": 0.0, "token": "", "autopilot_ticks": 0, "report": "", "dev_login": "", "allow_dev_login": false,
 		"raid_duration": 0.0, "route": "", "hunt": false, "mob_ignore_peers": false,
-		"exit_when_empty": 0.0, "idle_exit": 0.0, "restart_when_done": false, "stop_file": "",
+		"exit_when_empty": 0.0, "idle_exit": 0.0, "restart_when_done": false, "stop_file": "", "reconnect_window": 0.0,
 	}
 	var i := 0
 	while i < args.size():
@@ -170,6 +172,11 @@ static func _parse_debug(r: Dictionary, flag: String, value: String, has_value: 
 				r.error = "--net-stop-file needs a path"
 			else:
 				r.stop_file = value
+		"--net-reconnect-window":
+			if not has_value or not value.is_valid_float() or float(value) <= 0.0:
+				r.error = "--net-reconnect-window needs seconds"
+			else:
+				r.reconnect_window = float(value)
 
 
 ## A client config exactly as parse() gives for `--connect <host> --port <port> --dev-login p<pid>` (#269): the name is

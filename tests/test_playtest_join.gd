@@ -216,7 +216,7 @@ func test_messages() -> void:
 
 func test_give_up() -> void:
 	print("-- give up")
-	var not_start := "The server will not start. Try again in a minute."
+	var not_start := "The server will not start. Check your internet, then try again in a minute."
 	for answer: Array in [[503, '{"error":"start"}'], [0, ""], [200, "not json"], [200, '{"state":"started","version":""}']]:
 		_gate_answers = [answer]
 		_probe_answers = []
