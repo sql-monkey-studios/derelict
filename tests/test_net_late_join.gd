@@ -144,7 +144,9 @@ func changes_on_edge() -> void:
 	await _heard_shot(0)
 	var hurt := _spawn(MobSpawner.MOB_SCENE, _at(1, 200.0), true)
 	check(not hurt.stirred, "fixture: the gunner is calm before A hurts it")
+	hurt.hp = hurt.max_hp * 0.2 # it retreats rather than fights, so only the damage trigger can mark it
 	hurt.take_damage(5.0, Vector2.RIGHT, hurt.damage_center(), H.avatar(a_id))
+	check(hurt.state == Mob.State.RETREAT, "fixture: the hurt gunner retreats, never having fought")
 	marked["a gunner A hurt"] = hurt
 	var by_grenade := _spawn(MobSpawner.MOB_SCENE, _at(2, 250.0), true)
 	check(not by_grenade.stirred, "fixture: the mob by the grenade is calm before it goes off")
@@ -360,6 +362,10 @@ func check_no_leak_at_join() -> void:
 	check(not seen.is_empty(), "control: the checker finds the crate B does see")
 	var found := NetHarness.leaks(out, far_crate.uid, NetHarness.container_truth(far_crate), t0, t1, NetEvent.NS_CONTAINER)
 	check(found.is_empty(), "C4.5: nothing sent to B at its join names or places the unseen crate %s" % [found.slice(0, 3)])
+	var near_mob: Mob = marked["a mob near a door A opened"]
+	var near_id := S.server.mobs.id_of(near_mob)
+	seen = NetHarness.leaks(out, near_id, H.mob_truth(near_id), t0, t1, NetEvent.NS_MOB)
+	check(not seen.is_empty(), "control: the checker finds the mob B does see")
 	var id := S.server.mobs.id_of(far_mob)
 	found = NetHarness.leaks(out, id, H.mob_truth(id), t0, t1, NetEvent.NS_MOB)
 	check(found.is_empty(), "C4.5: nothing sent to B at its join names or places the unseen mob %s" % [found.slice(0, 3)])

@@ -356,7 +356,7 @@ ends and keep everything) or **die** (lose everything except the secure pouch) â
   `Mob.stir_enabled` is off by default and `NetRaid` turns it on for every mob that enters the server's mobs (the captain's
   vent crawlers and a surge's crawlers too). Offline raids never turn it on, so single-player is unchanged.
   - **What marks it** (`Mob.stir`, a living mob, for the rest of the raid): a gunshot it hears (the kinds that hear
-    gunfire), a door a player opens, closes or breaks within earshot, a grenade within earshot, the captain's call (its
+    gunfire), a door a player opens or closes within earshot, a grenade within earshot, the captain's call (its
     vent crawlers), any damage it takes, or a fight (the vent moth: its swoop). **Footsteps and melee noise never count**,
     nor does a door another mob used: patrolling mobs open doors all raid long, so mobs near doors would be on edge before
     anyone arrived. `stir` is called where those happen, never from `hear`, which footsteps reach too.
@@ -844,7 +844,8 @@ slot (`ItemDef.attach_slot`). Every number lives in one table, `Attachments.DEFS
   takes an optional 4th `source` (a projectile passes its `shooter`, a grenade itself, a crawler lunge or captain
   swipe/dash `self`); the Player keeps `last_damage_source` and the killer label comes from it. The debug damage key
   reads "Unknown". **Raid time** is `raid_duration - time_left` when the raid ends, shown in whole seconds, so MIA reads
-  exactly the full duration (a networked run counts from its join instead, "Late joiners" under Networking). **MIA** uses the KIA layout, titled MISSING IN ACTION, cause "the raid timer".
+  exactly the full duration (a networked run counts from
+  its join instead, "Late joiners" under Networking). **MIA** uses the KIA layout, titled MISSING IN ACTION, cause "the raid timer".
   **Quit mid-raid**: no screen can show at quit time, so `Boot` shows the KIA summary at the next launch (cause "You
   quit mid-raid (counts as death, #40)", the lost loadout's value, raid time and kills "unknown";
   `Profile.abandoned_loss` is captured before the death wipes it). Headless boots skip that screen (the raid is still
@@ -2745,7 +2746,7 @@ server derives the player id; a client never names one.
 
 Decided with `docs/plans/81-live-raid-instances.md` (L1-L5, L7). **Built:** the director's logic only
 (`scripts/net/director/`, `tests/test_director.gd`), since C2 the instance link and director-mode admission, and
-since C3 the `--director` front door and the online dock (both below), and since C4 late joiners ("Late joiners" below).
+since C3 the `--director` front door and the online dock (both below), and, with C4, late joiners ("Late joiners" below).
 
 - **Process model.** One raid per process (N8). The director launches `--server` children on its own host through
   `InstanceLauncher` (`LocalProcessLauncher` today; one server for now, D20). Ports 24601-24640, at most 4 instances
@@ -2881,7 +2882,8 @@ amendment). **Built:** `scripts/net/director/director_server.gd`, `director_prot
 
 ### Late joiners (#802, plan 81 C4)
 
-Decided with `docs/plans/81-live-raid-instances.md` (L8, L13). **Built:** `tests/test_net_late_join.gd`.
+Decided with `docs/plans/81-live-raid-instances.md` (L8, L13). **Built:** `Mob.stir` and its triggers, the join clock in
+`Raid.add_run`, and `tests/test_net_late_join.gd`.
 
 - **The world as it is** (L8). A late joiner joins the live world: nothing is reset or refilled for them. Looted
   containers stay looted, the dead stay bodies, doors stay as they were left, and joining changes none of it. Its clock

@@ -85,7 +85,8 @@ var loot_seed := 0
 var state := State.PATROL
 ## The stay-on-edge rule (L13), online raids only: NetRaid turns it on for server mobs. Off, stir() does nothing.
 var stir_enabled := false
-## On edge for the rest of the raid: quicker to notice by sight. Set by stir(), never cleared, never sent to clients.
+## On edge for the rest of the raid: quicker to notice by sight (and the gunner and crawler patrol faster). Set by
+## stir(), never cleared, never sent to clients.
 var stirred := false
 ## Collision box (feet at the origin) and eye, for the ledge/wall probes and sight. Subclasses set them in _init.
 var body_size := SIZE

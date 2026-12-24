@@ -110,7 +110,9 @@ func test_offline_a_heard_shot_calms_down_and_marks_nothing() -> void:
 	var w := await deaf_and_blind_fixture(false)
 	var m: Mob = w.mob
 	var p: Player = w.player
-	check(not Mob.new().stir_enabled, "offline: the rule is off unless something turns it on")
+	var fresh := Mob.new()
+	check(not fresh.stir_enabled, "offline: the rule is off unless something turns it on")
+	fresh.free()
 	p.shot_fired.emit(Vector2.RIGHT)
 	check(m.state == Mob.State.ALERT, "offline: the heard shot alerts the mob (%s)" % Mob.State.keys()[m.state])
 	await frames(210) # 3.5 s
