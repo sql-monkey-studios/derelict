@@ -56,12 +56,12 @@ func check(ok: bool, what: String) -> bool:
 func test_units() -> void:
 	print("-- units")
 	check(NetRaid.PROTOCOL_VERSION >= 14, "protocol 14 or later (own state: battery charge and swap progress; %d)" % NetRaid.PROTOCOL_VERSION)
-	check(Player.COMBAT_STATE_FIELDS == 8, "the combat own-state has 8 fields")
+	check(Player.COMBAT_STATE_FIELDS == 9, "the combat own-state has 9 fields")
 	check(not RaidIntents.FIELDS.has(&"battery"), "#347: there is no BATTERY raid intent: the server swaps by itself")
 	var p := (preload("res://scenes/player.tscn").instantiate() as Player)
 	p.battery.charge = 0.25
 	var c := p.combat_state()
-	check(c.size() == 8 and is_equal_approx(float(c[6]), 0.25) and float(c[7]) == 0.0, "own state [6] is the charge, [7] the swap progress (0 idle)")
+	check(c.size() == 9 and is_equal_approx(float(c[6]), 0.25) and float(c[7]) == 0.0, "own state [6] is the charge, [7] the swap progress (0 idle)")
 	p.free()
 
 
@@ -171,7 +171,7 @@ func scenario_empty_and_swap() -> void:
 		if c is BatteryGauge:
 			gauge = c
 	check(gauge != null and gauge.player == A.client.local, "the net HUD has a battery gauge over the local avatar")
-	await H.wait(func() -> bool: return A.client.own_combat.size() == 8 and float(A.client.own_combat[6]) == 0.0, "an own state with the empty charge")
+	await H.wait(func() -> bool: return A.client.own_combat.size() == 9 and float(A.client.own_combat[6]) == 0.0, "an own state with the empty charge")
 	check(A.client.local.battery.charge == av.battery.charge and BatteryGauge.fill(A.client.local) == 0.0, "AC5: the client's local charge (and the gauge) equals the server's after a snapshot")
 	# swap from a spare
 	av.inventory.auto_place(ItemStack.new(ItemRegistry.get_def(&"battery"), 2))

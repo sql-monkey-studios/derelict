@@ -137,11 +137,11 @@ func test_client_checks_units() -> void:
 	check(c.events.size() == NetClient.MAX_EVENTS and c.events_received == NetClient.MAX_EVENTS + 51,
 		"the received-event log is bounded at %d" % NetClient.MAX_EVENTS)
 	var move := [Vector2.ZERO, Vector2.ZERO, true, false, 0.0, false, 0.0, 0.0, 0.0, false, 0.0, true, 0.25]
-	check(NetClient.valid_snapshot([1, 0, move, [], [100.0, 12, false, 0.0, 0, true, 1.0, 0.0]]), "a snapshot with the combat own-state is valid")
-	check(not NetClient.valid_snapshot([1, 0, move, []]) and not NetClient.valid_snapshot([1, 0, move, [], [100.0, 12, 0, 0.0, 0, true, 1.0, 0.0]])
-		and not NetClient.valid_snapshot([1, 0, move, [], [100.0, 12, false, 0.0, 0.0, true, 1.0, 0.0]])
-		and not NetClient.valid_snapshot([1, 0, move, [], [100.0, 12, false, 0.0, 0, 1, 1.0, 0.0]]) and not NetClient.valid_snapshot([1, 0, move, [], [100.0, 12, false, 0.0, 0]]) and not NetClient.valid_snapshot([1, 0, move, [], [100.0, 12, false, 0.0, 0, true]])
-		and not NetClient.valid_snapshot([1, 0, move, [], [100.0, 12, false, 0.0, 0, true, "x", 0.0]]),
+	check(NetClient.valid_snapshot([1, 0, move, [], [100.0, 12, false, 0.0, 0, true, 1.0, 0.0, false]]), "a snapshot with the combat own-state is valid")
+	check(not NetClient.valid_snapshot([1, 0, move, []]) and not NetClient.valid_snapshot([1, 0, move, [], [100.0, 12, 0, 0.0, 0, true, 1.0, 0.0, false]])
+		and not NetClient.valid_snapshot([1, 0, move, [], [100.0, 12, false, 0.0, 0.0, true, 1.0, 0.0, false]])
+		and not NetClient.valid_snapshot([1, 0, move, [], [100.0, 12, false, 0.0, 0, 1, 1.0, 0.0, false]]) and not NetClient.valid_snapshot([1, 0, move, [], [100.0, 12, false, 0.0, 0, true, 1.0, 0.0, 1]]) and not NetClient.valid_snapshot([1, 0, move, [], [100.0, 12, false, 0.0, 0]]) and not NetClient.valid_snapshot([1, 0, move, [], [100.0, 12, false, 0.0, 0, true]])
+		and not NetClient.valid_snapshot([1, 0, move, [], [100.0, 12, false, 0.0, 0, true, "x", 0.0, false]]),
 		"a snapshot without the own-state, or with a mistyped field in it, is malformed")
 
 

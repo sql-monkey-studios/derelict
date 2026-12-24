@@ -1,0 +1,235 @@
+$ godot --headless --path . -s tests/test_net_own_sounds.gd
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+ERROR: Couldn't open directory at path "user://test_net_harness_profiles_94892".
+   at: get_files_at (core/io/dir_access.cpp:572)
+   GDScript backtrace (most recent call first):
+       [0] known_last_rooms (res://scripts/net/profile_store.gd:65)
+       [1] start_server (res://scripts/net/net_raid.gd:268)
+       [2] start (res://tests/net_harness.gd:158)
+       [3] _initialize (res://tests/test_net_own_sounds.gd:36)
+NET: server listening on 127.0.0.1:28496 seed 4242
+PASS: server binds 127.0.0.1 on a random port
+PASS: server_relay is off on the server
+PASS: clients start
+NET: login accepted for peer 33646951 (debug)
+NET: login accepted for peer 1789282382 (debug)
+NET: joined as peer 33646951 seed 4242
+NET: joined as peer 1789282382 seed 4242
+-- S1 own shot
+PASS: S1: A hears its shot when it predicts it, before the server has fired
+PASS: S1: once; the server's spawn plays nothing more (1 bullets, [&"shot", &"player_hurt"])
+PASS: S1: B hears A's shot once, where it was fired
+PASS: S1: the gun's pitch at full volume
+PASS: S1: a suppressed shot, once, quieter
+-- S2 a shot nothing predicted
+PASS: S2: an own spawn with no predicted shot is heard, once
+PASS: S2: a refused prediction does not silence a later shot
+-- S3 empty and jammed
+PASS: S3: one click for one pull on an empty gun, held or not: [&"empty_click"]
+PASS: S3: a jammed gun clicks and predicts no shot: [&"empty_click"]
+-- S4 reload
+PASS: S4: reload start and finish once each: [&"reload_start", &"reload_finish"]
+PASS: S4: a melee cancels it with no finish sound: [&"reload_start", &"melee_slash"]
+PASS: S4: nor when it cancels one all but done: [&"reload_start", &"melee_slash"]
+-- S5 melee
+PASS: S5: one slash for one swing: [&"melee_slash"]
+PASS: S5: at offline's level
+-- S6 med and armor swap
+PASS: S6: the heal intent is sent
+PASS: S6: med start and done once each: [&"med_start", &"med_done"]
+PASS: S6: a cancelled med: [&"med_start", &"med_cancel"]
+PASS: S6: a med that left the bag ends silently: [&"med_start"]
+PASS: S6: cancelled by hand it is still heard: [&"med_start", &"med_cancel"]
+PASS: S6: the server starts the armor swap
+PASS: S6: armor swap start and done: [&"med_start", &"med_done"]
+-- S7 attachment swap
+PASS: S7: the server starts removing the suppressor
+PASS: S7: attachment swap start and done: [&"med_start", &"med_done"]
+-- S8 flashlight and hurt
+PASS: S8: one click per toggle: [&"flashlight_click", &"flashlight_click"]
+PASS: S8: one hurt for one hit: [&"player_hurt"]
+-- S11 after the raid result
+PASS: S11: a click on the result screen neither fires nor slashes: []
+-- units: unacked shots
+PASS: U: a shot the server has not acked stays spent (4)
+PASS: U: once acked the server's count wins (5)
+-- units: battery
+PASS: U: a battery running dry clicks and starts the swap: [&"empty_click", &"reload_start"]
+PASS: U: the toggle on an empty battery clicks: [&"empty_click"]
+PASS: U: the swap finishing, once: [&"reload_finish"]
+-- S9 rejoin mid-reload
+NET: disconnected
+NET: peer 33646951 left mid-raid; its avatar stays in the raid
+NET: peer 1440971290 reattached to its avatar
+NET: joined as peer 33646951 seed 4242
+PASS: S9: joining replays nothing: []
+-- S9 rejoin mid-med
+PASS: S9: a med in use
+NET: disconnected
+NET: peer 1440971290 left mid-raid; its avatar stays in the raid
+NET: peer 2060740791 reattached to its avatar
+NET: joined as peer 33646951 seed 4242
+PASS: S9: the med under way is not started again: []
+PASS: S9: and ends at most once: [&"med_done"]
+-- S10 death
+PASS: S10: a med in use
+NET: raid result KILLED IN ACTION, extract -, 5 item lines (243 cr), 0 XP, 0 kills
+NET: my result KILLED IN ACTION, extract -, killer Unknown
+PASS: S10: A knows it died before the lethal hit arrives, so the two cannot sound apart: [1]
+PASS: S10: one death sound, no hurt, the med cancelled: [&"player_death", &"med_cancel"]
+net own sound tests: 41 checks, 0 failed
+
+$ godot --headless --path . -s tests/test_net_own_sounds_smg.gd
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+ERROR: Couldn't open directory at path "user://test_net_harness_profiles_95163".
+   at: get_files_at (core/io/dir_access.cpp:572)
+   GDScript backtrace (most recent call first):
+       [0] known_last_rooms (res://scripts/net/profile_store.gd:65)
+       [1] start_server (res://scripts/net/net_raid.gd:268)
+       [2] start (res://tests/net_harness.gd:158)
+       [3] _initialize (res://tests/test_net_own_sounds_smg.gd:29)
+NET: server listening on 127.0.0.1:20936 seed 4242
+PASS: server binds 127.0.0.1 on a random port
+PASS: server_relay is off on the server
+PASS: clients start
+NET: login accepted for peer 1568364476 (debug)
+NET: login accepted for peer 2138687967 (debug)
+NET: joined as peer 2138687967 seed 4242
+NET: joined as peer 1568364476 seed 4242
+-- G1 the switch after joining, and a shot
+PASS: G1: fixture: A holds the SMG
+PASS: G1: the switch to it has run out
+PASS: G1: A hears its shot when it predicts it, before the server has fired: [&"shot"]
+PASS: G1: once: [&"shot"]
+-- G2 reload pressed with the trigger held
+PASS: G2: fixture: the server reloads and fires nothing
+PASS: G2: and A hears no shot: [&"reload_start", &"reload_finish"]
+PASS: G2: only the reload: [&"reload_start", &"reload_finish"]
+-- G3 empty and jammed
+PASS: G3: an empty gun clicks: [&"empty_click"]
+PASS: G3: a jammed gun clicks: [&"empty_click"]
+-- G4 a scope replaced by a scope
+PASS: G4: the server starts the replacement
+PASS: G4: start and done: [&"med_start", &"med_done"]
+net own sound smg tests: 14 checks, 0 failed
+
+$ godot --headless --path . -s tests/test_net_interest.gd
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+PASS: a GONE is [kind, tick, entity id] and valid
+PASS: a BULLET_ENTER is [kind, tick, bullet id, position, velocity]: no shooter id, no seq
+PASS: a SOUND is [kind, tick, cue, position]: no entity id
+PASS: 11 malformed GONE / BULLET_ENTER / SOUND events are all refused
+PASS: protocol 6 or later (S3 events and sight-filtered snapshots; 23)
+PASS: the N7a leak checker reports a leak of each clause (id, position, hitbox, attacker; and an unknown truth) in every leaf type (Vector2i, Rect2, packed arrays, float pairs), and passes a SOUND cue, a bare damage event and the end of a bullet X fired while seen
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+ERROR: Couldn't open directory at path "user://test_net_harness_profiles_95547".
+   at: get_files_at (core/io/dir_access.cpp:572)
+   GDScript backtrace (most recent call first):
+       [0] known_last_rooms (res://scripts/net/profile_store.gd:65)
+       [1] start_server (res://scripts/net/net_raid.gd:268)
+       [2] start (res://tests/net_harness.gd:158)
+       [3] _start (res://tests/test_net_interest.gd:170)
+       [4] _initialize (res://tests/test_net_interest.gd:77)
+NET: server listening on 127.0.0.1:37561 seed 4242
+PASS: server binds 127.0.0.1 on a random port
+PASS: server_relay is off on the server
+PASS: clients start
+NET: login accepted for peer 1751862727 (debug)
+NET: login accepted for peer 316175283 (debug)
+NET: joined as peer 1751862727 seed 4242
+NET: joined as peer 316175283 seed 4242
+PASS: N13: the server's sight rect is 640x360 grown by 32 + 80 px on each side, centred on the shoulder eye ([P: (-248.0, 104.0), S: (864.0, 584.0)])
+PASS: fixture: at the spawn A and B see each other and draw each other
+PASS: N7 (at the spawn): the server's segment cast agrees with the fog polygon at all 1189 grid points (95 in sight; disagree at [])
+PASS: N7 (at the spawn): relevant() agrees with the fog polygon for the entity at all 41 places on its row (26 relevant; disagree at [])
+-- scoped sight (#380)
+PASS: fixture: B, 40 px past A's unscoped rect, is not relevant to A and A does not draw it
+PASS: fixture: a scoped SMG in A's server bag
+PASS: scoped: A's rect is 640x360 grown by 32 + 160 px on each side ([P: (-328.0, 24.0), S: (1024.0, 744.0)]); B is relevant to A and A draws it
+PASS: scoped: B's own rect (no scope in hand) stays (864.0, 584.0)
+PASS: with the scoped gun gone A's rect is the base again and B is not relevant
+-- hidden_behind_wall
+PASS: fixture: B walked right to x 449.8
+PASS: fixture: before the wall A sees B at x 450 and draws it
+PASS: S3.2: the GONE removed A's B puppet at once (wall)
+PASS: #516: its node fades out instead of vanishing (no longer live: no entry reaches it)
+PASS: N7 (the wall up): the server's segment cast agrees with the fog polygon at all 1189 grid points (57 in sight; disagree at [])
+PASS: N7 (the wall up): relevant() agrees with the fog polygon for the entity at all 41 places on its row (13 relevant; disagree at [])
+PASS: #516: 20 ticks on, the fade (0.25 s) is over and B's node is gone
+PASS: fixture: the wall hid B from A at every tick of the interval (B at x 462)
+PASS: fixture: B fired 3 shots while hidden (3)
+PASS: S3.1: the interval opens at the GONE for B (tick 255), sent and received; that one is exempt
+PASS: S3.1: no N7a leak of B in the viewer's outbox, ticks 255-362 (41 payloads, 4 events checked; 0 leaks)
+PASS: S3.1: no N7a leak of B in what the viewer's client received, ticks 255-362 (40 snapshots and events; 0 leaks)
+INFO: N7a container and door clauses: N/A in S3 (the networked raid sends no container or door payload until S5)
+PASS: S3.5: A heard each of B's 3 hidden shots as a SOUND cue [kind, tick, GUNSHOT, muzzle] with no entity id (3 cues)
+PASS: S3.5: A's client played the 3 cues positionally (Sfx.play_at)
+PASS: S3.1: none of B's walled-off bullets reached A (no spawn, no entry)
+-- walk_out_and_late_snapshot
+PASS: S3.2: B left A's sight: one GONE (tick 450), and A has no B puppet from that moment
+PASS: fixture: B was at the N13 rect's edge when the GONE went (x 621.0)
+PASS: S3.2: A still has no B puppet after the GONE
+PASS: fixture: 27 held snapshots built before the GONE list B and are newer than A's newest (366)
+PASS: S3.3: 27 snapshots built before the GONE (ticks 369-447), delivered after it, were applied (A's newest became 447) and did not bring B's puppet back
+PASS: S3.2: B, out of A's sight, is still not drawn once the snapshots flow again
+-- unseen_shot
+PASS: fixture: B (x 711) is outside A's sight and within 900 px of A
+PASS: S3.4: no BULLET_SPAWN for B's bullet 4 was sent to or reached A
+PASS: S3.4: A got exactly one BULLET_ENTER for it (1)
+PASS: S3.4: the entry is [kind, tick, bullet id, position, velocity]: no shooter id, no seq (A did not move: [7, 537, 4, (606.2384, 396.58), (-899.9871, 4.818862)])
+PASS: S3.4: it enters at (606.2384, 396.58), inside A's sight, one tick past the edge (from (621.2382, 396.4997); B at (711.236, 415.9253))
+PASS: F2: the entry's position is the bullet's at the entry's tick on the spawn's timeline (spawn [531, (696.2369, 396.0981)]; entry tick 537 at (606.2384, 396.58))
+PASS: S3.4: A's client drew it from the entry point (fast-forwarded 1 ticks), with no shooter, until the hit event
+PASS: S3.5: B's hit on A: A's HP 100 -> 82, and A got one DAMAGE [kind, tick, 18, direction (-0.999986, 0.005354)], nothing else
+PASS: S3.5: A heard the shot as a SOUND cue with no entity id
+PASS: S3.4/S3.5 (B outside the rect, shooting A): no N7a leak of B in the viewer's outbox, ticks 451-571 (46 payloads, 4 events checked; 0 leaks)
+PASS: S3.4/S3.5 (B outside the rect, shooting A): no N7a leak of B in what the viewer's client received, ticks 451-571 (44 snapshots and events; 0 leaks)
+-- muzzle_entry
+PASS: fixture: B (shoulder x 619.0) is outside A's sight; its muzzle (615.0, 395.9253), aimed at A, is inside A's sight and inside B's hitbox + 2 px [P: (612.0, 385.9253), S: (14.0, 32.0)]
+PASS: F1: no BULLET_ENTER of B's bullet 5 went to A within B's hitbox + 2 px (its muzzle (615.0, 395.9253) is inside; 1 entries, 0 near)
+PASS: F1: A got one BULLET_ENTER, at the first position clear of the margin, on the spawn's timeline ([[7, 586, 5, (600.0023, 396.1853), (-899.8647, 15.60417)]])
+PASS: F1 (B's muzzle inside its own hitbox, B past A's rect): no N7a leak of B in the viewer's outbox, ticks 581-620 (18 payloads, 4 events checked; 0 leaks)
+PASS: F1 (B's muzzle inside its own hitbox, B past A's rect): no N7a leak of B in what the viewer's client received, ticks 581-620 (17 snapshots and events; 0 leaks)
+-- third_party_end
+PASS: client C starts
+NET: login accepted for peer 834906237 (debug)
+NET: joined as peer 834906237 seed 4242
+PASS: fixture: C (x 184, crouched) sees A and not B (x 700)
+PASS: fixture: A's one bullet 6 hit B (B got the hit), and C, who sees A, got its spawn
+PASS: F4: C got no hit for bullet 6 and one BULLET_DESPAWN where it left C's sight (tick 681, at (618.9846, 399.6589); the hit on B at tick 687)
+PASS: F4: the shooter A, who cannot see B either, got a despawn and no hit
+PASS: F9: C, who saw A fire, played the shot at its origin (198.999, 396.1722)
+PASS: F4 (C; B hidden from C since it joined): no N7a leak of B in the viewer's outbox, ticks 634-693 (26 payloads, 2 events checked; 0 leaks)
+PASS: F4 (C; B hidden from C since it joined): no N7a leak of B in what the viewer's client received, ticks 634-693 (23 snapshots and events; 0 leaks)
+-- kia_viewer
+PASS: fixture: C draws A before it dies
+PASS: fixture: C is killed in action (server tick 693)
+NET: raid result KILLED IN ACTION, extract -, 3 item lines (110 cr), 0 XP, 0 kills
+NET: my result KILLED IN ACTION, extract -, killer Unknown
+PASS: F7: the dead C got one GONE for A at its next snapshot (tick 696; KIA at 693) and no longer draws A
+PASS: F7: since its death C got 24 own snapshots listing no other avatar and, while A and B fired 2 shots, no spawn, entry or sound cue ([])
+PASS: F7: the dead C was told its own killing hit once (1)
+PASS: a KIA avatar is nobody's: A got a GONE for the dead C
+-- walk_back_in
+PASS: fixture: A's sight (test-computed) reached B at tick 813
+PASS: S3.2: B entered A's sight at tick 813; the first snapshot after it (tick 813) lists B
+PASS: S3.3: that snapshot (built after the GONE at 450) reached A and re-created B's puppet
+-- disconnect_gone
+NET: disconnected
+NET: peer 316175283 left mid-raid; its avatar stays in the raid
+PASS: Q23 (#268): B's disconnect sends no GONE; its avatar stays in the raid and A still draws it
+NET: raid result KILLED IN ACTION, extract -, 3 item lines (109 cr), 0 XP, 0 kills
+ERROR: Attempt to call RPC with unknown peer ID: 316175283.
+   at: _send_rpc (modules/multiplayer/scene_rpc_interface.cpp:316)
+   GDScript backtrace (most recent call first):
+       [0] _send (res://scripts/net/net_raid.gd:686)
+       [1] _emit (res://scripts/net/net_server.gd:766)
+PASS: GONE on leaving the raid: B's left-behind avatar killed, A got one GONE for it and dropped the puppet at once
+PASS: one GONE per time B left A's sight (past the unscoped rect and again once the scope went, #380; wall, walk-out, its death): 5
+net interest tests: 75 checks, 0 failed
+

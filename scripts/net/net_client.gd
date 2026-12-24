@@ -222,6 +222,24 @@ var quick_keys := false
 ## #269: set by NetRaid.build_presentation. The client then turns the server's DAMAGE and this client's own bullet strikes
 ## into feedback (CombatFeedback: hurt vignette and shake, hit marker). Presentation only: nothing here decides damage.
 var presenting := false
+## #814: the own avatar's sounds. Only the server steps its combat, so the client plays them: the shot, the empty click and
+## the slash as it predicts them, the rest from what the server says changed.
+## A predicted shot's sound waits this long for its spawn, which then plays nothing.
+const SHOT_CONFIRM_TICKS := 120
+## A med use ending within this many ticks of its use time ran out, rather than was cancelled.
+const MED_DUE_SLACK_TICKS := 6
+var _shots_unconfirmed: Array = [] # [input seq, client tick] of each
+var _shots_unacked: Array = [] # [input seq, slot] of each predicted shot the server's ammo does not count yet
+var _trigger_down := false
+var _melee_cd := 0.0
+var _melee_seq := 0 # input seq of the last melee press: a reload that ends at it was cancelled, not finished
+var _reload_seq := 0 # input seq of the last reload press: until it is acked, no shot is predicted
+var _med_asked: ItemStack # the med the last MED intent asked for (null: unknown, as after a join)
+var _med_due := -1 # the client tick the use under way runs out at (-1: unknown)
+var _hurts := 0 # DAMAGE events not yet heard
+var _dead := false
+var _combat_seen := {} # the server's last combat state (empty until the first snapshot, which is silent)
+var _own_seen := {} # the last OWN's busy actions and what each changes when it completes
 
 func _init(owner: NetRaid, avatar: Player) -> void:
 	raid = owner
@@ -297,13 +315,13 @@ static func _valid_move_state(m: Variant) -> bool:
 
 
 ## Player.combat_state(): [hp: number, ammo: int, reloading: bool, reload progress: number, slot: int, flashlight on: bool,
-## battery charge: number, battery swap progress: number].
+## battery charge: number, battery swap progress: number, gun in hand jammed: bool].
 static func _valid_combat_state(c: Variant) -> bool:
 	if typeof(c) != TYPE_ARRAY or (c as Array).size() != Player.COMBAT_STATE_FIELDS:
 		return false
 	var a: Array = c
 	return _is_number(a[0]) and typeof(a[1]) == TYPE_INT and typeof(a[2]) == TYPE_BOOL and _is_number(a[3]) \
-		and typeof(a[4]) == TYPE_INT and typeof(a[5]) == TYPE_BOOL and _is_number(a[6]) and _is_number(a[7])
+		and typeof(a[4]) == TYPE_INT and typeof(a[5]) == TYPE_BOOL and _is_number(a[6]) and _is_number(a[7]) and typeof(a[8]) == TYPE_BOOL
 
 
 ## Player.puppet_entry(): [peer id, position, crouching, on_ladder, facing, aim, grounded, moving, flashlight on].
@@ -449,7 +467,7 @@ func _hit_path_struck_body(node: Node2D, event_tick: int) -> bool:
 ## N11: apply one accepted event by kind. BULLET_SPAWN places (or snaps) a cosmetic bullet and plays a remote shot;
 ## BULLET_ENTER places one with no shooter; BULLET_HIT / BULLET_DESPAWN remove it; GONE fades the entity out; SOUND
 ## plays a positional cue. DAMAGE only raises `local.damaged` (the hurt vignette and shake; presentation): the snapshot's own
-## combat state carries HP. DEATH changes nothing here (both stay in the `events` record). BLACKOUT sets `blackout`
+## combat state carries HP. DEATH plays the death sound (both stay in the `events` record). BLACKOUT sets `blackout`
 ## (#457); ANNOUNCE shows a raid event line (#493).
 func _apply_event(ev: Array) -> void:
 	match int(ev[0]):
@@ -463,9 +481,14 @@ func _apply_event(ev: Array) -> void:
 					_remove_cosmetic(c, "end")
 					break
 		NetEvent.DAMAGE:
+			if not _dead: # the lethal hit's arrives after its DEATH, and is heard as the death
+				_hurts += 1 # heard at the next tick
 			local.damaged.emit(float(ev[2])) # the hurt vignette and shake (CombatFeedback.watch_player); HP is the snapshot's
 		NetEvent.BULLET_ENTER:
 			_on_bullet_enter(ev)
+		NetEvent.DEATH:
+			_dead = true
+			Sfx.play(&"player_death")
 		NetEvent.GONE:
 			var ns := NetEvent.gone_ns(ev)
 			if ns == NetEvent.NS_AVATAR:
@@ -789,6 +812,7 @@ func _apply_own(ev: Array) -> bool:
 	var m := NetLoot.mirror_own(ev)
 	if m.is_empty():
 		return false
+	var first := own_tick < 0
 	own_tick = int(ev[1])
 	bag = m.bag
 	pouch = m.pouch
@@ -806,6 +830,7 @@ func _apply_own(ev: Array) -> bool:
 		local.equipping = int(m.busy) & NetLoot.BUSY_EQUIP != 0
 		local.attaching = int(m.busy) & NetLoot.BUSY_ATTACH != 0 # #380: no predicted shot while the server swaps
 		local.sync_guns(Main.carried_guns(bag))
+		_own_cues(int(m.busy), first)
 	sync_loot_view()
 	return true
 
@@ -1052,7 +1077,9 @@ func _on_bullet_spawn(ev: Array) -> void:
 	var late := _late_ticks(int(ev[1]))
 	var at := origin + vel * float(late) * _physics_delta() # N11: fast-forwarded by the ticks the event came late
 	var own := NetEvent.shooter_ns(ev) == NetEvent.NS_AVATAR and shooter == raid.my_id
-	if not own:
+	if own:
+		_confirm_shot_sound(bseq)
+	else:
 		_play_cue(NetEvent.cue_for(NetEvent.projectile_kind(ev)), origin)
 	var c: Dictionary = {}
 	if own:
@@ -1185,12 +1212,22 @@ func _step_cosmetics(delta: float) -> void:
 func note_raid_intent(intent: Dictionary) -> void:
 	if intent.action == RaidIntents.ATTACH and not local.attaching and _attach_grace <= 0.0:
 		_attach_grace = Player.ATTACH_JUMP_GRACE
+	elif intent.action == RaidIntents.MED and not local.med_using:
+		var uid := int(intent.item)
+		var med: ItemStack = local.best_med() if uid == 0 else null # 0 is Auto: the server picks by the same rule
+		if uid != 0 and bag != null:
+			for s: ItemStack in bag.items():
+				if s.uid == uid:
+					med = s
+		_med_asked = med
 
 
 ## N12: draw the shot this frame fires at once, if the local gun can (fire-rate timer, magazine). Cosmetic: plain random
 ## spread, tagged with the frame's seq, no damage; the snapshot's own state overwrites the ammo.
 func _predict_shot(f: NetInput, delta: float) -> void:
 	_pred_cd = maxf(_pred_cd - delta, 0.0)
+	if result != null: # #814: out of the raid (dead or extracted), a click on the result screen is no shot
+		return
 	var grace := local.attaching and _attach_grace > 0.0 # #793: as Player._update_attach, jump and up cancel nothing
 	_attach_grace = maxf(_attach_grace - delta, 0.0)
 	if local.attaching or local.equipping:
@@ -1201,9 +1238,15 @@ func _predict_shot(f: NetInput, delta: float) -> void:
 		# confirms. `equipping` is left for that OWN: it also sets the predicted movement speed.
 		local.attaching = false
 	var g := local.gun
+	_predict_empty_click(f)
+	# As Player._update_gun: a reload press that starts a reload fires nothing, and the server says so a round trip later.
+	if f.reload_pressed() and g != null and not local.switching and not local.looting and local.ammo < g.magazine_size \
+			and local.reserve_ammo() > 0:
+		_reload_seq = f.seq
 	if g == null or local.hp <= 0.0 or not f.fire_held() or not (g.auto or f.fire_pressed()):
 		return
-	if _pred_cd > 0.0 or local.ammo <= 0 or local.reloading or local.switching:
+	if _pred_cd > 0.0 or local.ammo <= 0 or local.reloading or _reload_seq > last_ack or local.switching \
+			or local.gun_jammed():
 		return
 	if local.looting: # #267 D3: the loot panel or bag is open (the server's word): a click there is no shot, as offline
 		return
@@ -1220,14 +1263,151 @@ func _predict_shot(f: NetInput, delta: float) -> void:
 	var dir := Vector2.from_angle(local.aim_angle + deg_to_rad(randf_range(-spread, spread)))
 	local.shot_fired.emit(dir) # presentation listeners (muzzle light, ambience ducking, shot shake, casing); no simulation hangs on it
 	_new_cosmetic(local.muzzle_global(), dir * g.bullet_speed, true, f.seq, raid.my_id)
+	local.play_shot_sound(worn)
+	_shots_unconfirmed.append([f.seq, client_tick])
+	_shots_unacked.append([f.seq, local.slot])
+
+
+# --- own-avatar sounds (#814) -----------------------------------------------------------------------------------------
+
+## The server's spawn of an own bullet: silent when its shot was heard as predicted, else (nothing predicted it) heard now.
+## Matched by input seq, within about one fire interval (the server's cooldown can fire a frame or so off the client's):
+## a predicted shot the server refused must not silence a later one.
+func _confirm_shot_sound(bseq: int) -> void:
+	while not _shots_unconfirmed.is_empty() and client_tick - int(_shots_unconfirmed[0][1]) > SHOT_CONFIRM_TICKS:
+		_shots_unconfirmed.pop_front()
+	var slack := 2 if local.gun == null else ceili(Engine.physics_ticks_per_second / local.gun.fire_rate) + 2
+	var best := -1
+	for i in _shots_unconfirmed.size():
+		var off := absi(int(_shots_unconfirmed[i][0]) - bseq)
+		if off <= slack and (best < 0 or off < absi(int(_shots_unconfirmed[best][0]) - bseq)):
+			best = i
+	if best >= 0:
+		_shots_unconfirmed.remove_at(best)
+	elif local.gun != null:
+		local.play_shot_sound(local.gun_stack())
+
+
+## The server's ammo lags the predicted shots it has not acked: taken off again, so latency cannot predict (and sound) a
+## shot past the last round.
+func _keep_unacked_shots(ack: int) -> void:
+	while not _shots_unacked.is_empty() and int(_shots_unacked[0][0]) <= ack:
+		_shots_unacked.pop_front()
+	if local.reloading:
+		return
+	var spent := _shots_unacked.filter(func(e: Array) -> bool: return int(e[1]) == local.slot).size()
+	local.ammo = maxi(local.ammo - spent, 0)
+
+
+## A trigger pulled on an empty or jammed gun, as Player._update_gun.
+func _predict_empty_click(f: NetInput) -> void:
+	var trigger := f.fire_held() and MouseCapture.trigger_live() and not local.looting
+	if trigger and not _trigger_down and local.gun != null and local.hp > 0.0 and not local.switching \
+			and (local.ammo <= 0 or local.gun_jammed()):
+		Sfx.play(&"empty_click")
+	_trigger_down = trigger
+
+
+## The frame's own-avatar sounds that need no word from the server, and the hurts received since the last tick.
+func _predict_cues(f: NetInput, delta: float) -> void:
+	for i in _hurts:
+		Sfx.play(&"player_hurt")
+	_hurts = 0
+	_melee_cd = maxf(_melee_cd - delta, 0.0)
+	if local.hp <= 0.0 or _dead or result != null:
+		return
+	if f.melee_pressed() and not local.looting: # as Player.melee
+		_melee_seq = f.seq
+		if _melee_cd <= 0.0:
+			_melee_cd = Player.MELEE_COOLDOWN
+			Sfx.play(&"melee_slash", Player.MELEE_SFX_DB)
+	if f.flashlight_pressed() and not local.flashlight_on and local.battery.is_empty(): # as Player.toggle_flashlight
+		Sfx.play(&"empty_click") # the server refuses it, so no state change will say so
+
+
+## The reload, flashlight and battery sounds, from what changed between the server's combat states. Call before `c`
+## (Player.combat_state) is applied to the avatar. `meleed`: the server has run a melee press since the last one.
+func _combat_cues(c: Array, meleed: bool) -> void:
+	if own_tick < 0: # no mirror of the guns yet (a join or a rejoin): the first state recorded must be a whole one
+		return
+	var sl := int(c[4])
+	var now := {"ammo": int(c[1]), "reloading": bool(c[2]), "progress": float(c[3]), "light": bool(c[5]),
+		"charge": float(c[6]), "swapping": float(c[7]) > 0.0,
+		"gun": local.guns[sl].id if sl >= 0 and sl < local.guns.size() else &""}
+	var was := _combat_seen
+	_combat_seen = now
+	if was.is_empty() or float(c[0]) <= 0.0 or _dead:
+		return
+	var same_gun: bool = was.gun == now.gun
+	if now.reloading and not (was.reloading and same_gun):
+		Sfx.play(&"reload_start")
+	elif was.reloading and not now.reloading and same_gun and local.gun != null:
+		# Finished, not cancelled: rounds went in. A shot before this snapshot may have spent them again, so a reload
+		# that was all but done counts too, unless a melee cancelled it there.
+		var slack := 2.0 * NetServer.SNAPSHOT_EVERY * _physics_delta() / local.gun.reload_time
+		if now.ammo > was.ammo or (now.ammo == was.ammo and was.progress >= 1.0 - slack and not meleed):
+			Sfx.play(&"reload_finish")
+	if was.light != now.light:
+		Sfx.play(&"empty_click" if was.light and now.charge <= 0.0 else &"flashlight_click") # ran dry, or toggled
+	if now.swapping and not was.swapping:
+		Sfx.play(&"reload_start")
+	elif was.swapping and not now.swapping and now.charge > was.charge:
+		Sfx.play(&"reload_finish")
+
+
+## The med, armor swap and attachment swap sounds, from the server's busy bits: an action that ends having changed what
+## it changes (a med used up, the worn armor, a gun's or a grid's attachments) is done, else it was cancelled. A med that
+## ran its time and used nothing up had left the bag: silent, as offline. `silent`: the first mirror (a join or a
+## rejoin), which only records.
+func _own_cues(busy: int, silent: bool) -> void:
+	var meds := 0
+	var mounts := []
+	for s: ItemStack in bag.items():
+		if s.def.heal > 0.0:
+			meds += s.count
+		var k := Attachments.key(s)
+		if k != "":
+			mounts.append("%d:%s" % [s.uid, k])
+	for s: ItemStack in bag.items() + pouch.items(): # an identical replacement changes only which stack is loose
+		if s.def.is_attachment():
+			mounts.append(str(s.uid))
+	mounts.sort()
+	var worn := armor_pieces.map(func(s: ItemStack) -> int: return s.uid)
+	worn.sort()
+	var now := {"busy": busy, NetLoot.BUSY_MED: meds, NetLoot.BUSY_EQUIP: worn, NetLoot.BUSY_ATTACH: mounts}
+	var was := _own_seen
+	_own_seen = now
+	if silent or was.is_empty():
+		return
+	for bit: int in [NetLoot.BUSY_MED, NetLoot.BUSY_EQUIP, NetLoot.BUSY_ATTACH]:
+		if busy & bit != 0 and int(was.busy) & bit == 0:
+			Sfx.play(&"med_start")
+			if bit == NetLoot.BUSY_MED:
+				_med_due = client_tick + roundi(_med_asked.def.use_time * Engine.physics_ticks_per_second) \
+						if _med_asked != null else -1
+		elif busy & bit == 0 and int(was.busy) & bit != 0:
+			var done: bool = not _dead and (now[bit] < was[bit] if bit == NetLoot.BUSY_MED else now[bit] != was[bit])
+			if bit == NetLoot.BUSY_MED and not done and _med_ran_out_gone():
+				continue
+			Sfx.play(&"med_done" if done else &"med_cancel")
+
+
+## True when the med use that just ended ran its time with the med no longer in the bag (offline's silent end). A cancel
+## with the med still there, or well before its time, is a cancel.
+func _med_ran_out_gone() -> bool:
+	if _dead or _med_due < 0 or client_tick < _med_due - MED_DUE_SLACK_TICKS:
+		return false
+	return not bag.items().any(func(s: ItemStack) -> bool: return s.uid == _med_asked.uid)
 
 
 ## The server's own combat state wins over any prediction.
-func _apply_own_combat(c: Array) -> void:
+func _apply_own_combat(c: Array, meleed := false) -> void:
+	_combat_cues(c, meleed)
 	var sl := int(c[4])
 	if sl >= 0 and sl < local.guns.size():
 		local.slot = sl
 	local.hp = float(c[0])
+	local.server_jammed = bool(c[8])
 	local.ammo = int(c[1])
 	local.reloading = bool(c[2])
 	local.reload_progress = float(c[3])
@@ -1247,7 +1427,9 @@ func tick(delta: float) -> void:
 	f.seq = seq
 	local.step_movement(f, delta)
 	local.decay_draw_offset(delta)
+	local.tick_gun_timers(delta) # #812: as the server's step_combat, or a switch the OWN mirror starts never ends
 	_step_cosmetics(delta)
+	_predict_cues(f, delta)
 	_predict_shot(f, delta)
 	predicted[seq] = local.get_move_state()
 	predicted.erase(seq - RECORD_TICKS)
@@ -1269,9 +1451,10 @@ func _reconcile() -> void:
 		return
 	var s := _newest
 	_newest = []
-	_apply_own_combat(s[4])
 	var ack: int = s[1]
+	_apply_own_combat(s[4], _melee_seq > last_ack and _melee_seq <= ack)
 	last_ack = ack
+	_keep_unacked_shots(ack)
 	var server_state: Array = s[2]
 	while not pending.is_empty() and pending[0].seq <= ack:
 		pending.pop_front()

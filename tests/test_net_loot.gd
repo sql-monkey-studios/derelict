@@ -255,7 +255,7 @@ func test_units() -> void:
 		and not NetLoot.valid_container_entry([12, 0, Vector2(1, 2), -1]) and not NetLoot.valid_container_entry([0, 0, Vector2.ZERO, 0]),
 		"a container entry is [uid, kind, position, stack count]; a bad kind, count or uid is refused")
 	var move := [Vector2.ZERO, Vector2.ZERO, true, false, 0.0, false, 0.0, 0.0, 0.0, false, 0.0, false, 0.0]
-	var snap := [10, 1, move, [], [100.0, 12, false, 0.0, 0, true, 1.0, 0.0], [], [], [entry]]
+	var snap := [10, 1, move, [], [100.0, 12, false, 0.0, 0, true, 1.0, 0.0, false], [], [], [entry]]
 	check(NetClient.valid_snapshot(snap) and not NetClient.valid_snapshot(snap.slice(0, 7) + [[[0, 0, Vector2.ZERO, 0]]]),
 		"the protocol-8 snapshot carries container entries (index 7), each checked")
 	check(NetRaid.PROTOCOL_VERSION >= 8, "protocol 8 or later (networked loot; %d)" % NetRaid.PROTOCOL_VERSION)

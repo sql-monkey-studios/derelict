@@ -1927,7 +1927,8 @@ management** (deciding what each peer may know).
   wire shape is unchanged (no protocol bump).
 - **Snapshot (protocol 5, #264).** `[server tick, ack seq, own movement state, puppet entries, own combat state]`; the
   combat own-state is `Player.combat_state()`: `[hp, ammo in the magazine, reloading, reload progress, slot, flashlight
-  on, battery charge, battery swap progress]` (the sixth from protocol 13, the last two from protocol 14: the server's
+  on, battery charge, battery swap progress, gun in hand jammed]` (the ninth from protocol 23, #814: the mirrored stacks
+  carry no durability; the sixth from protocol 13, the last two from protocol 14: the server's
   battery charge 0..1 and the swap progress 0..1, 0 when idle; the client shows them and never ticks its own battery. A
   puppet entry stays a binary light flag, no charge: N7a). The client type-checks it with the rest
   (`NetClient.valid_snapshot`) and keeps the newest in `NetClient.own_combat`.
@@ -1963,7 +1964,16 @@ management** (deciding what each peer may know).
   bump refuses it at the hello; 19 (#494) the `BEACON` event (`[kind, tick, at, sound]`) and the `SCREECH` map-wide
   cue: shapes a protocol-18 peer would refuse as malformed mid-raid, so the bump refuses it at the hello; 20 (#774) the
   movement state's weight runs past 1 (to 1.5) and the jump penalty is spread over that range: no new field, but a
-  protocol-19 client would predict another jump from the same snapshot, so the bump refuses it at the hello.
+  protocol-19 client would predict another jump from the same snapshot, so the bump refuses it at the hello; 23 (#814)
+  the combat own-state's ninth field (the gun in hand is jammed): a protocol-22 peer would refuse the own-state, so the
+  bump refuses it at the hello.
+- **Own-avatar sounds (#814).** Only the server steps an avatar's combat, so it plays none of that avatar's sounds and
+  the client plays them itself (`NetClient`). Predicted with the input, at once: the shot (the gun's pitch, a
+  suppressor's volume; the server's spawn of it then plays nothing, and an own spawn nothing predicted is heard then),
+  the empty click and the melee slash. From the server's word: reload, flashlight and battery sounds (combat own-state
+  changes), med, armor and attachment swap sounds (`OWN`'s busy bits), hurt (`DAMAGE`) and death (`DEATH`). As offline,
+  a melee that cancels a reload plays no finish, and a med that left the bag ends silently when its time runs out. The first
+  state after a join or rejoin plays nothing. Movement sounds are the predicted movement step's own.
 - **Client presentation (#269, #36 S7; protocol 13).** A networked client with a display gets the rest of the single-player
   look through one idempotent `NetRaid.build_presentation()` (called from `_on_raid_info` beside `build_hud`, `build_fog`
   and `build_loot_ui`; never on the server, not in a headless client unless a test calls it). Presentation only: nothing
@@ -1972,7 +1982,7 @@ management** (deciding what each peer may know).
     `ShadowBudget` on those lights, and a `Flashlight` on the local predicted avatar.
   - **Other players' flashlights.** Each puppet carries a `Flashlight` whose cone follows the entry's ninth field,
     `flashlight on` (`Player.puppet_entry`, `PUPPET_FIELDS` 9). The local avatar's follows the combat own-state's sixth
-    field (`COMBAT_STATE_FIELDS` 8, the last two being the battery charge and swap progress, #326;
+    field (`COMBAT_STATE_FIELDS` 9: after it the battery charge and swap progress, #326, and the gun jammed, #814;
     `NetClient._apply_own_combat`). There is no local prediction of the toggle: the server handles the frame's
     flashlight bit (V) and its state is the truth, so the cone changes a round trip after the press. A puppet's battery
     never ticks on a client, so it neither drains nor flickers. Only avatars in sight are puppets, so the new field
@@ -2016,7 +2026,7 @@ management** (deciding what each peer may know).
   - `BULLET_HIT` and `BULLET_DESPAWN` (bullet id), to the peers that still know the bullet; a `BULLET_DESPAWN` also
     goes to a peer when the bullet leaves its sight (N6, #265);
   - `DAMAGE` (amount after armor, direction), to the victim only: no attacker or source id (N7a);
-  - `DEATH`, to the victim;
+  - `DEATH`, to the victim; it is sent before the lethal hit's `DAMAGE` (#814), so that hit sounds as the death alone;
   - `GONE` (entity id), once, when an avatar the peer was told about leaves its sight (sight lost, KIA, an extract, or
     its peer removed; #265, #268);
   - `SOUND` (cue, position; no entity id), an unseen gunshot within 900 px (N7, #265).

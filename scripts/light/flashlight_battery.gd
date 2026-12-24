@@ -23,6 +23,8 @@ var fitted := false
 ## Debug builds give a free spare (see above). A networked SERVER avatar sets this false: the server never hands one
 ## out (#326).
 var debug_free := true
+## A networked SERVER avatar's battery plays nothing (#814): its client plays the swap from the combat state.
+var silent := false
 var swapping := false
 ## 0..1 while swapping.
 var swap_progress := 0.0
@@ -74,7 +76,8 @@ func start_swap(inv: Inventory) -> bool:
 	swapping = true
 	swap_progress = 0.0
 	_swap_left = LightTuning.BATTERY_SWAP_TIME
-	Sfx.play(&"reload_start")
+	if not silent:
+		Sfx.play(&"reload_start")
 	return true
 
 
@@ -109,4 +112,5 @@ func _finish_swap(inv: Inventory) -> void:
 	elif not (debug_free and DebugGate.on()):
 		return # the spare left the bag mid-swap: nothing to put in
 	charge = 1.0
-	Sfx.play(&"reload_finish")
+	if not silent:
+		Sfx.play(&"reload_finish")

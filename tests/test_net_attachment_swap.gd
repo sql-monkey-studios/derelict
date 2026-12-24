@@ -347,9 +347,6 @@ func scenario_jump_in_the_grace() -> void:
 	if not await _open_bag():
 		return
 	_focus_smg()
-	# The SMG replaced A's kit pistol by OWN, and a predicted avatar never ticks that switch out (a separate gap), so
-	# it would predict no shot at all: equip() clears it.
-	local.equip(Main.carried_guns(A.client.bag))
 	await H.ticks(MIRROR_TICKS)
 	if not check(local.gun.id == &"smg" and local.gun.auto and local.ammo > 0 and not local.switching,
 			"(j) fixture: A holds a loaded automatic gun, ready to fire"):
