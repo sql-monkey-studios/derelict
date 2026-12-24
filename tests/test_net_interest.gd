@@ -791,7 +791,11 @@ func scenario_kia_viewer() -> void:
 	var snaps := 0
 	var others := 0
 	var extra := []
+	var own_lethal := 0 # C's own killing hit is sent just after its DEATH (#814), stamped with the death's tick
 	for e: Array in _outbox(c_id):
+		if e[1] == &"event" and int(e[2][0]) == NetEvent.DAMAGE and int(e[2][1]) == kt:
+			own_lethal += 1
+			continue
 		if int(e[0]) <= kt:
 			continue
 		if e[1] == &"snapshot":
@@ -802,6 +806,7 @@ func scenario_kia_viewer() -> void:
 	check(S.server.bullets - bullets0 == 2 and snaps >= (t1 - kt) / NetServer.SNAPSHOT_EVERY - 1 and others == 0 and extra.is_empty(),
 		"F7: since its death C got %d own snapshots listing no other avatar and, while A and B fired %d shots, no spawn, entry or sound cue (%s)"
 		% [snaps, S.server.bullets - bullets0, extra])
+	check(own_lethal == 1, "F7: the dead C was told its own killing hit once (%d)" % own_lethal)
 	check(_gones(A.client, c_id).size() == ga0 + 1, "a KIA avatar is nobody's: A got a GONE for the dead C")
 
 

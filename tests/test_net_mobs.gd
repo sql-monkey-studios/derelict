@@ -69,7 +69,7 @@ const NEAR_GAP := 110.0
 const HIDDEN_X := 700.0
 ## A movement state and a combat state for unit snapshots.
 const MOVE := [Vector2.ZERO, Vector2.ZERO, false, false, 0.0, false, 0.0, 0.0, 0.0, false, 0.0, false, 0.0]
-const COMBAT := [100.0, 12, false, 0.0, 0, true, 1.0, 0.0]
+const COMBAT := [100.0, 12, false, 0.0, 0, true, 1.0, 0.0, false]
 ## D3: a parked captain or stalker moved this far right of A, on its floor, is in A's sight.
 const IN_SIGHT_GAP := 150.0
 ## D3: where the stalker starts its trip into the vents: on the spawn room's floor, past A's N13 rect and over 400 px

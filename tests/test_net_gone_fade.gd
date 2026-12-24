@@ -12,8 +12,8 @@ extends SceneTree
 
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
 ## Well-formed combat own-states (Player.combat_state): alive, and at 0 HP.
-const ALIVE := [100.0, 12, false, 0.0, 0, false, 1.0, 0.0]
-const DEAD := [0.0, 12, false, 0.0, 0, false, 1.0, 0.0]
+const ALIVE := [100.0, 12, false, 0.0, 0, false, 1.0, 0.0, false]
+const DEAD := [0.0, 12, false, 0.0, 0, false, 1.0, 0.0, false]
 const PEER := 7
 const MOB := 3
 ## An extract zone for the unit level, far from every other position used here.
