@@ -324,7 +324,7 @@ func _fields() -> Dictionary:
 			if _window_left(p) > 0.0:
 				held += 1
 	return {"live": live, "held": held, "connected": raid.server.links.size(),
-			"waiting": raid._unaccepted.size() + raid._validating.size(), "accepting": not raid.raid_over}
+			"waiting": raid._validating.size(), "accepting": not raid.raid_over} # #836: not the silent ones
 
 
 ## Once a second, and at once when anything but the clock changed.

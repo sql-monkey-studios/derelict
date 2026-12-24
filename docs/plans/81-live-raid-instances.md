@@ -86,7 +86,8 @@ design.md "Raids on planets" holds the #81 wording.
   `NetLaunch.net_disabled = true` (`net_raid.gd:893, 919, 992`), after which `NetLaunch.current()` parses no flags
   (`net_launch.gd:179-180`).
 - **Every avatar spawns at `level.player_spawn`** (`NetRaid._spawn_avatar`).
-- **Capacity.** `NetRaid.MAX_PEERS := 8` is the ENet connection cap. ENet alone does not cap live avatars at 8 (a held
+- **Capacity.** `NetRaid.MAX_PEERS := 8` is the ENet connection cap (since #836 the cap on logged-in players, checked at
+  the hello; ENet has 64 slots). ENet alone does not cap live avatars at 8 (a held
   one has no slot), and a settled peer that is still connected holds a slot with no run.
 - **A placeholder join rule exists.** `RaidInstances` (`scripts/meta/raid_instances.gd`, #551) holds `CAPACITY := 6`,
   `MIN_JOIN_SECONDS := 480`, `can_join` and `pick` (the first joinable). Only `tests/test_raid_instances.gd` uses it,
@@ -179,9 +180,9 @@ distinct from `NetRaid.standalone`, which means "a real process, not the in-proc
   yet received) or linked (L6) and `ready`; it is accepting (not finishing, not retiring, not in an adoption hold);
   the requesting player id is **not in its played set** (L4); `live + seats < ROOM_CAP`, where `live` is its
   unfinished runs including held ones and `seats` counts seats and reservations; `connected + held + max(waiting,
-  seats) < NetRaid.MAX_PEERS`, where `connected` is its admitted ENet peers (live or settled), `waiting` its ENet
-  peers not admitted yet (their hello or Steam check is pending; usually the seated players themselves, so they are
-  not added to their seats), and `held` its held runs still inside the reconnect window (so neither a lingering
+  seats) < NetRaid.MAX_PEERS`, where `connected` is its admitted ENet peers (live or settled), `waiting` its peers
+  whose Steam check is pending (#836: not those that have said no hello, which take no player's place; usually the
+  seated players themselves, so they are not added to their seats), and `held` its held runs still inside the reconnect window (so neither a lingering
   settled peer nor a new joiner can take the connection slot a seated or a returning player needs); and its remaining
   clock is at least `MIN_TIME_LEFT + SEAT_TTL + STATUS_SLACK` (480 + 30 + 2 = 512 s) at the moment of seating, so a
   joiner who uses the whole seat time still enters with at least 8 minutes left even on a status report up to 1 s old.

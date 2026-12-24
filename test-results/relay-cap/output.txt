@@ -1,0 +1,106 @@
+$ godot --headless --path . -s tests/test_net_small_packets.gd
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+PASS: a packet that fits goes out unchanged
+PASS: larger packets go out in small pieces and come back whole
+PASS: a piece is at most 512 bytes
+PASS: a packet needing too many pieces is not sent
+PASS: mixed, out of order and doubled pieces still give both packets
+PASS: a late piece with a used number is not joined to an old packet
+PASS: unfinished packets are capped (16)
+PASS: malformed pieces are dropped and hold nothing
+PASS: a stranger's packets that are not a connection's first make no link
+PASS: a connection keeps its link
+PASS: a flood of first packets is capped and does not push a player out
+PASS: a flood makes few sockets (73 of 1000)
+PASS: a player silent for the 30 s ENet waits keeps the place
+PASS: a remote silent for longer gives its place to a newcomer
+PASS: A1 64 links from one address, each past its first packet, leave room for a newcomer; a player keeps its place
+PASS: A4 a household's 8 connections get through
+PASS: A4 its 17th link is refused, and it keeps the others
+PASS: A5 the addresses of one IPv6 /64 share a cap
+PASS: a connection's first packet and its resend go through
+PASS: A5 a second connection on one link does not reach ENet
+PASS: A5 nor one wrapped in pieces
+PASS: nor one too short to hold a connect id
+PASS: A5 a released link takes the next connection
+PASS: A5 one, which takes the release back
+PASS: A6 before login ENet receives at most 32768 bytes (32552)
+PASS: A6 and a new connection on the same link does not start it again
+PASS: A6 but the connection a released link takes starts afresh
+PASS: A6 once accepted, a remote sends far more than the budget
+PASS: A6 an accept for an old link does not exempt a new one on its port (32552)
+PASS: A6 fixture: a client connects
+PASS: A6 a 2 MB message before login is never delivered
+NET: could not start (Can't resolve)
+PASS: a client that cannot even start connecting reports a failed connection
+PASS: a server can be told to listen on a name
+PASS: and fails when the name has no address
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+ERROR: Couldn't open directory at path "user://test_net_harness_profiles_6143".
+   at: get_files_at (core/io/dir_access.cpp:572)
+   GDScript backtrace (most recent call first):
+       [0] known_last_rooms (res://scripts/net/profile_store.gd:83)
+       [1] start_server (res://scripts/net/net_raid.gd:322)
+       [2] start (res://tests/net_harness.gd:158)
+       [3] _raid (res://tests/test_net_small_packets.gd:470)
+       [4] _initialize (res://tests/test_net_small_packets.gd:138)
+       [5] _no_way_to_the_server (res://tests/test_net_small_packets.gd:466)
+NET: server listening on 127.0.0.1:32268 seed 4242
+PASS: server binds 127.0.0.1 on a random port
+PASS: server_relay is off on the server
+PASS: clients start
+NET: login accepted for peer 735140382 (debug)
+NET: login accepted for peer 1951474039 (debug)
+NET: joined as peer 735140382 seed 4242
+NET: joined as peer 1951474039 seed 4242
+PASS: the relay listens
+PASS: client 0 starts through the relay
+PASS: client 1 starts through the relay
+PASS: client 2 starts through the relay
+PASS: client 3 starts through the relay
+NET: login accepted for peer 1818297660 (debug)
+NET: login accepted for peer 668894097 (debug)
+NET: login accepted for peer 369277987 (debug)
+NET: joined as peer 1818297660 seed 4242
+NET: joined as peer 668894097 seed 4242
+NET: login accepted for peer 368433997 (debug)
+NET: joined as peer 369277987 seed 4242
+NET: joined as peer 368433997 seed 4242
+PASS: every client joined and got its profile
+PASS: every client keeps receiving snapshots for 4 s
+PASS: a large reliable message arrives whole
+PASS: A6 a logged-in client sends far more than 32768 bytes and stays connected
+INFO: relay passed 2112, dropped 0, largest packet 500 bytes
+PASS: no packet was over 512 bytes (largest 500)
+NET: peer 369277987 left mid-raid; its avatar stays in the raid
+PASS: a client that leaves tells the server at once
+NET: peer 1411356847 reattached to its avatar
+NET: joined as peer 369277987 seed 4242
+PASS: A6 so does one that has reattached
+PASS: a player keeps its snapshots through a flood (180 ticks of 180)
+PASS: and the server keeps getting its controls (180 of 180)
+PASS: and stays connected
+INFO: flood of 45410 packets over 3435 ms
+PASS: the server closes at once in the flood (9 ms)
+PASS: A2 a director-sized server takes a newcomer during 64 half-open connections from one address
+PASS: A2 the relay holds 16 places for that address (16)
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+ERROR: Couldn't open directory at path "user://test_net_harness_profiles_6143".
+   at: get_files_at (core/io/dir_access.cpp:572)
+   GDScript backtrace (most recent call first):
+       [0] known_last_rooms (res://scripts/net/profile_store.gd:83)
+       [1] start_server (res://scripts/net/net_raid.gd:322)
+       [2] _half_open_floods (res://tests/test_net_small_packets.gd:424)
+       [3] _service (res://tests/test_net_small_packets.gd:380)
+NET: server listening on *:25362 seed 4242
+NET: login accepted for peer 394662571 (debug)
+NET: joined as peer 394662571 seed 4242
+NET: login accepted for peer 1723956013 (debug)
+NET: joined as peer 1723956013 seed 4242
+PASS: A2 the raid server takes a newcomer during 64 half-open connections from one address
+PASS: A3 a connected player keeps its place and its snapshots during the flood
+PASS: A2 the raid server's relay holds 16 places for that address, the player's among them (16)
+PASS: the sentinel Profile.current is unchanged after the server ran
+net small packets tests: 59 checks, 0 failed
+exit 0
