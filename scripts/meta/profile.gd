@@ -129,6 +129,10 @@ signal recipes_changed
 var read_only := false
 ## A profile kept in memory only (a release-build guest on the server): save() writes nothing.
 var volatile := false
+## A raid server under a director (#800): asked before every write. Never serialized.
+var save_gate := Callable()
+## A save the gate refused: the server writes it once the gate opens.
+var dirty := false
 ## Set by resolve_abandoned_raid for the boot summary (#139): what the quit raid's death cost (the loadout and worn
 ## armor, captured before the wipe). Empty when nothing was resolved. Boot turns it into a RaidStats.
 var abandoned_loss: Array[ItemStack] = []
@@ -320,13 +324,18 @@ func save(pouch_rows: Variant = null) -> bool:
 	save_count += 1
 	if read_only:
 		return false # a client mirror never writes (#155)
+	if not save_gate.is_null() and not (save_gate.is_valid() and save_gate.call()):
+		dirty = true # deferred, not dropped (#800)
+		return false
 	if volatile:
+		dirty = false
 		return true
 	HitchLog.note("profile save")
 	var target := path if not path.is_empty() else save_path
 	var tmp := target + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
+		dirty = dirty or not save_gate.is_null() # a director instance retries a failed write too (#800)
 		return false
 	var data := to_dict()
 	if pouch_rows != null:
@@ -341,7 +350,9 @@ func save(pouch_rows: Variant = null) -> bool:
 		# keep the .tmp if the real file is gone (Windows rename deleted it): load_profile() recovers it
 		if FileAccess.file_exists(tmp) and (not wrote or FileAccess.file_exists(target)): # file_exists is false for a directory, which is left alone
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+		dirty = dirty or not save_gate.is_null()
 		return false
+	dirty = false
 	return true
 
 

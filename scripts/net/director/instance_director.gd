@@ -19,6 +19,8 @@ const ACK_TIMEOUT := 2.0
 const REQUEST_DEADLINE := 60.0
 const RETIRE_TIMEOUT := 10.0
 const END_MARGIN := 10.0
+## How long an instance may go without the director before it ends without saving (L7); tests and debug hooks shorten it.
+const ORPHAN_SEC := 60.0
 const LAUNCH_TRIES := 2
 
 
@@ -62,7 +64,7 @@ var pools := PackedStringArray()
 var min_left := float(RaidInstances.MIN_JOIN_SECONDS)
 var raid_duration := Raid.NORMAL_DURATION ## L1 ASSUMED_RAID_SEC: a starting instance's time left
 var seat_ttl := 30.0
-var orphan_sec := 60.0
+var orphan_sec := ORPHAN_SEC
 var host_lock_port := 24589
 
 var _instances := {} # id -> Instance, oldest first; a pending launch has a negative id

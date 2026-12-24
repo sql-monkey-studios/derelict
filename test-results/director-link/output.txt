@@ -1,0 +1,2122 @@
+# derelict#800 (C2): fef1206 fix(#800): the orphan end sends nothing to the peers it just disconnected
+4.6.2.stable.official.71f334935
+
+$ godot --headless --path . -s tests/test_director_link.gd
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+-- flags, reject codes, save gate, keep_open
+PASS: flags: the director link flags parse
+PASS: flags: the orphan hook is debug only
+PASS: flags: a bad link port is an error
+PASS: reject codes
+PASS: gate: a shut gate writes nothing, marks dirty
+PASS: gate: the gate comes before volatile
+PASS: gate: no tmp file
+PASS: gate: an open gate writes, clears dirty
+PASS: gate: not serialized
+PASS: latch: cached profiles are read only and nothing opens
+PASS: keep_open: off, a raid with every run over is finished
+PASS: keep_open: on, the clock goes on
+   (0.0 s)
+-- the wire
+NET: instance 1 launched pid 101 port 40323 pool derelict_a
+PASS: C2.4 a wrong secret is refused and changes nothing
+PASS: C2.4 a wrong version is refused and changes nothing
+PASS: C2.4 P5 wrong-typed seats is refused and changes nothing
+PASS: C2.4 P5 wrong-typed held is refused and changes nothing
+PASS: C2.4 P5 wrong-typed live is refused and changes nothing
+PASS: C2.4 P5 wrong-typed open is refused and changes nothing
+PASS: C2.4 P5 wrong-typed played is refused and changes nothing
+PASS: C2.4 a first message that is no hello is refused and changes nothing
+PASS: C2.4 an oversized message is refused and changes nothing
+PASS: C2.4 an oversized hello is refused and changes nothing
+PASS: C2.4 a malformed message is refused and changes nothing
+NET: instance 1 linked
+PASS: P3 welcome comes before the seat the hello caused
+NET: instance 1 linked
+PASS: P3 a late close of the replaced socket leaves the new link up
+NET: refused dev_t_a try_again
+PASS: C2.4 an oversized message on a live link changes no lock
+   (1.0 s)
+-- clocks and stalls
+PASS: C2.7b the link and seat code read no wall clock []
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: refused dev_t_a busy
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: refused dev_t_a busy
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: refused dev_t_a busy
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+PASS: C2.7b 200 random stall schedules: the gate latched before every release (199 released, 0 bad)
+   (1.1 s)
+-- admission, settle, release
+PASS: fixture: dev_t_a is written
+PASS: fixture: dev_t_b is written
+NET: instance 1 launched pid 101 port 30355 pool derelict_a
+PASS: world: one instance is launched
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: server listening on 127.0.0.1:30355 seed 4242
+PASS: server: instance 1 starts
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+PASS: C2.1 the director receives seated
+NET: refused peer 82829871 (no seat)
+NET: login failed: The raid server has no place for you. Dock again.
+PASS: C2.2 no seat (another player's seat is no seat): no_seat and nothing spawned
+PASS: C2.5c a refused hello never opens the profile
+NET: login accepted for peer 964169875 (debug)
+NET: player dev_t_a joined
+NET: joined as peer 964169875 seed 4242
+PASS: C2.1 a seated player's hello is admitted
+PASS: the instance's log lines
+NET: refused peer 13954876 (no seat)
+NET: login failed: The raid server has no place for you. Dock again.
+PASS: C2.4 a client's forged link message seats nobody
+PASS: P4 the stop file, idle exit and exit-when-empty flags are ignored
+NET: raid result EXTRACTED, extract -, 1 item lines (280 cr), 120 XP, 0 kills
+NET: refused dev_t_a try_again
+PASS: C2.1 between settled and released a request gets try_again
+NET: my result EXTRACTED, extract -, killer -
+PASS: C2.1 released within RESULT_GRACE_SEC + 1 s: the connected peer was dropped
+PASS: C2.1 seated, joined, settled, released
+PASS: C2.1 the store no longer holds the id
+NET: disconnected
+PASS: C2.1 a profile intent after released changes nothing on disk
+   (3.4 s)
+-- the open instance
+NET: instance 1 launched pid 101 port 35253 pool derelict_a
+PASS: world: one instance is launched
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: server listening on 127.0.0.1:35253 seed 4242
+PASS: server: instance 1 starts
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: login accepted for peer 1960508978 (debug)
+NET: player dev_t_a joined
+NET: joined as peer 1960508978 seed 4242
+NET: assigned dev_t_b to instance 1
+NET: raid result EXTRACTED, extract -, 0 item lines (0 cr), 50 XP, 0 kills
+NET: my result EXTRACTED, extract -, killer -
+NET: disconnected
+PASS: C2.5b every run over, B seated: the instance stays open and its clock runs
+NET: login accepted for peer 439622047 (debug)
+NET: player dev_t_b joined
+NET: joined as peer 439622047 seed 4242
+PASS: C2.5b B is admitted with the remaining clock
+NET: raid result EXTRACTED, extract -, 0 item lines (0 cr), 50 XP, 0 kills
+NET: my result EXTRACTED, extract -, killer -
+NET: disconnected
+PASS: C2.5b no run, no profile, no seat and time enough: it stays open
+NET: assigned dev_t_c to instance 1
+NET: login accepted for peer 6088016 (debug)
+NET: player dev_t_c joined
+NET: joined as peer 6088016 seed 4242
+PASS: C2.5b a newly seated C joins; a live run keeps it open
+NET: raid result EXTRACTED, extract -, 0 item lines (0 cr), 50 XP, 0 kills
+NET: my result EXTRACTED, extract -, killer -
+NET: raid finished (3 runs)
+PASS: C2.5b empty below --instance-min-left: it finishes
+PASS: C2.5c a seat after finished gets seat_refused
+   (5.5 s)
+-- seats and retire
+NET: instance 1 launched pid 101 port 36331 pool derelict_a
+PASS: world: one instance is launched
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: server listening on 127.0.0.1:36331 seed 4242
+PASS: server: instance 1 starts
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: refused peer 338608915 (no seat)
+NET: login failed: The raid server has no place for you. Dock again.
+PASS: C2.2/C2.5c an expired seat admits nobody
+NET: refused peer 918636099 (no seat)
+NET: login failed: The raid server has no place for you. Dock again.
+PASS: C2.5c unseat removes the seat and is acked
+PASS: C2.5c a seat that would expire below min left is refused
+PASS: C2.5d with a seat, retire is refused and it keeps running
+NET: raid finished (0 runs)
+PASS: C2.5d an idle instance retires with finished
+PASS: C2.5c a seat after a retire is refused
+   (2.3 s)
+-- slow logins, then a full raid
+NET: instance 1 launched pid 101 port 24948 pool derelict_a
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: server listening on 127.0.0.1:24948 seed 4242
+PASS: server: instance 1 starts
+NET: instance 1 linked
+NET: director link up
+NET: assigned steam_76561198000000000 to instance 1
+NET: assigned steam_76561198000000001 to instance 1
+NET: assigned steam_76561198000000002 to instance 1
+NET: assigned steam_76561198000000003 to instance 1
+PASS: slow client 0 starts
+PASS: slow client 1 starts
+PASS: slow client 2 starts
+PASS: slow client 3 starts
+NET: assigned dev_t_e to instance 1
+PASS: C2.2b the fifth is seated in the same instance
+NET: login accepted for peer 1101017466 (debug)
+NET: player dev_t_e joined
+NET: joined as peer 1101017466 seed 4242
+NET: login accepted for peer 1901305031 (steam)
+NET: player steam_76561198000000001 joined
+NET: login accepted for peer 1493727163 (steam)
+NET: player steam_76561198000000002 joined
+NET: login accepted for peer 2130054377 (steam)
+NET: player steam_76561198000000003 joined
+NET: login accepted for peer 1332719882 (steam)
+NET: player steam_76561198000000000 joined
+NET: joined as peer 1332719882 seed 4242
+NET: joined as peer 1901305031 seed 4242
+NET: joined as peer 1493727163 seed 4242
+NET: joined as peer 2130054377 seed 4242
+PASS: C2.2b all five join
+NET: refused peer 711655945 (the raid is full)
+NET: login failed: This raid is full. Dock again to join another.
+PASS: C2.3 8 live runs refuse full even with a seat
+   (1.9 s)
+-- the stash-full step
+PASS: fixture: dev_t_a is written
+PASS: fixture: dev_t_b is written
+NET: instance 1 launched pid 101 port 31633 pool derelict_a
+PASS: world: one instance is launched
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: server listening on 127.0.0.1:31633 seed 4242
+PASS: server: instance 1 starts
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: assigned dev_t_b to instance 1
+NET: login accepted for peer 887300600 (debug)
+NET: player dev_t_a joined
+NET: joined as peer 887300600 seed 4242
+NET: login accepted for peer 77868667 (debug)
+NET: player dev_t_b joined
+NET: joined as peer 77868667 seed 4242
+NET: raid result EXTRACTED, extract -, 1 item lines (32 cr), 58 XP, 0 kills
+NET: raid result EXTRACTED, extract -, 1 item lines (32 cr), 58 XP, 0 kills
+NET: my result EXTRACTED, extract -, killer -
+NET: my result EXTRACTED, extract -, killer -
+PASS: C2.1b past RESULT_GRACE_SEC with overflow: still connected, not released
+PASS: C2.1b the clock running out does not finish an instance with an open profile
+PASS: C2.1b a discard applies and saves
+PASS: C2.1b a keep applies and saves
+PASS: C2.1b after leave-the-rest it is dropped within RESULT_GRACE_SEC + 1 s
+PASS: C2.1b B is still choosing
+NET: disconnected
+NET: raid finished (2 runs)
+PASS: C2.1b a player who does nothing is dropped at RECONCILE_MAX_SEC
+PASS: C2.1b its file still says the choice is pending
+PASS: C2.1b and its next open leaves the overflow behind
+   (7.4 s)
+-- reconnect
+NET: instance 1 launched pid 101 port 42132 pool derelict_a
+PASS: world: one instance is launched
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: server listening on 127.0.0.1:42132 seed 4242
+PASS: server: instance 1 starts
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: login accepted for peer 1636696621 (debug)
+NET: player dev_t_a joined
+NET: joined as peer 1636696621 seed 4242
+NET: peer 1636696621 left mid-raid; its avatar stays in the raid
+PASS: C2.1c held with a window of about 120 s (120.0)
+PASS: C2.1c the status counts the held run, which keeps its slot (L3)
+PASS: C2.5d with a live run, retire is refused
+NET: peer 2102507143 reattached to its avatar
+NET: joined as peer 1636696621 seed 4242
+PASS: C2.1c the same login gets the same avatar with no seat, in a full raid
+PASS: C2.1c the director gets reattached
+NET: director link lost
+NET: peer 2102507143 left mid-raid; its avatar stays in the raid
+NET: peer 1960352656 reattached to its avatar
+NET: joined as peer 1636696621 seed 4242
+PASS: C2.1c a reconnect works during a link loss
+NET: peer 1960352656 left mid-raid; its avatar stays in the raid
+NET: refused peer 632586898 (player already had a run in this raid)
+NET: login failed: You already played this raid. Join the next one.
+PASS: C2.1c after the window the hello is refused played
+NET: instance 1 re-linked
+NET: director link re-linked
+PASS: C2.1c and the run still counts as live
+NET: raid finished (8 runs)
+PASS: C2.1 after a mid-raid disconnect the run ends KIA at the clock, then settled and released
+   (2.7 s)
+-- kick
+NET: instance 1 launched pid 101 port 42466 pool derelict_a
+PASS: world: one instance is launched
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: server listening on 127.0.0.1:42466 seed 4242
+PASS: server: instance 1 starts
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: login accepted for peer 717832340 (debug)
+NET: player dev_t_a joined
+NET: joined as peer 717832340 seed 4242
+NET: peer 717832340 left mid-raid; its avatar stays in the raid
+PASS: P2 kick disconnects and leaves the avatar held
+NET: refused peer 1788228553 (player already had a run in this raid)
+NET: login failed: You already played this raid. Join the next one.
+PASS: P2 a kicked avatar cannot be reattached
+PASS: P2 no held is sent for it
+NET: raid result KILLED IN ACTION, extract -, 3 item lines (110 cr), 0 XP, 0 kills
+NET: raid finished (1 runs)
+PASS: P2 then settled, then released
+   (0.7 s)
+-- a link loss: deferred saves
+PASS: fixture: dev_t_a is written
+PASS: fixture: dev_t_b is written
+NET: instance 1 launched pid 101 port 37699 pool derelict_a
+PASS: world: one instance is launched
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: server listening on 127.0.0.1:37699 seed 4242
+PASS: server: instance 1 starts
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: assigned dev_t_b to instance 1
+NET: login accepted for peer 666619381 (debug)
+NET: player dev_t_a joined
+NET: joined as peer 666619381 seed 4242
+NET: login accepted for peer 1015928846 (debug)
+NET: player dev_t_b joined
+NET: joined as peer 1015928846 seed 4242
+NET: director link lost
+PASS: the lost line
+NET: refused peer 1635626707 (no seat)
+NET: login failed: The raid server has no place for you. Dock again.
+PASS: C2.5 link down: new hellos are refused and the raid runs on
+PASS: P4 the pouch pass is skipped while the gate is shut, with no warning
+NET: raid result EXTRACTED, extract -, 2 item lines (340 cr), 135 XP, 0 kills
+PASS: C2.5f a run that extracts writes nothing
+PASS: C2.5f no RESULT, no settled, the profile stays open
+NET: instance 1 re-linked
+NET: director link re-linked
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_a; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+PASS: P1 while A's pouch save fails, B's banking and RESULT stay deferred
+PASS: P1 nor is any plain save written until A's pouch is
+NET: my result EXTRACTED, extract -, killer -
+PASS: P1 A's file gave the medkit up before B's banked it ([0])
+PASS: C2.5f after the re-link: saved, RESULT, settled, close, released
+PASS: P1 one medkit in two files' worth
+NET: director link lost
+NET: disconnected
+NET: raid result EXTRACTED, extract -, 1 item lines (280 cr), 120 XP, 0 kills
+PASS: C2.5f a client that leaves while its save is deferred keeps its profile open
+NET: instance 1 re-linked
+NET: director link re-linked
+PASS: C2.5f then it is saved, settled and released
+   (6.0 s)
+-- a link loss: the giver's run ends too
+PASS: fixture: dev_t_a is written
+PASS: fixture: dev_t_b is written
+NET: instance 1 launched pid 101 port 29781 pool derelict_a
+PASS: world: one instance is launched
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: server listening on 127.0.0.1:29781 seed 4242
+PASS: server: instance 1 starts
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: assigned dev_t_b to instance 1
+NET: login accepted for peer 1339846713 (debug)
+NET: player dev_t_a joined
+NET: joined as peer 1339846713 seed 4242
+NET: login accepted for peer 637715277 (debug)
+NET: player dev_t_b joined
+NET: joined as peer 637715277 seed 4242
+NET: director link lost
+NET: raid result KILLED IN ACTION, extract -, 0 item lines (0 cr), 0 XP, 0 kills
+NET: raid result EXTRACTED, extract -, 2 item lines (340 cr), 135 XP, 0 kills
+NET: instance 1 re-linked
+NET: director link re-linked
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+WARNING: NET: pouch save failed for dev_t_b; retrying
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _save_pouches (res://scripts/net/net_raid.gd:1662)
+         [1] save_deferred (res://scripts/net/net_instance.gd:164)
+         [2] _physics_process (res://scripts/net/net_raid.gd:1600)
+PASS: P1 while the settled giver's file cannot be put right, the taker stays deferred
+PASS: P1 the giver's file gave the medkit up before the taker banked it ([0])
+PASS: P1 one medkit
+   (3.0 s)
+-- the re-link
+PASS: fixture: dev_t_b is written
+NET: instance 1 launched pid 101 port 36821 pool derelict_a
+PASS: world: one instance is launched
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: server listening on 127.0.0.1:36821 seed 4242
+PASS: server: instance 1 starts
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: assigned dev_t_b to instance 1
+NET: login accepted for peer 1947077882 (debug)
+NET: player dev_t_a joined
+NET: joined as peer 1947077882 seed 4242
+NET: login accepted for peer 3396269 (debug)
+NET: player dev_t_b joined
+NET: joined as peer 3396269 seed 4242
+NET: raid result EXTRACTED, extract -, 1 item lines (32 cr), 58 XP, 0 kills
+NET: my result EXTRACTED, extract -, killer -
+NET: assigned dev_t_c to instance 1
+NET: director link lost
+NET: peer 1947077882 left mid-raid; its avatar stays in the raid
+NET: instance 1 re-linked
+PASS: C2.5 events after the hello and before the welcome arrive in order
+PASS: C2.5 the hello carries played, live, open and seat ids
+NET: director link re-linked
+PASS: the re-linked line
+NET: returned dev_t_a to instance 1
+PASS: C2.5 the held player is returned to this instance
+NET: peer 1138173500 reattached to its avatar
+NET: joined as peer 1947077882 seed 4242
+PASS: C2.5 and can go back in
+NET: refused dev_t_c try_again
+PASS: C2.5 the seated player's lock stands
+NET: instance 2 launched pid 102 port 36822 pool derelict_a
+PASS: C2.5 B's lock was freed by released, and its played set sends it to a new instance
+NET: peer 1138173500 left mid-raid; its avatar stays in the raid
+NET: director link lost
+NET: instance 1 re-linked
+PASS: C2.5 the hello carries held ids with their window
+   (4.7 s)
+-- heartbeat
+NET: instance 1 launched pid 101 port 21270 pool derelict_a
+PASS: world: one instance is launched
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: server listening on 127.0.0.1:21270 seed 4242
+PASS: server: instance 1 starts
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+PASS: C2.5e a stalled director: lost 3 s after the last echoed status (2.7)
+PASS: C2.5e and it retries
+NET: instance 1 linked
+NET: director link re-linked
+NET: instance 2 launched pid 102 port 21271 pool derelict_a
+PASS: C2.5e a stopped status: the director declares the loss and closes its socket
+NET: director link lost
+NET: instance 1 re-linked
+NET: director link re-linked
+   (11.8 s)
+-- a director restart
+NET: instance 1 launched pid 101 port 32847 pool derelict_a
+PASS: world: one instance is launched
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: server listening on 127.0.0.1:32847 seed 4242
+PASS: server: instance 1 starts
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: assigned dev_t_b to instance 1
+NET: login accepted for peer 842107103 (debug)
+NET: player dev_t_a joined
+NET: joined as peer 842107103 seed 4242
+NET: login accepted for peer 227268807 (debug)
+NET: player dev_t_b joined
+NET: joined as peer 227268807 seed 4242
+NET: raid result EXTRACTED, extract -, 0 item lines (0 cr), 50 XP, 0 kills
+NET: my result EXTRACTED, extract -, killer -
+NET: disconnected
+NET: director link lost
+PASS: C2.6 the director is gone
+NET: instance 1 re-linked
+NET: director link re-linked
+PASS: C2.6 it re-links within 2 s
+NET: refused dev_t_a in_raid
+PASS: C2.6 a live player's request gets in_raid
+NET: assigned dev_t_c to instance 1
+PASS: C2.6 a new player is seated in the adopted instance (ready and clock came with the hello)
+NET: login accepted for peer 967614015 (debug)
+NET: player dev_t_c joined
+NET: joined as peer 967614015 seed 4242
+PASS: C2.6 and joins it
+NET: instance 2 launched pid 101 port 41814 pool derelict_a
+PASS: C2.6 the played set came over: B gets a new instance
+   (3.5 s)
+-- a dropped instance
+NET: instance 1 launched pid 101 port 33469 pool derelict_a
+PASS: world: one instance is launched
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: server listening on 127.0.0.1:33469 seed 4242
+PASS: server: instance 1 starts
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: director link lost
+NET: instance 1 exited code 0
+PASS: C2.6b fixture: the director gave the instance up
+PASS: C2.6b its later re-link hello is refused
+NET: director link lost for 8 s; ending without saving
+NET: exiting with code 3
+PASS: C2.6b and it reaches its orphan end
+   (8.1 s)
+-- the orphan end
+PASS: fixture: dev_t_a is written
+PASS: fixture: dev_t_b is written
+PASS: fixture: dev_t_c is written
+NET: instance 1 launched pid 101 port 24042 pool derelict_a
+PASS: world: one instance is launched
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: server listening on 127.0.0.1:24042 seed 4242
+PASS: server: instance 1 starts
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: assigned dev_t_b to instance 1
+NET: assigned dev_t_c to instance 1
+NET: login accepted for peer 1985364253 (debug)
+NET: player dev_t_a joined
+NET: joined as peer 1985364253 seed 4242
+NET: login accepted for peer 992327948 (debug)
+NET: player dev_t_b joined
+NET: joined as peer 992327948 seed 4242
+NET: login accepted for peer 538187572 (debug)
+NET: player dev_t_c joined
+NET: joined as peer 538187572 seed 4242
+NET: raid result EXTRACTED, extract -, 1 item lines (32 cr), 58 XP, 0 kills
+NET: my result EXTRACTED, extract -, killer -
+PASS: C2.7 fixture: A's file carries the raid-started mark
+NET: director link lost
+NET: director link lost for 3 s; ending without saving
+NET: exiting with code 3
+PASS: C2.7 the orphan lines and the end signal
+NET: raid result EXTRACTED, extract -, 1 item lines (280 cr), 120 XP, 0 kills
+PASS: C2.7 every save returns false
+PASS: C2.7 extract, pay_smuggler and an intent leave the files' bytes and times unchanged
+PASS: C2.7 nothing opens
+PASS: C2.5f when the gate latches no RESULT is ever sent
+NET: peer 538187572 left mid-raid; its avatar stays in the raid
+NET: refused peer 75722399 (the director link is gone for good)
+NET: login failed: The raid server has no place for you. Dock again.
+PASS: C2.1c a reconnect is refused once the gate is latched
+WARNING: NET: could not restore the profile of dev_t_c
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] void_raid (res://scripts/net/net_raid.gd:1087)
+         [1] test_orphan_save_paths (res://tests/test_director_link.gd:1052)
+         [2] _join (res://tests/test_director_link.gd:1298)
+         [3] wait (res://tests/net_harness.gd:130)
+NET: raid voided; stopping
+PASS: P4 void_raid writes nothing past the gate, the held raider's restore included
+   (5.1 s)
+-- stalls and re-links
+PASS: fixture: dev_t_a is written
+NET: instance 1 launched pid 101 port 20721 pool derelict_a
+PASS: world: one instance is launched
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: server listening on 127.0.0.1:20721 seed 4242
+PASS: server: instance 1 starts
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: login accepted for peer 503840139 (debug)
+NET: player dev_t_a joined
+NET: joined as peer 503840139 seed 4242
+NET: raid result EXTRACTED, extract -, 1 item lines (280 cr), 120 XP, 0 kills
+PASS: C2.7 a stall: the save itself finds the gate latched, before any link code runs
+PASS: fixture: dev_t_a is written
+NET: instance 1 launched pid 101 port 40884 pool derelict_a
+PASS: world: one instance is launched
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: server listening on 127.0.0.1:40884 seed 4242
+PASS: server: instance 1 starts
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: login accepted for peer 1385275575 (debug)
+NET: player dev_t_a joined
+NET: joined as peer 1385275575 seed 4242
+PASS: C2.7 fixture: pings are waiting in the buffer
+NET: director link lost
+PASS: C2.7 buffered pings echo old numbers: the age stays past the stall (3.4)
+NET: director link lost for 3 s; ending without saving
+NET: exiting with code 3
+NET: raid result EXTRACTED, extract -, 1 item lines (280 cr), 120 XP, 0 kills
+PASS: C2.7 the gate stays latched and a settle does not save
+PASS: fixture: dev_t_a is written
+NET: instance 1 launched pid 101 port 35895 pool derelict_a
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: server listening on 127.0.0.1:35895 seed 4242
+PASS: server: instance 1 starts
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+PASS: C2.7c a late first link stays linked for 10 s more
+NET: director link lost
+NET: instance 1 re-linked
+NET: director link re-linked
+PASS: C2.7c a re-link after a gap stays linked for 10 s more
+NET: refused dev_t_a try_again
+NET: login accepted for peer 1134144021 (debug)
+NET: player dev_t_a joined
+NET: joined as peer 1134144021 seed 4242
+NET: director link lost
+NET: instance 1 re-linked
+PASS: C2.7c fixture: a welcome is waiting in the buffer
+NET: director link lost for 60 s; ending without saving
+NET: exiting with code 3
+NET: raid result EXTRACTED, extract -, 1 item lines (280 cr), 120 XP, 0 kills
+PASS: C2.7c a welcome read after a stall past ORPHAN_SEC leaves the gate latched: no save
+   (8.4 s)
+-- real processes
+NET: instance 1 launched pid 48053 port 21198 pool derelict_a
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: server listening on 127.0.0.1:21198 seed 805961717
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_r to instance 1
+PASS: P7 the child's flags and log file
+PASS: C2.8 the secret is not on the command line
+PASS: C2.5d a real instance with a seat keeps running
+NET: raid finished (0 runs)
+NET: instance 1 exited code 0
+PASS: C2.5d an idle real instance: finished, the line, exit 0, not 75 (P4) (0)
+PASS: the real instance's link line
+NET: instance 2 launched pid 48271 port 21199 pool derelict_a
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: server listening on 127.0.0.1:21199 seed 2147085682
+NET: instance 2 linked
+NET: director link up
+NET: assigned dev_t_c43282 to instance 2
+NET: login accepted for peer 1384216828 (debug)
+NET: player dev_t_c43282 joined
+NET: joined as peer 1384216828 seed 2147085682
+NET: director link lost
+NET: director link lost for 3 s; ending without saving
+NET: exiting with code 3
+NET: disconnected
+NET: instance 2 exited code 3
+PASS: C2.7 the orphaned real instance exits 3 (3)
+PASS: C2.7 and prints the orphan lines
+PASS: C2.7 the profile file is unchanged and still carries the raid-started mark
+   (13.4 s)
+PASS: C2.8 fixture: there is a secret
+PASS: C2.8 the secret is in no log line (1696 lines)
+PASS: C2.8 nor in any outbox payload
+PASS: C2.8 nor in any registry or instance log file
+director link tests: 191 checks, 0 failed
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+     at: cleanup (core/object/object.cpp:2641)
+ERROR: 7 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:810)
+[exit 0]
+
+## C2.9 and P8: byte-identical to b94069a, then run
+$ git diff --exit-code b94069a -- tests/test_net.gd tests/test_net_reconnect.gd tests/test_net_raid_rules.gd tests/test_net_auth.gd tests/test_net_profile.gd tests/test_net_pouch_save.gd tests/test_net_playtest.gd tests/test_net_server_flags.gd tests/test_director.gd
+[exit 0]
+
+$ godot --headless --path . -s tests/test_net.gd
+net tests: 136 checks, 0 failed
+[exit 0]
+
+$ godot --headless --path . -s tests/test_net_reconnect.gd
+net reconnect tests: 42 checks, 0 failed
+[exit 0]
+
+$ godot --headless --path . -s tests/test_net_raid_rules.gd
+net raid rules tests: 114 checks, 0 failed
+[exit 0]
+
+$ godot --headless --path . -s tests/test_net_auth.gd
+net auth tests: 112 checks, 0 failed
+[exit 0]
+
+$ godot --headless --path . -s tests/test_net_profile.gd
+net profile tests: 99 checks, 0 failed
+[exit 0]
+
+$ godot --headless --path . -s tests/test_net_pouch_save.gd
+net pouch save tests: 30 checks, 0 failed
+[exit 0]
+
+$ godot --headless --path . -s tests/test_net_playtest.gd
+net playtest tests: 20 checks, 0 failed
+[exit 0]
+
+$ godot --headless --path . -s tests/test_net_server_flags.gd
+net server flag tests: 35 checks, 0 failed
+[exit 0]
+
+$ godot --headless --path . -s tests/test_director.gd
+director tests: 261 checks, 0 failed
+[exit 0]
+
+## flake hunt
+$ bash tests/flake_hunt.sh director_link 10 1
+director_link: 0/10 failed
+[exit 0]
+

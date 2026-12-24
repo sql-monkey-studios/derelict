@@ -1635,7 +1635,8 @@ ids that have had a run in an instance), **orphan end** (an instance that lost i
 without saving), **starting instance** (launched, not yet `ready`; it takes reservations), **reservation** (a room slot
 the director holds on a starting instance for a waiting request), **retire** (the director asking an idle instance to
 finish normally to free a capacity slot), **idle instance** (linked, no live run, no open profile, no seat or
-reservation), **unlinked server** (a `--server` started without `--director-link`, as every server is today).
+reservation), **unlinked server** (a `--server` started without `--director-link`), **director-mode instance** (one
+started with it), **save gate** (what a director-mode instance asks before every profile write).
 
 - **N1 Transport.** Godot high-level multiplayer: `SceneMultiplayer` over `ENetMultiplayerPeer` (UDP). The server is
   peer 1 and the authority of every gameplay node. `server_relay` is off on every peer: clients never talk to each
@@ -2575,7 +2576,7 @@ reservation), **unlinked server** (a `--server` started without `--director-link
     settled, the server prints `NET: raid finished` and emits `NetRaid.raid_finished`, once. A real `--server`
     process (`standalone`) then waits `RESULT_GRACE_SEC` (1 s) so each `RESULT` arrives first, disconnects its peers,
     and quits with exit 0 0.3 s later: one raid per process. The in-process harness (`standalone` false) neither
-    disconnects nor quits.
+    disconnects nor quits. A director-mode instance ends differently (#800, "Director-mode admission" below).
   - **Debug hook.** `--net-raid-duration <s>` (`NetLaunch`, read only in a debug build) sets the raid's length instead
     of `Raid.duration_for`; the real clock still runs and still ends the raid. A test sets the same through
     `NetRaid.test_raid_duration` (the harness's `raid_duration`), also read only in a debug build.
@@ -2703,7 +2704,7 @@ server derives the player id; a client never names one.
 - **Failure.** A refused peer is sent one reliable reject packet (magic `0x52` plus a short code: `bad_hello`, `version`,
   `token`, `timeout`, `dev_disabled`, `bad_name`, `invalid_ticket`, `unavailable`, `in_use`; since #268 F2 `played` and
   `raid_over`: "One run per player per raid"; `played` is also a held avatar's refusal past its reconnect window or after
-  its death, #363) and disconnected 0.3 s later
+  its death, #363; since #800 `no_seat` and `full`, from a director-mode server) and disconnected 0.3 s later
   so the code arrives first. The client turns the code into a message (`NetAuth.message_for`), logs `NET: login failed:
   ...`, and a windowed client shows the `LoginFailed` screen with that message and a Back to title button (Boot, with the
   net flags ignored for the rest of the run). The screen has a title, never a bare "Login failed" (#821: "Could not join"
@@ -2716,9 +2717,9 @@ server derives the player id; a client never names one.
 ### Raid instance director (#799, plan 81 C1)
 
 Decided with `docs/plans/81-live-raid-instances.md` (L1-L5, L7). **Built:** the director's logic only
-(`scripts/net/director/`, `tests/test_director.gd`), with link and front-door messages as method calls. **Planned:**
-the instance link and director-mode admission (C2), the `--director` front door and client join (C3), late-joiner mobs
-(C4). Nothing a player runs uses the director yet.
+(`scripts/net/director/`, `tests/test_director.gd`), and since C2 the instance link and director-mode admission
+(below). **Planned:** the `--director` front door and client join (C3), late-joiner mobs (C4). Nothing a player runs
+starts a director yet.
 
 - **Process model.** One raid per process (N8). The director launches `--server` children on its own host through
   `InstanceLauncher` (`LocalProcessLauncher` today; one server for now, D20). Ports 24601-24640, at most 4 instances
@@ -2754,6 +2755,50 @@ the instance link and director-mode admission (C2), the `--director` front door 
   unreadable registry, or a missing one beside `link_secret`, holds the whole window. The link secret is 32 random
   bytes in `link_secret` (owner-only, written whole, replaced when damaged; without it the director does not start),
   never logged, never on a command line, never sent to a client.
+
+### Director-mode admission (#800, plan 81 C2)
+
+Decided with `docs/plans/81-live-raid-instances.md` (L4-L7, L12) and the #800 execution plan (P1-P7). **Built:** the
+link (`scripts/net/director/director_link.gd`, `scripts/net/director/instance_link.gd`), a raid server's side of it
+(`scripts/net/net_instance.gd`), `tests/test_director_link.gd`. An unlinked server admits, saves and ends as before.
+
+- **Launch.** `--server --director-link <port> --instance-id <n> --instance-pool <derelict id> --instance-min-left <s>`;
+  the port is the director's link port itself. `LocalProcessLauncher` adds them and `--log-file
+  <director dir>/logs/instance_<n>.log`. The link secret reaches a child only in the environment
+  (`DERELICT_LINK_SECRET`). `--director-orphan-sec` is a debug hook. The stop file, idle exit, exit-when-empty and
+  restart-when-done flags are ignored: the rules below alone end a director-mode instance.
+- **Link.** TCP on 127.0.0.1, a u32 length and one JSON object with a `type`, at most 4 KB (the `hello` 64 KB),
+  versioned by `DirectorLink.VERSION`. The `hello` carries the secret, the status and the played, live, held, open and
+  seat ids; the director checks every field's type before it reads any, answers `welcome` first and then whatever that
+  hello caused, and a newer accepted hello replaces the older socket. A `status` goes once a second and on every change
+  and is answered by `ping`. Either side declares a loss after 3 s of silence and closes; the instance retries every
+  2 s. Log lines: `NET: director link up` / `lost` / `re-linked`.
+- **Admission.** A first join needs the link up and an unexpired seat for that player id (`no_seat`), and fewer than 8
+  live runs (`full`). The check runs after the login, the session, played and raid-over checks and before the profile
+  is opened, so a refused hello touches no file. It logs `NET: player <id> joined`. A held avatar is taken back with no
+  seat, also while the link is down, but not once the gate has latched. A `seat` is refused (`seat_refused`) after the
+  raid has finished or retired, or when the clock is under `--instance-min-left` plus the seat's time.
+- **Settled peers.** A settled peer still connected is dropped `RESULT_GRACE_SEC` after its `RESULT`; with a full stash
+  (#689) `RESULT_GRACE_SEC` after nothing is pending, and at most 180 s after its `RESULT`. `released` follows the
+  profile's close. A server's own disconnect emits no signal, so the server runs its disconnect handling itself.
+- **Kick.** `kick` disconnects the player for good: a live avatar stays until its result, cannot be reattached
+  (`played`) and is not reported `held`.
+- **Open instance.** `Raid.keep_open` keeps the clock running with no live run. The instance finishes (`finished`,
+  `NET: raid finished`, exit 0) once it has no live run, no open profile and no unexpired seat, and its clock is under
+  `--instance-min-left` or has run out; or at once on `retire` when it has none of the three (else `retire_refused`).
+- **Save gate.** Every profile a director-mode instance opens asks `Profile.save_gate` before writing. It is shut until
+  a fresh `welcome`, shut from a declared loss, and latched once the orphan age reaches `ORPHAN_SEC` (60 s): the time
+  since the instance SENT the newest message the director has echoed, on its own monotonic clock, so buffered replies
+  and wall-clock changes cannot make a stalled instance look linked. The gate checks that age on every call.
+- **Deferred saves.** A save the gate refuses marks the profile dirty. Its `RESULT`, `settled`, close and `released`
+  wait, also when the peer leaves. The pouch pass (#806) is skipped while the gate is shut. When it opens, nothing else
+  is written until that pass has put every file's pouch right, losers first, a run whose result is waiting included
+  (its in-raid record with the pouch it has); a failed one keeps everything after it waiting and is retried. So a crash
+  at any point leaves a handed-over pouch item in one file at most. `void_raid` obeys the gate too.
+- **Orphan end.** At the latch every open profile turns read only and nothing else opens; the server prints `NET:
+  director link lost for 60 s; ending without saving` and `NET: exiting with code 3`, disconnects everyone and exits 3
+  (the harness gets `NetRaid.orphaned`). Unsaved runs keep the raid-started mark, so the next login settles them as
+  deaths.
 
 ### Join online (#821)
 
