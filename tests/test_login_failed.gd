@@ -20,6 +20,7 @@ func _initialize() -> void:
 	await test_layout_fits()
 	await test_back_to_title_wiring()
 	await test_releases_mouse()
+	await test_join_again()
 	NetLaunch.login_error = saved_error
 	MouseCapture.captured = saved_captured
 	Input.mouse_mode = saved_mode
@@ -58,7 +59,7 @@ func test_builds_ui() -> void:
 	var s := await spawn()
 	var labels := labels_of(s)
 	check(labels.size() == 2, "two labels (title and message)")
-	check(labels.size() > 0 and labels[0].text == "Login failed", "title reads Login failed")
+	check(labels.size() > 0 and labels[0].text == "Could not join", "the default title is plain, never \"Login failed\"")
 	var buttons := s.find_children("*", "Button", true, false)
 	check(buttons.size() == 1 and buttons[0].text == "Back to title", "one Back to title button")
 	check(s.get("_message") is Label and s.get("_button") is Button, "message and button members are set")
@@ -100,6 +101,29 @@ func test_back_to_title_wiring() -> void:
 	check(LoginFailed.BOOT_SCENE == "res://scenes/boot.tscn", "BOOT_SCENE is the boot scene")
 	check(ResourceLoader.exists(LoginFailed.BOOT_SCENE), "boot scene exists")
 	check(s._button.pressed.is_connected(s.back_to_title), "button pressed is connected to back_to_title")
+	s.queue_free()
+	await process_frame
+
+
+## #821: after a playtest join the screen has the given title and Join again, focused, to the join screen.
+func test_join_again() -> void:
+	NetLaunch.login_title = "Connection lost"
+	NetLaunch.login_error = "The connection to the server was lost."
+	NetLaunch.rejoin = true
+	PlaytestJoin.rejoin = false
+	var s := await spawn()
+	check(labels_of(s)[0].text == "Connection lost", "the title is the session's")
+	var buttons := s.find_children("*", "Button", true, false)
+	check(buttons.size() == 2 and buttons[0].text == "Join again" and buttons[0].has_focus(), "Join again comes first, focused")
+	var went: Array = []
+	s.scene_changer = func(path: String) -> void: went.append(path)
+	buttons[0].pressed.emit()
+	check(went == [PlaytestJoin.SCENE] and PlaytestJoin.rejoin, "it goes to the join screen, which waits before probing")
+	s.back_to_title()
+	check(went.size() == 2 and went[1] == LoginFailed.BOOT_SCENE, "Back to title still works")
+	PlaytestJoin.rejoin = false
+	NetLaunch.rejoin = false
+	NetLaunch.login_title = ""
 	s.queue_free()
 	await process_frame
 

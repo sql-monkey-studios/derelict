@@ -142,6 +142,10 @@ var _stop_poll := 0.0
 var voided := false
 ## The exit code last asked for (-1 = none). A harness server (standalone false) records it and does not quit.
 var requested_exit := -1
+## Client (#821): false in a release build. Tests set it false to run a release client's rules.
+var debug_build := OS.is_debug_build()
+## Client (#821): the "Starting the server..." layer of a playtest join, until raid_info arrives.
+var _starting: CanvasLayer
 ## Client (#772): a dev join is waiting for its server; the connect timeout has not started.
 var _awaiting_dev_server := false
 ## Client (#772): DevServer.pid before this join looked for a server; a different pid later means this join started it.
@@ -236,18 +240,15 @@ func _ready() -> void:
 	elif mode == NetLaunch.Mode.CLIENT:
 		if OS.is_debug_build() and config.get("dev_server", false): # #772: a dev join starts the server if none answers
 			_awaiting_dev_server = true
-			var waiting := CanvasLayer.new() # screen space, as the HUD is
-			var text := Label.new()
-			text.text = "Starting local server..."
-			text.position = Vector2(16, 16)
-			waiting.add_child(text)
-			add_child(waiting)
+			var waiting := _waiting_layer("Starting local server...")
 			_dev_pid_before = DevServer.pid
 			await DevServer.ensure(get_tree(), config.port, self)
 			if not is_inside_tree():
 				return
 			waiting.queue_free()
 			_awaiting_dev_server = false
+		if _is_playtest():
+			_starting = _waiting_layer(PlaytestScreen.STARTING)
 		err = start_client(config.host, config.port)
 	if err != OK:
 		if login_error.is_empty(): # a missing login credential is reported (and handled) by _login_failed instead
@@ -256,6 +257,17 @@ func _ready() -> void:
 				_connection_failed.call_deferred() # no network, or no such host: say so and go back to the title
 			else:
 				_quit(1)
+
+
+## A line of text on its own screen-space layer (as the HUD is), for a client with nothing else to draw yet.
+func _waiting_layer(line: String) -> CanvasLayer:
+	var layer := CanvasLayer.new()
+	var text := Label.new()
+	text.text = line
+	text.position = Vector2(16, 16)
+	layer.add_child(text)
+	add_child(layer)
+	return layer
 
 
 func _mp() -> SceneMultiplayer:
@@ -875,7 +887,7 @@ func _connection_failed() -> void:
 	if not login_error.is_empty():
 		return
 	print("NET: connection failed")
-	_fail_to_title("Could not connect to the server.", 1)
+	_fail_to_title("Could not connect to the server.", 1, PlaytestJoin.TITLE_NO_JOIN)
 
 
 func _server_disconnected() -> void:
@@ -886,7 +898,7 @@ func _server_disconnected() -> void:
 	if summary != null:
 		summary.connection_lost() # the result screen is up: stay on it until Continue, with no stash-full step (#787)
 		return
-	_fail_to_title("The connection to the server was lost.", 0)
+	_fail_to_title("The connection to the server was lost.", 0, PlaytestJoin.TITLE_LOST)
 
 
 func _process(delta: float) -> void:
@@ -977,12 +989,28 @@ func void_raid() -> void:
 	_disconnect_and_quit(0)
 
 
-## The login credential for the hello: `--dev-login <name>` (debug builds only) as [KIND_DEV, name bytes], else the Steam
-## auth ticket as [KIND_STEAM, ticket]; empty when neither exists (Steam not running). A release build never sends a dev
-## login, whatever the flags say.
+## Client (#821): a session the player started with "Join online". Only PlaytestJoin.config marks one, in-game.
+func _is_playtest() -> bool:
+	return bool(config.get("playtest", false))
+
+
+## Client (#821): whether the debug login and token are sent: a debug build, or a playtest session. The server alone
+## decides whether to accept them (a release server never does).
+func sends_debug_login() -> bool:
+	return debug_build or _is_playtest()
+
+
+## The token this client sends and expects back ("" when it sends none).
+func _client_token() -> String:
+	return str(config.get("token", "")) if sends_debug_login() else ""
+
+
+## The login credential for the hello: the dev login (sends_debug_login) as [KIND_DEV, name bytes], else the Steam
+## auth ticket as [KIND_STEAM, ticket]; empty when neither exists (Steam not running). A release build sends a dev
+## login only for a playtest session, whatever the flags say.
 func _login_credential() -> Array:
 	var dev := str(config.get("dev_login", ""))
-	if OS.is_debug_build() and not dev.is_empty():
+	if sends_debug_login() and not dev.is_empty():
 		return [NetAuth.KIND_DEV, dev.to_utf8_buffer()]
 	var ticket: PackedByteArray = ticket_provider.call() if ticket_provider.is_valid() else SteamTicket.fetch()
 	if ticket.is_empty() or ticket.size() > NetAuth.MAX_TICKET_BYTES:
@@ -991,8 +1019,7 @@ func _login_credential() -> Array:
 
 
 func _send_hello() -> void:
-	var token: String = config.get("token", "") if OS.is_debug_build() else ""
-	_mp().send_bytes(encode_hello(hello_version, token, int(_credential[0]), _credential[1]), 1,
+	_mp().send_bytes(encode_hello(hello_version, _client_token(), int(_credential[0]), _credential[1]), 1,
 		MultiplayerPeer.TRANSFER_MODE_RELIABLE, 0)
 
 
@@ -1006,15 +1033,23 @@ func _on_server_packet(_id: int, bytes: PackedByteArray) -> void:
 
 ## Client: the server could not be reached or was lost. A client with a display (a dev join from the menu) says why and goes
 ## back to the title route as _login_failed does, rather than quitting the game; a headless client just exits with `code`.
-func _fail_to_title(message: String, code: int) -> void:
-	if not standalone or DisplayServer.get_name() == "headless":
+## A playtest session (#821) always goes to the failure screen.
+func _fail_to_title(message: String, code: int, title: String) -> void:
+	if not _is_playtest() and (not standalone or DisplayServer.get_name() == "headless"):
 		_quit(code)
 		return
+	_show_failure(title, message)
+
+
+## Client: close the link and open the failure screen with `title` and `message` (with Join again after a playtest).
+func _show_failure(title: String, message: String) -> void:
 	if multiplayer.multiplayer_peer != null:
 		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer = null
 	NetLaunch.net_disabled = true
+	NetLaunch.login_title = title
 	NetLaunch.login_error = message
+	NetLaunch.rejoin = _is_playtest()
 	_change_scene(LOGIN_FAILED_SCENE)
 
 
@@ -1027,21 +1062,23 @@ func _change_scene(path: String) -> void:
 
 
 ## Client: the login did not work. Say why and go back to the title (single-player) route; a headless client just exits.
+## A playtest session (#821) says it in the player's words, and a refused code is asked for again.
 func _login_failed(code: String) -> void:
-	var message := NetAuth.message_for(code)
+	var message := PlaytestJoin.reject_message(code) if _is_playtest() else NetAuth.message_for(code)
 	print("NET: login failed: %s" % message)
 	login_failed.emit(code)
 	if multiplayer.multiplayer_peer != null:
 		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer = null
-	if not standalone:
-		return
-	if DisplayServer.get_name() == "headless":
-		_quit(1)
-		return
-	NetLaunch.net_disabled = true
-	NetLaunch.login_error = message
-	_change_scene(LOGIN_FAILED_SCENE)
+	if _is_playtest():
+		PlaytestJoin.ask_again = code == "token"
+	else:
+		if not standalone:
+			return
+		if DisplayServer.get_name() == "headless":
+			_quit(1)
+			return
+	_show_failure(PlaytestJoin.reject_title(code), message)
 
 
 ## Client: send a profile intent (NetIntent.sell / move / buy) to the server. Never a profile, credits, items or XP.
@@ -1092,6 +1129,8 @@ func _on_result_received(stats: RaidStats) -> void:
 	add_child(summary)
 	summary.setup(stats)
 	summary.continued.connect(leave_to_menu)
+	if _is_playtest():
+		summary.add_join_again(join_again)
 	_wire_reconcile() # #689: the server's overflow, if any, opens the reconcile step; the choices go back as intents
 
 
@@ -1119,6 +1158,17 @@ func leave_to_menu() -> void:
 	NetLaunch.net_disabled = true # Boot then ignores the net flags and starts single-player (the title route)
 	NetLaunch.login_error = ""
 	_change_scene(MENU_SCENE)
+
+
+## Client (#821): the result screen's Join again. Leaves this raid and opens the join screen, which waits a moment
+## before it probes (the server may be starting a fresh raid).
+func join_again() -> void:
+	if multiplayer.multiplayer_peer != null:
+		multiplayer.multiplayer_peer.close()
+		multiplayer.multiplayer_peer = null
+	NetLaunch.net_disabled = true
+	PlaytestJoin.rejoin = true
+	_change_scene(PlaytestJoin.SCENE)
 
 
 ## Client: keep the server's profile as a read-only mirror. A malformed one disconnects, like a malformed snapshot.
@@ -1171,16 +1221,19 @@ func _on_raid_info(info: Variant) -> void:
 		_refuse("NET: malformed raid_info")
 		return
 	if int(info[0]) != PROTOCOL_VERSION:
-		_refuse("NET: protocol mismatch")
+		_refuse("NET: protocol mismatch", PlaytestJoin.OTHER_VERSION)
 		return
-	var token: String = config.get("token", "") if OS.is_debug_build() else ""
+	var token := _client_token()
 	if not token.is_empty() and str(info[5]) != token:
-		_refuse("NET: token mismatch")
+		_refuse("NET: token mismatch", PlaytestJoin.WRONG_CODE, PlaytestJoin.TITLE_WRONG_CODE)
 		return
 	_build_level(int(info[1]), PackedStringArray(info[7]))
 	if PackedStringArray(info[4]) != level.room_ids:
-		_refuse("NET: map mismatch")
+		_refuse("NET: map mismatch", PlaytestJoin.OTHER_MAP)
 		return
+	if _starting != null:
+		_starting.queue_free()
+		_starting = null
 	_spawn_doors()
 	_build_client_zones()
 	my_id = int(info[2])
@@ -1320,8 +1373,15 @@ func build_presentation() -> void:
 	add_child(pause_menu)
 
 
-func _refuse(msg: String) -> void:
+## Client: the server sent something this game cannot go on from. A playtest session (#821, a checkout that differs
+## from the server) says so on the failure screen; any other client quits.
+func _refuse(msg: String, shown := PlaytestJoin.UNREADABLE, title := PlaytestJoin.TITLE_VERSIONS) -> void:
 	print(msg)
+	if _is_playtest():
+		if login_error.is_empty(): # the first refusal is the one shown
+			login_error = "refused"
+			_show_failure(title, shown)
+		return
 	if multiplayer.multiplayer_peer != null:
 		multiplayer.multiplayer_peer.close()
 	_quit(1)

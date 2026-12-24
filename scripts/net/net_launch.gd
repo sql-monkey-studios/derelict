@@ -29,6 +29,9 @@ const DEBUG_SWITCHES := ["--net-autopilot-hunt", "--net-mob-ignore-peers", "--ne
 static var net_disabled := false
 ## The message the login-failed screen shows (#156).
 static var login_error := ""
+## #821: its title ("" = the default), and whether it offers Join again (the failed session was a playtest join).
+static var login_title := ""
+static var rejoin := false
 ## One-shot hand-off (#269): the CLIENT config a debug build's "join dev server" action set; the NetRaid that starts takes it
 ## through current(), which clears it.
 static var pending := {}

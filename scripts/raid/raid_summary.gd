@@ -17,6 +17,9 @@ const LOST_IN_FLIGHT := ("Connection to the server was lost. Your last keep or d
 		+ "what did not fit and was not kept is left behind.")
 
 var continue_button: Button
+## Join again (#821), only on a playtest session's result (add_join_again); J or pad X press it.
+var join_again_button: Button
+var _join_again := Callable()
 ## The text column (title and body lines); tests measure it against the Continue button.
 var box: VBoxContainer
 ## The key/pad hint under Continue; re-worded when the active device changes (#344).
@@ -81,6 +84,27 @@ func setup(stats: RaidStats) -> void:
 	InputDevice.hub.device_changed.connect(_apply_device)
 
 
+## A playtest result (#821): Join again beside Continue. Off, like Continue, while the reconcile step is open.
+func add_join_again(cb: Callable) -> void:
+	_join_again = cb
+	join_again_button = Button.new()
+	join_again_button.text = "Join again"
+	join_again_button.add_theme_font_size_override("font_size", FONT)
+	join_again_button.position = Vector2(368, 312)
+	join_again_button.size = Vector2(96, 20)
+	join_again_button.focus_mode = Control.FOCUS_NONE # keys and pad are handled here, as Continue's
+	join_again_button.pressed.connect(join_again)
+	add_child(join_again_button)
+	hint.text = _hint_text()
+
+
+func join_again() -> void:
+	if _done or reconcile != null or join_again_button == null:
+		return
+	_done = true
+	_join_again.call()
+
+
 ## The guided raid's closing line (#692): the tutorial is over and what comes next. Main adds it once, after the guided raid.
 func add_tutorial_over_line() -> void:
 	box.add_child(_label("", FONT, GREEN))
@@ -97,7 +121,10 @@ func _apply_device(_device: int) -> void:
 
 func _hint_text() -> String:
 	if reconcile == null:
-		return InputGlyphs.fill("{continue}")
+		var text := InputGlyphs.fill("{continue}")
+		if join_again_button != null:
+			text += "   %s: join again" % ("X" if InputDevice.is_pad() else "J")
+		return text
 	if InputDevice.is_pad():
 		return "D-pad: move   A: keep   Y: discard   X: leave all behind   Menu: continue when done"
 	return "Click / Enter: keep   Right-click / X: discard   L: leave all behind   Enter: continue when done"
@@ -175,6 +202,8 @@ func sync_reconcile(p: Profile) -> void:
 		leave_button.pressed.connect(_view_leave_all)
 		add_child(leave_button)
 		continue_button.disabled = true
+		if join_again_button != null:
+			join_again_button.disabled = true
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART # the longer reconcile prompt wraps inside the screen
 		hint.position = Vector2(20, 336)
 		hint.custom_minimum_size = Vector2(600, 0)
@@ -199,6 +228,8 @@ func _close_reconcile() -> void:
 	reconcile = null
 	box.visible = true
 	continue_button.disabled = false
+	if join_again_button != null:
+		join_again_button.disabled = false
 	hint.position = Vector2(160, 336)
 	hint.custom_minimum_size = Vector2(320, 0)
 	hint.size = hint.custom_minimum_size
@@ -248,6 +279,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	var pad := event as InputEventJoypadButton
+	var key := event as InputEventKey
+	if join_again_button != null and ((pad != null and pad.pressed and pad.button_index == JOY_BUTTON_X)
+			or (key != null and key.pressed and not key.echo and key.keycode == KEY_J)):
+		if is_inside_tree():
+			get_viewport().set_input_as_handled()
+		join_again()
+		return
 	if pad != null: # Start (restart), A (ui_accept) and B (ui_cancel) on a pad (#344)
 		var go := (event.is_action_pressed("restart") or event.is_action_pressed("ui_accept")
 				or event.is_action_pressed("ui_cancel"))
