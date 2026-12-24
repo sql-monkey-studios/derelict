@@ -137,8 +137,9 @@ func ticks(n: int) -> void:
 
 ## Start the server (on a random port, one retry) and clients A and B, and wait for both to join. `capture` turns on the
 ## server's N7a outbox before anything is sent. `mobs` (#266) lets the server spawn the level's mob roster, as a real
-## server does; the avatar-only tests (S2, S3) leave it off. Sets the sentinel profile first (S2.7).
-func start(seed_value := SEED, capture := false, mobs := false) -> bool:
+## server does; the avatar-only tests (S2, S3) leave it off. Sets the sentinel profile first (S2.7). `with_b` false joins
+## A alone and leaves B null (#802: the test joins its own B later); settle() needs both.
+func start(seed_value := SEED, capture := false, mobs := false, with_b := true) -> bool:
 	sentinel = Profile.new()
 	sentinel.credits = SENTINEL_CREDITS
 	sentinel.read_only = true # a save() on it would write nothing
@@ -177,12 +178,19 @@ func start(seed_value := SEED, capture := false, mobs := false) -> bool:
 		if loadouts.has(who):
 			(loadouts[who] as Callable).call(prof)
 	A = branch("A")
-	B = branch("B")
-	check(A.start_client("127.0.0.1", port) == OK and B.start_client("127.0.0.1", port) == OK, "clients start")
-	if not await wait(func() -> bool: return A.client != null and B.client != null, "both clients to join"):
+	var joining: Array[NetRaid] = [A]
+	if with_b:
+		B = branch("B")
+		joining.append(B)
+	var started := true
+	for c in joining:
+		started = c.start_client("127.0.0.1", port) == OK and started
+	check(started, "clients start")
+	if not await wait(func() -> bool: return joining.all(func(c: NetRaid) -> bool: return c.client != null), "the clients to join"):
 		return false
 	a_id = A.my_id
-	b_id = B.my_id
+	if with_b:
+		b_id = B.my_id
 	if open_doors and not await wait(_doors_settled, "the server's doors open, as each client sees them"):
 		return false
 	return true
@@ -196,7 +204,10 @@ func _doors_settled() -> bool:
 		if not (d is VaultDoor) and not d.is_open:
 			return false
 		states[d.uid] = NetDoors.state_of(d)
-	for c: NetClient in [A.client, B.client]:
+	for raid: NetRaid in [A, B]:
+		if raid == null:
+			continue
+		var c := raid.client
 		for e: Array in c.doors.values():
 			if int(e[1]) != int(states.get(int(e[0]), -1)):
 				return false
