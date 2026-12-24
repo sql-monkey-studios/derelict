@@ -215,6 +215,8 @@ func test_messages() -> void:
 	check(PlaytestJoin.reject_title("in_use") == "Could not join" and PlaytestJoin.reject_message("in_use")
 		== "Your name is already in the raid. If that was you, wait half a minute and join again. If not, use another name.",
 		"a name already in the raid says what to do")
+	check(PlaytestJoin.reject_message("full") == "This raid is full. Try again later.",
+		"a full raid says nothing about docking, which these players cannot do") # #836
 
 
 func test_give_up() -> void:

@@ -185,7 +185,7 @@ func _initialize() -> void:
 	OS.add_logger(_log)
 	await process_frame
 	for scenario: Callable in [test_units, test_protocol, test_schedules, test_admission, test_open_instance, test_seats,
-			test_slow_logins, test_stash_full, test_reconnect, test_kick, test_deferred_save,
+			test_slow_logins, test_silent_connections, test_stash_full, test_reconnect, test_kick, test_deferred_save,
 			test_giver_settles, test_relink_state,
 			test_heartbeat, test_restart, test_dropped, test_orphan_save_paths, test_stalls, test_real_processes]:
 		var at := Time.get_ticks_msec()
@@ -556,6 +556,32 @@ func test_slow_logins() -> void:
 	await H.wait(func() -> bool: return rig.of("seated", "dev_t_f").size() == 1, "F's seat")
 	var f := await _join(s, spec["port"], "f")
 	check(f.login_error == "full" and s.server.peers.size() == 8, "C2.3 8 live runs refuse full even with a seat")
+
+
+# --- #836 ------------------------------------------------------------------------
+
+func test_silent_connections() -> void:
+	print("-- connections that say no hello")
+	var rig := _rig()
+	var s := await _world(rig, ["dev_t_a"])
+	if s == null:
+		return
+	var port: int = (rig.launcher as FakeLauncher).specs[0]["port"]
+	var silent: Array[ENetMultiplayerPeer] = []
+	for i in NetRaid.MAX_PEERS:
+		silent.append(SmallPackets.join("127.0.0.1", port)[0])
+	await H.wait(func() -> bool:
+		for p in silent:
+			p.poll()
+		return s.multiplayer.get_peers().size() == NetRaid.MAX_PEERS, "8 silent connections")
+	await _sleep(1.2) # a status sent with them there
+	var status: Dictionary = rig.of("status").back()
+	check(status["waiting"] == 0.0 and status["connected"] == 0.0,
+			"A7 silent connections are not counted in the instance's status (waiting %d)" % status["waiting"])
+	var a := await _join(s, port, "a")
+	check(a.client != null, "A7 a seated player gets in past them")
+	for p in silent:
+		p.close()
 
 
 # --- C2.1b -------------------------------------------------------------------------

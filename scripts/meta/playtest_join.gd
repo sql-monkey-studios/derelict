@@ -21,6 +21,7 @@ const OTHER_VERSION := "Your game and the server are different versions. Update 
 const OTHER_MAP := "Your game builds a different map from the server's. Update the game, then join again."
 const UNREADABLE := "The server sent something this game cannot read. Update the game, then join again."
 const NAME_IN_USE := "Your name is already in the raid. If that was you, wait half a minute and join again. If not, use another name."
+const FULL := "This raid is full. Try again later."
 
 const TITLE_WRONG_CODE := "Wrong join code"
 const TITLE_VERSIONS := "Different versions"
@@ -99,4 +100,6 @@ static func reject_message(code: String) -> String:
 			return STILL_IN_RAID
 		"in_use":
 			return NAME_IN_USE
+		"full": # #836: these players have no dock to go back to
+			return FULL
 	return NetAuth.message_for(code)

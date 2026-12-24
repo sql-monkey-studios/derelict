@@ -47,6 +47,8 @@ const MAX_HELLO_BYTES := 8 + NetAuth.MAX_TICKET_BYTES + 64
 const HELLO_TIMEOUT_SEC := 5.0
 ## A refused peer is sent its reject code, then disconnected this long after (so the code arrives first).
 const REJECT_GRACE_SEC := 0.3
+## The most players at once, enforced at the hello (#836): ENet itself has SmallPackets.MAX_LINKS slots, so a connection
+## that never logs in takes no player's place.
 const MAX_PEERS := 8
 ## #363 (Q23): a peer that dropped mid-raid gets its held avatar back when the same player id logs in again within this
 ## many seconds of server time (physics ticks); after it the avatar stays held until its death or the raid's end (KIA).
@@ -176,6 +178,8 @@ var _dev_pid_before := -1
 var hello_version := PROTOCOL_VERSION
 ## Server: connected peers that have not yet sent a valid hello (peer id -> seconds waiting). They have no avatar.
 var _unaccepted := {}
+## Server (#836): each logged-in transport id -> the relay's port ENet sees it on, so its place there can be freed.
+var _relay_ports := {}
 ## Server: peers refused (bad or mismatched hello, no hello in time, or a login that failed).
 var refused := 0
 ## Server (#800): the director link's side of this raid; null on an unlinked server.
@@ -302,7 +306,7 @@ func _mp() -> SceneMultiplayer:
 
 func start_server(bind: String, port: int, seed_value: int) -> Error:
 	mode = NetLaunch.Mode.SERVER
-	var hosted := SmallPackets.host(bind, port, MAX_PEERS) # #818: no UDP packet over 512 bytes
+	var hosted := SmallPackets.host(bind, port, SmallPackets.MAX_LINKS) # #818: no UDP packet over 512 bytes
 	if hosted[1] != OK:
 		return hosted[1]
 	_mp().server_relay = false
@@ -572,6 +576,16 @@ func _set_timeout(id: int) -> void:
 		pp.set_timeout(PEER_TIMEOUT_LIMIT, PEER_TIMEOUT_MIN_MSEC, PEER_TIMEOUT_MAX_MSEC)
 
 
+## Server: transport peer `net`'s login is accepted, before anything is sent to it: ENet's long timeout (#819: only an
+## accepted peer gets it), and no login budget at the relay (#836, SmallPackets.MAX_BYTES_BEFORE_LOGIN).
+func _accept_login(net: int) -> void:
+	_set_timeout(net)
+	var enp := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if enp != null and net in multiplayer.get_peers():
+		_relay_ports[net] = enp.get_peer(net).get_remote_port()
+		SmallPackets.accept(enp, _relay_ports[net])
+
+
 ## A custom packet from a peer: the hello (accept the peer, or refuse it before anything spawns), or, once accepted, a
 ## profile intent (#155) or a raid intent (#267).
 func _on_peer_packet(id: int, bytes: PackedByteArray) -> void:
@@ -631,6 +645,9 @@ func _on_peer_packet(id: int, bytes: PackedByteArray) -> void:
 				return
 			held = other
 			break
+	if server.links.size() >= MAX_PEERS: # #836: before a held avatar is given back or a profile is touched
+		_refuse_peer(id, "the raid is full", "full")
+		return
 	if held != null: # #363 (Q23): the same login within the window gets its avatar back; identity is the validated id only
 		if raid_over or (rules != null and rules.time_left <= 0.0): # #485: after the end this is a late join, not a settled run
 			_refuse_peer(id, "the raid is over", "raid_over")
@@ -673,7 +690,7 @@ func _on_peer_packet(id: int, bytes: PackedByteArray) -> void:
 	# #267: armed from this server profile before it enters the tree; its loadout is the raid inventory (loot lands here).
 	var avatar := _spawn_avatar(id, Player.NetRole.SERVER, opened)
 	server.add_peer(id, avatar, true, opened)
-	_set_timeout(id) # #819: only an accepted peer gets the long timeout
+	_accept_login(id)
 	var p: NetServer.Peer = server.peers[id]
 	p.player_id = player_id
 	p.as_joined = as_joined
@@ -744,7 +761,7 @@ func _reattachable(p: NetServer.Peer) -> bool:
 ## (P7): this is the same run.
 func _reattach(p: NetServer.Peer, net: int) -> void:
 	server.reattach(p.id, net)
-	_set_timeout(net)
+	_accept_login(net)
 	_state_n.erase(p.id)
 	_state_zone.erase(p.id)
 	print("NET: peer %d reattached to its avatar" % net)
@@ -903,6 +920,13 @@ func _on_peer_disconnected(id: int) -> void:
 		return
 	_unaccepted.erase(id)
 	_validating.erase(id)
+	# #836: a player that logged in is gone (drop_peer comes here too), so its relay place is freed now. Never one that
+	# did not: that place stays counted against its address until it goes silent, so connecting and leaving passes no cap.
+	if _relay_ports.has(id):
+		var enp := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+		if enp != null:
+			SmallPackets.release(enp, _relay_ports[id])
+		_relay_ports.erase(id)
 	var entity := server.entity_of(id) # #363: a drop for a transport id with no live link touches no avatar
 	if entity == 0:
 		return

@@ -1663,6 +1663,16 @@ started with it), **save gate** (what a director-mode instance asks before every
     loses its whole packet, which ENet treats as any other loss. On the server ENet listens on 127.0.0.1 only and
     `SmallPackets` owns the public port. `tests/test_net_small_packets.gd` joins real clients through a relay that drops
     everything over 512 bytes.
+  - On a server `SmallPackets` also keeps one machine from locking others out (#836). It holds 64 remotes, at most 24
+    of them from one address (an IPv4 address, or an IPv6 /64); past that a new one from that address is refused and
+    none of its own is ended. Each remote carries one ENet connection (a second connect id is dropped until the server
+    releases the place). Until the server accepts its login, ENet gets at most 32768 bytes of a remote, so it never puts
+    a huge message together for a stranger. The raid server's ENet host has 64 slots and caps the players at 8 when the
+    hello is accepted, so a connection that never logs in takes no player's place. It frees the place of a logged-in
+    peer that disconnects in about a second. Limits: three or more addresses together can still fill the 64 places; a
+    forged source address can use up that address's 24; and players behind one shared address share the 24. A "Join
+    online" join takes two places (the screen's probe holds one for 60 s, then the join), so 8 players hold 16; an
+    address that holds 24, logged in or not, is refused more until the old ones go.
 - **N2 Rates.** Server and clients simulate at the 60 Hz physics rate. A client sends one packet per tick holding its
   last 4 unacked input frames (unreliable ordered), so a lost packet costs nothing. The server sends each peer a
   snapshot at 20 Hz (every 3rd tick).
@@ -2265,7 +2275,8 @@ started with it), **save gate** (what a director-mode instance asks before every
   intents; a hidden thrower's grenade damaging B and C, reaching them with no thrower id and the leak checker clean;
   a mob killed by A's grenade crediting A's run; a drag across a mirror update; the vault door's refusal to its actor
   only; a door's sound on both clients in sight).
-- The server caps a raid at 8 peers. That is a technical limit, not a party-size rule.
+- The server caps a raid at 8 players (`NetRaid.MAX_PEERS`). That is a technical limit, not a party-size rule. It is
+  checked at the hello (`full`, before a held avatar is given back or a profile is opened), not by ENet (#836).
 - **Server mobs (#266, #36 S4 D1; protocol 7).** The regular kinds as built: gunner, crawler, swarm, scavenger, spitter,
   brute, vent moth; the captain, the stalker and the raid event's surge from D3; a client draws mobs from D2.
   - **Shared spawn.** `MobSpawner` (`scripts/mob/mob_spawner.gd`) holds the roster code `Main` used to inline:
@@ -2554,7 +2565,7 @@ started with it), **save gate** (what a director-mode instance asks before every
     avatar that died, extracted, was settled, or whose window lapsed is refused (`played`, not `in_use`: it is not
     connected; its run is lost). Limits: a client that crashed and relaunches can be
     refused as `in_use` until the server drops the old connection (15 to 30 s, longer right after a stall, #819); a held
-    avatar does not hold an ENet slot, so a full server (`MAX_PEERS`) can keep its owner out (no slot reservation). A
+    avatar holds no player's place, so a full server (`MAX_PEERS`) can refuse its owner `full` (no slot reservation). A
     first join whose transport id equals a held avatar's entity id (ENet reissued it) is refused `in_use`; a retry gets
     another id. Killed, S2's body rule applies (the body holds the loadout minus the
     pouch, a held stack released first, and others loot it); its result is KIA at its death, or KIA
@@ -2704,7 +2715,8 @@ server derives the player id; a client never names one.
 - **Failure.** A refused peer is sent one reliable reject packet (magic `0x52` plus a short code: `bad_hello`, `version`,
   `token`, `timeout`, `dev_disabled`, `bad_name`, `invalid_ticket`, `unavailable`, `in_use`; since #268 F2 `played` and
   `raid_over`: "One run per player per raid"; `played` is also a held avatar's refusal past its reconnect window or after
-  its death, #363; since #800 `no_seat` and `full`, from a director-mode server) and disconnected 0.3 s later
+  its death, #363; since #800 `no_seat`, from a director-mode server, and `full`, since #836 from any server) and
+  disconnected 0.3 s later
   so the code arrives first. The client turns the code into a message (`NetAuth.message_for`), logs `NET: login failed:
   ...`, and a windowed client shows the `LoginFailed` screen with that message and a Back to title button (Boot, with the
   net flags ignored for the rest of the run). The screen has a title, never a bare "Login failed" (#821: "Could not join"
@@ -2725,7 +2737,9 @@ since C3 the `--director` front door and the online dock (both below). **Planned
   *(default)*. Instance ids never repeat on a host. It refuses to start when a raid is shorter than a fresh instance
   needs to be seated (532 s with the defaults), or when another director holds the host lock (127.0.0.1:24589).
 - **Pools and allocation.** Instances are pooled by derelict dock id. `RaidInstances` picks the busiest joinable one
-  (live runs + seats), then most time left, then oldest; 8 players (D16). Joinable also means a free connection slot,
+  (live runs + seats), then most time left, then oldest; 8 players (D16). Joinable also means a free player's place
+  (`MAX_PEERS`; a connection with no accepted hello takes none, and `waiting` counts only logins in the Steam check,
+  #836),
   at least 8 min left plus the seat time and status slack (512 s), and the player not in its played set. Otherwise a
   new instance starts; at the host's limit the idle instance with the least time left is retired first; with none idle
   the request is refused `busy`, in one place (`_refuse_full`, #768). An instance that has not finished 10 s after a
@@ -2824,9 +2838,10 @@ amendment). **Built:** `scripts/net/director/director_server.gd`, `director_prot
   check included; a client that leaves during the check never becomes a request, and one that leaves while waiting
   cancels it.
   At most 8 connections at once from one address (one more is dropped, and frees its place within seconds even if it
-  never answers). Steam checks: at most 16 in flight, counted until the validator returns, and 10 per address per 60 s;
-  the excess is `unavailable` without asking Steam. An empty or too long ticket is `invalid_ticket` and counts for
-  neither.
+  never answers). The relay under it allows 24 places per address and 32768 bytes before a login (#836; the director
+  accepts no login there: its whole exchange is one request of at most 4 KB). Steam checks: at most 16 in flight,
+  counted until the validator returns, and 10 per address per 60 s; the excess is `unavailable` without asking Steam. An
+  empty or too long ticket is `invalid_ticket` and counts for neither.
 - **Frame order.** Each director frame: link events, the director's timers, then front-door cancels and requests, so a
   request is never seated on an instance whose link loss falls due in that frame.
 - **Online session.** `--online <host> [--port p]` (any build; default port 24590) marks the whole process: the game
