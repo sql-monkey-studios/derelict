@@ -76,7 +76,8 @@ const MAX_BUFFER := 32
 const SENT_RECORD := 200
 ## A frame may carry a seq at most this far past the highest received (plus one per tick the peer was silent: a client that
 ## stalled N ticks is legitimately N seq ahead); a frame beyond it is dropped on arrival (counted in jumped_frames), so
-## one huge seq cannot make the server ignore every later frame.
+## one huge seq cannot make the server ignore every later frame. #819: a server that froze counted no such ticks and can
+## have lost what was sent meanwhile, so a seq the link's real age explains (Peer.linked_msec) is accepted too.
 const MAX_SEQ_JUMP := 2 * MAX_BUFFER
 ## After this many consecutive ticks with no frame to apply, the repeated held input decays to neutral (axes and buttons
 ## off, aim kept), so a stalled client stops running instead of repeating its last controls until the connection times out.
@@ -140,6 +141,9 @@ class Peer:
 	## Ticks since a frame was last accepted: widens the seq jump cap while the peer is silent.
 	var idle_ticks := 0
 	var jumped_frames := 0
+	## #819: Time.get_ticks_msec() when this link began (join or reattach). The client numbers one frame a tick from then
+	## on, so its seq cannot honestly be further than the link's age in ticks.
+	var linked_msec := 0
 	var repeated_at: Array[int] = []
 	var dropped_frames := 0
 	var dropped_at: Array[int] = []
@@ -320,6 +324,7 @@ func add_peer(id: int, avatar: Player, remote := true, profile: Profile = null) 
 	var p := Peer.new()
 	p.id = id
 	p.net_id = id
+	p.linked_msec = Time.get_ticks_msec()
 	links[id] = id
 	p.avatar = avatar
 	p.remote = remote
@@ -1047,6 +1052,7 @@ func reattach(id: int, net_id: int) -> void:
 	if links.get(p.net_id, 0) == id: # only a link that still belongs to this avatar
 		links.erase(p.net_id)
 	p.net_id = net_id
+	p.linked_msec = Time.get_ticks_msec() # the new client's seq counts from 1 again
 	links[net_id] = id
 	p.disconnected = false
 	p.disconnected_tick = -1
@@ -1116,10 +1122,11 @@ func receive(sender: int, packet: Variant) -> void:
 	if frames.is_empty():
 		rejected += 1
 		return
+	var age_ticks := floori((Time.get_ticks_msec() - p.linked_msec) * Engine.physics_ticks_per_second / 1000.0)
 	for f in frames:
 		if f.seq <= p.highest_received:
 			continue
-		if f.seq > p.highest_received + MAX_SEQ_JUMP + p.idle_ticks:
+		if f.seq > maxi(p.highest_received + p.idle_ticks, age_ticks) + MAX_SEQ_JUMP:
 			p.jumped_frames += 1
 			continue
 		p.idle_ticks = 0

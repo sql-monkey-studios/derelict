@@ -5,9 +5,10 @@ extends SceneTree
 ## servicing of its ENet host, while SmallPackets' relay threads keep running, as through a frozen main thread.
 ## Part 1: client A stalls; both ends keep the connection, a reliable message sent meanwhile arrives, its controls move
 ## its avatar again and snapshots arrive. Part 2: the server stalls instead, so the client's own timeout is what is
-## tried. Part 3: client B is gone for good (no goodbye) and the server drops it within 30 s. Part 4: A stalls inside an
-## open extract zone for longer than the extract takes: it is not extracted until its input resumes. Part 5: a peer that
-## connects, never logs in and goes silent gets none of this patience: the server frees its slot sooner.
+## tried, and A's controls still work though most of what it sent meanwhile was lost. Part 3: client B is gone for good
+## (no goodbye) and the server drops it within 30 s. Part 4: A stalls inside an open extract zone for longer than the
+## extract takes: it is not extracted until its input resumes. Part 5: a peer that connects, never logs in and goes
+## silent gets none of this patience: the server frees its slot sooner.
 
 const NetHarness := preload("res://tests/net_harness.gd")
 const STALL_MSEC := 11000
@@ -141,16 +142,23 @@ func _client_stalls() -> void:
 	await _carries_on("after the client's stall")
 
 
+## A frozen server can lose what was sent meanwhile (its socket buffer fills; how soon differs by system). So that it
+## does here on any system, A sends for the first second only: the server wakes to those old frames, then to frames far
+## past them, having ticked for none of the time between.
 func _server_stalls() -> void:
 	_stall(H.S)
-	await _wait_msec(STALL_MSEC)
+	await _wait_msec(1000)
+	H.A.client.pause_sending = true
+	await _wait_msec(STALL_MSEC - 1000)
 	H.check(H.B not in lost_server and H.B.multiplayer.get_peers().has(1),
 		"a client still has a server silent for %d ms" % STALL_MSEC)
 	_resume(H.S)
+	H.A.client.pause_sending = false
 	var tick := H.B.client.newest_tick
 	await H.ticks(90)
 	H.check(_connected(H.B, H.b_id), "after the server's stall both ends still have the connection")
 	H.check(H.B.client.newest_tick > tick + 60, "after the server's stall snapshots arrive (%d ticks)" % (H.B.client.newest_tick - tick))
+	await _carries_on("after the server's stall, with most of its frames lost")
 
 
 func _client_gone() -> void:

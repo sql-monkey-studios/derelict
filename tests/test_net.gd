@@ -260,6 +260,24 @@ func test_hardening_units() -> void:
 	srv_s.receive(7, [_frame(301).encode_v3()])
 	check(ps.highest_received == 301, "(2) after 300 silent ticks a frame 300 seq ahead is accepted (highest %d)" % ps.highest_received)
 
+	# #819: a server that froze did not tick and lost some of what was sent: the link's real age explains the client's seq,
+	# even after older frames it kept were accepted first.
+	var srv_g := NetServer.new(null)
+	srv_g.add_peer(7, null, false)
+	var pg: NetServer.Peer = srv_g.peers[7]
+	srv_g.receive(7, [_frame(1).encode_v3()])
+	pg.linked_msec -= 11000 # 660 ticks of real time the server ran none of
+	srv_g.receive(7, [_frame(2).encode_v3()])
+	srv_g.receive(7, [_frame(660).encode_v3()])
+	check(pg.highest_received == 660, "(2) after a frozen server a seq the link's age explains is accepted (highest %d)" % pg.highest_received)
+	for i in 60:
+		srv_g.next_frame(pg)
+	srv_g.receive(7, [_frame(1 << 62).encode_v3(), _frame((1 << 62) + 1).encode_v3()])
+	check(pg.highest_received == 660, "(2) silence never lets a seq jump further than time explains (highest %d)" % pg.highest_received)
+	srv_g.reattach(7, 9)
+	srv_g.receive(7, [_frame(660).encode_v3()])
+	check(pg.highest_received == 0, "(2) a reattach restarts the link's age (highest %d)" % pg.highest_received)
+
 	# Case 3: held input decays to neutral after 12 ticks without frames, and a new frame applies normally.
 	var srv_h := NetServer.new(null)
 	srv_h.add_peer(8, null, false)

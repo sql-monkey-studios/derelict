@@ -1642,6 +1642,9 @@ management** (deciding what each peer may know).
     ENet's peer timeout (`NetRaid.PEER_TIMEOUT_*`), because ENet's default gives up from 5 s and a client whose render
     froze that long lost its connection. The server sets it only once it accepts the peer's hello (a reattach too), so a
     connection that never logs in keeps ENet's default. `tests/test_net_stall.gd` stalls each end for 11 s. (#819)
+  - A server that froze did not tick meanwhile and can lose the input sent during it. The input seq jump cap
+    (`NetServer.MAX_SEQ_JUMP`) therefore also accepts any seq the real time since the join or reattach explains (the
+    client numbers one frame a tick), or the client's controls would stay dead on a live connection. (#819)
   - No UDP packet carries more than 500 bytes (#818): the hosted server's network stopped delivering packets of 520
     bytes and up while 512 still arrived. ENet joins messages into packets of up to about 1400 bytes and Godot has no
     setting for it, so `SmallPackets` (`scripts/net/small_packets.gd`) sits between ENet and the network on both ends: a
