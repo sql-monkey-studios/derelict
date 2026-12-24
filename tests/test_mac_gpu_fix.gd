@@ -36,6 +36,7 @@ func _initialize() -> void:
 	test_relaunch_args()
 	test_opt_out()
 	test_log_file_for_the_child()
+	test_flags_that_keep_the_process()
 	await test_exiting_boot_starts_nothing()
 	await test_exiting_net_raid_starts_nothing()
 	test_exiting_process_leaves_the_window_alone()
@@ -127,10 +128,18 @@ func test_log_file_for_the_child() -> void:
 	check(FIX.relaunch_args(PackedStringArray(["--online", "host.example"]), PackedStringArray(), path)
 			== PackedStringArray(["--online", "host.example", "--log-file", path, "++", "--mac-gpu-fix"]),
 			"the log file is passed as an engine flag, before ++")
-	check(FIX.child_log_file("/Apps/Derelict.app/Contents/MacOS/Derelict", path) == path,
-			"the child writes the usual log")
-	check(FIX.child_log_file("godot --path . --log-file /tmp/mine.log", path) == "",
-			"a caller's own --log-file is not overridden")
+
+
+## A relaunch cannot carry engine flags; where losing one would break the run, the game stays in its process.
+func test_flags_that_keep_the_process() -> void:
+	for flag in ["--log-file /tmp/mine.log", "--quit", "--quit-after 100", "--write-movie out.avi",
+			"--main-pack game.pck"]:
+		check(FIX.has_uncarried_flag("godot --path . " + flag), "%s keeps the game in its process" % flag)
+	check(not FIX.has_uncarried_flag("/Apps/Derelict.app/Contents/MacOS/Derelict"), "a plain launch relaunches")
+	check(not FIX.has_uncarried_flag("godot --path . --resolution 800x600 -- --dev"),
+			"a flag whose loss is harmless does not")
+	check(not FIX.has_uncarried_flag("godot --path . -- --quit"), "a user arg after -- is not an engine flag")
+	check(not FIX.has_uncarried_flag("godot --path . ++ --log-file x"), "a user arg after ++ is not an engine flag")
 
 
 ## The scene paths a Boot asks for; show_title_headless makes a headless boot ask for the title screen.

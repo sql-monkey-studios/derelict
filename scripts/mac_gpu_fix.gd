@@ -9,6 +9,8 @@ const OPT_OUT := "--no-mac-gpu-fix" ## user arg: never relaunch
 const LOG_PATH := "user://logs/godot.log" ## the engine's default log, which the child takes over
 const ENV := "ANGLE_FEATURE_OVERRIDES_ENABLED" ## colon-separated feature list
 const FEATURE := "useShadowBuffersWhenAppropriate"
+## Engine flags a relaunch cannot carry and whose loss would break the run.
+const UNCARRIED: Array[String] = ["--log-file", "--write-movie", "--main-pack", "--quit", "--quit-after"]
 
 ## True in the process that has started its replacement and is about to quit: it starts nothing (Boot, NetRaid), logs
 ## no hitch and leaves the window alone.
@@ -27,11 +29,14 @@ func _ready() -> void:
 			RenderingServer.get_video_adapter_vendor(), RenderingServer.get_video_adapter_name(),
 			DisplayServer.get_name(), get_tree().get_script() != null, EngineDebugger.is_active(), args, env):
 		return
-	OS.set_environment(ENV, env_with_fix(env))
-	# Scripts never see engine flags, so ask ps whether the caller chose a log file.
+	# Scripts never see engine flags, so ask ps for them.
 	var command_line := []
 	OS.execute("/bin/ps", ["-ww", "-o", "args=", "-p", str(OS.get_process_id())], command_line)
-	var log_file := child_log_file("".join(command_line), ProjectSettings.globalize_path(LOG_PATH))
+	if has_uncarried_flag("".join(command_line)):
+		print("Mac AMD fix off: an engine flag of this run cannot be carried to a relaunch (#819)")
+		return
+	OS.set_environment(ENV, env_with_fix(env))
+	var log_file := ProjectSettings.globalize_path(LOG_PATH)
 	if OS.create_process(OS.get_executable_path(), relaunch_args(OS.get_cmdline_args(), args, log_file)) > 0:
 		relaunching = true
 		get_tree().quit()
@@ -52,13 +57,19 @@ static func env_with_fix(env_value: String) -> String:
 	return FEATURE if env_value.is_empty() else env_value + ":" + FEATURE
 
 
-## The log file to hand the child, "" for none. The engine rotates its logs at each start unless given --log-file, and
-## two starts per launch would keep half the history and could overwrite the last session's log with this one's.
-static func child_log_file(command_line: String, default_path: String) -> String:
-	return "" if command_line.strip_edges().split(" ").has("--log-file") else default_path
+## Looks only at what precedes `--` / `++`: the rest is the game's own.
+static func has_uncarried_flag(command_line: String) -> bool:
+	for word in command_line.strip_edges().split(" "):
+		if word == "--" or word == "++":
+			return false
+		if UNCARRIED.has(word):
+			return true
+	return false
 
 
 ## Scripts see the game's own flags and a scene path, but not engine flags (--path, --resolution): those are lost.
+## The child is given `log_file` because the engine rotates its logs at each start unless told --log-file, and two
+## starts per launch would keep half the history and could overwrite the last session's log with this one's.
 static func relaunch_args(cmdline_args: PackedStringArray, user_args: PackedStringArray,
 		log_file: String) -> PackedStringArray:
 	var args := cmdline_args.duplicate()
