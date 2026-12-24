@@ -2681,8 +2681,8 @@ started with it), **save gate** (what a director-mode instance asks before every
     it after its adoption window and seats A in instance 2, where the seeded loadout is lost as in a death. Watchdog
     120 s; at most four Godot children.
 
-  Their timings are real, so they need a machine that is not heavily loaded. They have run on macOS only; Linux is
-  still to be checked before a server is rented (plan 81 R9).
+  Their timings are real, so they need a machine that is not heavily loaded. They have passed on macOS and on
+  CI's Linux runner (#803; plan 81 R9), not on Windows.
 
 ### Server-owned profile (#155)
 
