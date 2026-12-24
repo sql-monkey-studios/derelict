@@ -31,6 +31,10 @@ const MESSAGES := {
 	"raid_over": "This raid has already ended. Join the next one.", # #268 F2: no join once the clock is out
 	"no_seat": "The raid server has no place for you. Dock again.", # #800: a director-mode server, no seat
 	"full": "This raid is full. Dock again to join another.", # #800
+	"busy": "All raid servers are busy. Try again shortly.", # #801, the director's refusals
+	"in_raid": "You are still in another raid. Dock at that derelict to go back in, or wait for it to end.",
+	"try_again": "The server is still clearing your last request. Try again in a moment.",
+	"unknown_derelict": "The raid server does not know that derelict.",
 }
 
 static var _dev_regex: RegEx

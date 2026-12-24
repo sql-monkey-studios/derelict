@@ -37,6 +37,8 @@ var on_discard := Callable() # (inv: String, cell: Vector2i)
 var on_leave_all := Callable()
 var lost_label: Label ## why the step closed or never opened (#787), else null
 var _link_lost := false
+## #801: the raid was joined through the director, whose instance waits NetInstance.RECONCILE_MAX_SEC for the choices.
+var online := false
 var _unanswered := 0 # reconcile choices asked and not yet answered by a sync
 var _keep_total := -1 # overflow count total when a keep was asked: unchanged on the next sync means it did not fit
 
@@ -217,6 +219,8 @@ func sync_reconcile(p: Profile) -> void:
 	reconcile.bind(p)
 	var n := p.overflow_items().size()
 	reconcile_head.text = "STASH FULL: %d item%s did not fit" % [n, "" if n == 1 else "s"]
+	if online:
+		reconcile_head.text += ". Choose within %d minutes" % roundi(NetInstance.RECONCILE_MAX_SEC / 60.0)
 	reconcile.size.y = 190
 
 

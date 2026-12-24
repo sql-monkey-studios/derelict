@@ -18,16 +18,25 @@ extends RefCounted
 ## #800, a server the raid director runs (design.md "Director-mode admission"): --director-link <port> (the director's
 ## instance link on 127.0.0.1) with --instance-id <n>, --instance-pool <derelict id> and --instance-min-left <s> (read
 ## only with the link); debug only: --director-orphan-sec <s>.
+## #801, the director and online docking (design.md "Director front door and online docking"):
+##   --director [--port N] [--bind IP] [--public-host H] [--instance-ports A-B] [--max-instances K]   the raid director
+##     (default 127.0.0.1:24590; run it with --headless)
+##   --online <host> [--port N]   an online session (default port 24590): docking asks that director for a raid. Its mode
+##     stays OFFLINE, so the game boots to the title as usual.
+## Debug only: --director-min-left <s>, --director-raid-duration <s>, --director-seat-ttl <s>, --director-orphan-sec <s>,
+## --director-dir <path>, --director-host-lock-port <p>, and for an --online client --net-dock <derelict id>.
 ## Debug login (#156), DEBUG builds only (a release build reports an error instead of honouring them):
 ##   --dev-login <name>   a client logs in as `dev_<name>` instead of with Steam
 ##   --allow-dev-login    a server accepts dev logins (without it, it refuses them)
 
-enum Mode { OFFLINE, SERVER, CLIENT }
+enum Mode { OFFLINE, SERVER, CLIENT, DIRECTOR }
 
 const DEFAULT_PORT := 24600
+const DIRECTOR_PORT := 24590
 const DEBUG_FLAGS := ["--net-quit-after", "--net-token", "--net-autopilot", "--net-report", "--net-raid-duration",
 	"--net-autopilot-route", "--net-exit-when-empty", "--net-idle-exit", "--net-stop-file",
-	"--net-reconnect-window", "--director-orphan-sec"]
+	"--net-reconnect-window", "--director-orphan-sec", "--director-min-left", "--director-raid-duration",
+	"--director-seat-ttl", "--director-dir", "--director-host-lock-port", "--net-dock"]
 ## Debug-only flags with NO value (#269): read like DEBUG_FLAGS, but they never swallow the argument after them.
 const DEBUG_SWITCHES := ["--net-autopilot-hunt", "--net-mob-ignore-peers", "--net-restart-when-done"]
 ## Set when a client login failed: Boot then ignores the net flags and starts single-player (the title route).
@@ -40,13 +49,23 @@ static var rejoin := false
 ## One-shot hand-off (#269): the CLIENT config set in-game (a debug build's "join dev server", or #821's "Join online" in
 ## any build); the NetRaid that starts takes it through current(), which clears it.
 static var pending := {}
+## #801: the parsed flags of an --online session, {} when there is none. Set once at boot (mark_online) and kept for the
+## whole process: net_disabled does not clear it, so every later dock asks the director again.
+static var online := {}
+
+
+static func mark_online(config: Dictionary) -> void:
+	if online.is_empty() and str(config.get("online_host", "")) != "" and str(config.get("error", "")) == "":
+		online = config.duplicate()
 
 
 ## Parse `args`. Returns {mode, host, port, bind, seed (-1 = roll one), error ("" when fine), and the debug hooks
 ## quit_after (0 = off), token, autopilot_ticks (0 = off), report ("" = off), raid_duration (0 = off), route ("" = off),
 ## hunt, mob_ignore_peers, exit_when_empty (0 = off), idle_exit (0 = off), restart_when_done, stop_file ("" = off),
 ## reconnect_window (0 = the #363 default), director_link (0 = none), instance_id, instance_pool, instance_min_left,
-## orphan_sec (0 = the director's default)}. The debug hooks are read only when
+## orphan_sec (0 = the director's default), port_given, bind_given, online_host ("" = no online session), public_host,
+## instance_first, instance_last, max_instances, director_min_left, director_raid_duration, director_seat_ttl,
+## director_lock_port (each 0 = the default), director_dir ("" = user://director), net_dock}. The debug hooks are read only when
 ## `debug` is true; otherwise they are skipped with their value.
 static func parse(args: PackedStringArray, debug := OS.is_debug_build()) -> Dictionary:
 	var r := {
@@ -56,6 +75,9 @@ static func parse(args: PackedStringArray, debug := OS.is_debug_build()) -> Dict
 		"exit_when_empty": 0.0, "idle_exit": 0.0, "restart_when_done": false, "stop_file": "", "reconnect_window": 0.0,
 		"director_link": 0, "instance_id": 0, "instance_pool": "",
 		"instance_min_left": float(RaidInstances.MIN_JOIN_SECONDS), "orphan_sec": 0.0,
+		"port_given": false, "bind_given": false, "online_host": "", "public_host": "", "instance_first": 24601,
+		"instance_last": 24640, "max_instances": 4, "director_min_left": 0.0, "director_raid_duration": 0.0,
+		"director_seat_ttl": 0.0, "director_lock_port": 0, "director_dir": "", "net_dock": "",
 	}
 	var i := 0
 	while i < args.size():
@@ -66,13 +88,51 @@ static func parse(args: PackedStringArray, debug := OS.is_debug_build()) -> Dict
 			"--server":
 				if r.mode == Mode.CLIENT:
 					r.error = "--server and --connect are exclusive"
-				r.mode = Mode.SERVER
+				if r.mode == Mode.DIRECTOR:
+					r.error = "--server and --director are exclusive" # stays DIRECTOR: Boot exits
+				else:
+					r.mode = Mode.SERVER
+			"--director":
+				if r.mode == Mode.SERVER:
+					r.error = "--server and --director are exclusive"
+				else:
+					if r.mode == Mode.CLIENT:
+						r.error = "--director and --connect are exclusive"
+					r.mode = Mode.DIRECTOR
+			"--online":
+				if not has_value or value.begins_with("--"):
+					r.error = "--online needs a host"
+				else:
+					r.online_host = value
+					i += 1
+			"--public-host":
+				if not has_value or value.begins_with("--"):
+					r.error = "--public-host needs a host"
+				else:
+					r.public_host = value
+					i += 1
+			"--instance-ports":
+				var range_parts := value.split("-")
+				if not has_value or range_parts.size() != 2 or not range_parts[0].is_valid_int() \
+						or not range_parts[1].is_valid_int() or int(range_parts[0]) < 1 or int(range_parts[1]) > 65535 \
+						or int(range_parts[0]) > int(range_parts[1]):
+					r.error = "--instance-ports needs A-B"
+				else:
+					r.instance_first = int(range_parts[0])
+					r.instance_last = int(range_parts[1])
+				i += 1 if has_value else 0
+			"--max-instances":
+				if not has_value or not value.is_valid_int() or int(value) < 1:
+					r.error = "--max-instances needs a positive number"
+				else:
+					r.max_instances = int(value)
+				i += 1 if has_value else 0
 			"--connect":
 				if not has_value or value.begins_with("--"):
 					r.error = "--connect needs a host"
 				else:
-					if r.mode == Mode.SERVER:
-						r.error = "--server and --connect are exclusive" # stays SERVER: Boot exits instead of falling back
+					if r.mode == Mode.SERVER or r.mode == Mode.DIRECTOR:
+						r.error = "--connect is exclusive with --server and --director" # stays: Boot exits
 					else:
 						r.mode = Mode.CLIENT
 					r.host = value
@@ -82,6 +142,7 @@ static func parse(args: PackedStringArray, debug := OS.is_debug_build()) -> Dict
 					r.error = "--port needs a number 1-65535"
 				else:
 					r.port = int(value)
+					r.port_given = true
 				i += 1 if has_value else 0
 			"--director-link", "--instance-id":
 				var key := "director_link" if a == "--director-link" else "instance_id"
@@ -107,6 +168,7 @@ static func parse(args: PackedStringArray, debug := OS.is_debug_build()) -> Dict
 					r.error = "--bind needs an address"
 				else:
 					r.bind = value
+					r.bind_given = true
 					i += 1
 			"--seed":
 				if not has_value or not value.is_valid_int():
@@ -136,7 +198,22 @@ static func parse(args: PackedStringArray, debug := OS.is_debug_build()) -> Dict
 						_parse_debug(r, a, value, has_value)
 					i += 1 if has_value else 0
 		i += 1
+	_resolve_modes(r)
 	return r
+
+
+## The defaults that depend on the mode, and --online's exclusions (flags come in any order).
+static func _resolve_modes(r: Dictionary) -> void:
+	if r.online_host != "":
+		if r.mode != Mode.OFFLINE: # a server mode exits, --connect starts single-player (Boot.net_decision)
+			r.error = "--online is exclusive with --connect, --server and --director"
+		elif not r.port_given:
+			r.port = DIRECTOR_PORT
+	if r.mode == Mode.DIRECTOR:
+		if not r.port_given:
+			r.port = DIRECTOR_PORT
+		if not r.bind_given:
+			r.bind = "127.0.0.1"
 
 
 static func _parse_debug_switch(r: Dictionary, flag: String) -> void:
@@ -203,6 +280,21 @@ static func _parse_debug(r: Dictionary, flag: String, value: String, has_value: 
 				r.error = "--director-orphan-sec needs seconds"
 			else:
 				r.orphan_sec = float(value)
+		"--director-min-left", "--director-raid-duration", "--director-seat-ttl":
+			if not has_value or not value.is_valid_float() or float(value) <= 0.0:
+				r.error = "%s needs seconds" % flag
+			else:
+				r[flag.trim_prefix("--").replace("-", "_")] = float(value)
+		"--director-host-lock-port":
+			if not has_value or not value.is_valid_int() or int(value) < 1 or int(value) > 65535:
+				r.error = "--director-host-lock-port needs a number 1-65535"
+			else:
+				r.director_lock_port = int(value)
+		"--director-dir", "--net-dock":
+			if not has_value or value.is_empty() or value.begins_with("--"):
+				r.error = "%s needs a value" % flag
+			else:
+				r["director_dir" if flag == "--director-dir" else "net_dock"] = value
 		"--net-reconnect-window":
 			if not has_value or not value.is_valid_float() or float(value) <= 0.0:
 				r.error = "--net-reconnect-window needs seconds"

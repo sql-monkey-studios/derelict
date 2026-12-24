@@ -2717,9 +2717,8 @@ server derives the player id; a client never names one.
 ### Raid instance director (#799, plan 81 C1)
 
 Decided with `docs/plans/81-live-raid-instances.md` (L1-L5, L7). **Built:** the director's logic only
-(`scripts/net/director/`, `tests/test_director.gd`), and since C2 the instance link and director-mode admission
-(below). **Planned:** the `--director` front door and client join (C3), late-joiner mobs (C4). Nothing a player runs
-starts a director yet.
+(`scripts/net/director/`, `tests/test_director.gd`), since C2 the instance link and director-mode admission, and
+since C3 the `--director` front door and the online dock (both below). **Planned:** late-joiner mobs (C4).
 
 - **Process model.** One raid per process (N8). The director launches `--server` children on its own host through
   `InstanceLauncher` (`LocalProcessLauncher` today; one server for now, D20). Ports 24601-24640, at most 4 instances
@@ -2799,6 +2798,56 @@ link (`scripts/net/director/director_link.gd`, `scripts/net/director/instance_li
   director link lost for 60 s; ending without saving` and `NET: exiting with code 3`, disconnects everyone and exits 3
   (the harness gets `NetRaid.orphaned`). Unsaved runs keep the raid-started mark, so the next login settles them as
   deaths.
+
+### Director front door and online docking (#801, plan 81 C3)
+
+Decided with `docs/plans/81-live-raid-instances.md` (L1, L3, L5, L9-L11) and the #801 execution plan (Q1-Q7 and its
+amendment). **Built:** `scripts/net/director/director_server.gd`, `director_protocol.gd`, `director_client.gd`,
+`scripts/net/finding_raid.gd` (`scenes/finding_raid.tscn`), `tests/test_director_join.gd`.
+
+- **Director process.** `--director [--bind a] [--port p] [--public-host h] [--instance-ports A-B] [--max-instances n]`,
+  default 127.0.0.1:24590, instances on 24601-24640, at most 4. The instance link is on the port above the front door's.
+  It loads no profile and caps its frame rate like a headless raid server. Every instance binds `--bind`. Clients are
+  told `--public-host`, else `--bind`; a wildcard bind (`0.0.0.0`, `::`, `*`) without `--public-host` refuses to start.
+  Log lines: `NET: director listening on <bind>:<port>`, `NET: refused <player id or -> <code>`.
+- **Front door.** ENet behind `SmallPackets` (no UDP packet over 512 bytes), one JSON request and one reply per
+  connection. The request is the protocol version, the login (dev name or Steam ticket), the derelict id and, in a debug
+  build, the join code: anything more, such as a host, port, seed or instance, is malformed. The reply is `assigned`
+  with a host and a port, or `refused` with a code. A client picks nothing else about the raid.
+- **Login.** The raid server's own rules (`NetAuth`, the Steam validator), the join code (`--net-token`, debug only)
+  included: a wrong one is refused at the front door, with the raid server's limit of 10 wrong codes a minute per
+  address, and the right one is passed to every instance, which the client then joins with it.
+- **Limits.** 64 connections; a connection silent for 5 s, a second request, or one over 4 KB is refused `bad_hello`; a
+  Steam check is waited for 12 s (`unavailable`). A finished connection's relay place is freed in about a second. A client
+  that does not close after its answer is dropped 12 s later, and one that vanished after 12 to 15 s, so a game frozen
+  for less than 12 s still reads its answer. The 60 s request deadline counts from the request's arrival, the login
+  check included; a client that leaves during the check never becomes a request, and one that leaves while waiting
+  cancels it.
+  At most 8 connections at once from one address (one more is dropped, and frees its place within seconds even if it
+  never answers). Steam checks: at most 16 in flight, counted until the validator returns, and 10 per address per 60 s;
+  the excess is `unavailable` without asking Steam. An empty or too long ticket is `invalid_ticket` and counts for
+  neither.
+- **Frame order.** Each director frame: link events, the director's timers, then front-door cancels and requests, so a
+  request is never seated on an instance whose link loss falls due in that frame.
+- **Online session.** `--online <host> [--port p]` (any build; default port 24590) marks the whole process: the game
+  stays single-player, and only a derelict dock differs. It cannot be combined with `--server` or `--director`; with
+  `--connect` it is a flag error and the game starts single-player. It is not a playtest session, and "Join online"
+  (#821, below) is unchanged and never marks one.
+- **The dock.** The ship is placed and saved as for an offline raid, and nothing else in the local profile changes (no
+  boarding, no scav kit, no raid mark). The "Finding a raid" screen asks the director, then starts the networked scene on
+  the assigned instance. Esc or pad B cancels back to the space map. The client accepts only a host of 1-253 characters
+  and a port of 1-65535, waits 10 s to connect and 75 s for the answer.
+- **Failures.** The login failure screen: "Could not join a raid" for a director refusal that is not about the login,
+  the usual login titles for one that is, "Could not connect to the server." when the director or the instance cannot be
+  reached. No "Join again". Continue (there and on the result screen) goes to the title; the session stays online, so
+  the next dock asks the director again. A headless client exits instead.
+- **Stash full online.** The result screen's heading adds "Choose within 3 minutes" (the instance's limit, above) for a
+  raid joined through the director. A lost connection closes the step as in any networked raid (#787).
+- **Debug hooks** (debug builds only; a release build ignores them). Director: `--allow-dev-login`,
+  `--net-mob-ignore-peers`, `--director-raid-duration` (to instances as `--net-raid-duration`),
+  `--director-orphan-sec` (to instances), `--director-min-left`, `--director-seat-ttl`, `--director-dir`,
+  `--director-host-lock-port`, `--net-token`. Client: `--net-dock <derelict id>` (with `--online`) goes straight to the
+  screen without loading the local profile. No hook seats, moves or settles a player.
 
 ### Join online (#821)
 
