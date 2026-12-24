@@ -7,20 +7,25 @@ const MARKER := "--mac-gpu-fix" ## user arg of the relaunched process; on its ow
 const ENV := "ANGLE_FEATURE_OVERRIDES_ENABLED" ## colon-separated feature list
 const FEATURE := "useShadowBuffersWhenAppropriate"
 
+## True in the process that has started its replacement and is about to quit: Boot starts nothing in it.
+static var relaunching := false
+
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
+	var env := OS.get_environment(ENV)
 	if args.has(MARKER):
 		DisplayServer.window_move_to_foreground()
-		print("Mac AMD fix on: ANGLE shadow buffers (#819)")
+		if env.split(":").has(FEATURE):
+			print("Mac AMD fix on: ANGLE shadow buffers (#819)")
 		return
-	var env := OS.get_environment(ENV)
 	if not should_relaunch(OS.get_name(), RenderingServer.get_current_rendering_driver_name(),
 			RenderingServer.get_video_adapter_vendor(), RenderingServer.get_video_adapter_name(),
 			DisplayServer.get_name(), get_tree().get_script() != null, EngineDebugger.is_active(), args, env):
 		return
 	OS.set_environment(ENV, env_with_fix(env))
-	if OS.create_process(OS.get_executable_path(), relaunch_args(args)) > 0:
+	if OS.create_process(OS.get_executable_path(), relaunch_args(OS.get_cmdline_args(), args)) > 0:
+		relaunching = true
 		get_tree().quit()
 	else:
 		push_warning("Mac AMD fix: could not relaunch; running without it (#819)")
@@ -39,9 +44,10 @@ static func env_with_fix(env_value: String) -> String:
 	return FEATURE if env_value.is_empty() else env_value + ":" + FEATURE
 
 
-## Engine flags are not visible to scripts, so only the user args carry over.
-static func relaunch_args(user_args: PackedStringArray) -> PackedStringArray:
-	var args := PackedStringArray(["++"])
+## Scripts see the game's own flags and a scene path, but not engine flags (--path, --resolution): those are lost.
+static func relaunch_args(cmdline_args: PackedStringArray, user_args: PackedStringArray) -> PackedStringArray:
+	var args := cmdline_args.duplicate()
+	args.append("++")
 	args.append_array(user_args)
 	args.append(MARKER)
 	return args

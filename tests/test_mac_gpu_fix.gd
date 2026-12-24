@@ -98,11 +98,14 @@ func test_env_appending() -> void:
 
 
 func test_relaunch_args() -> void:
-	check(FIX.relaunch_args(PackedStringArray()) == PackedStringArray(["++", "--mac-gpu-fix"]),
-			"with no user args, only the marker follows ++")
-	check(FIX.relaunch_args(PackedStringArray(["--dev", "--stalker"]))
+	check(FIX.relaunch_args(PackedStringArray(), PackedStringArray()) == PackedStringArray(["++", "--mac-gpu-fix"]),
+			"with no args, only the marker follows ++")
+	check(FIX.relaunch_args(PackedStringArray(), PackedStringArray(["--dev", "--stalker"]))
 			== PackedStringArray(["++", "--dev", "--stalker", "--mac-gpu-fix"]),
 			"user args are re-passed after ++, then the marker")
+	check(FIX.relaunch_args(PackedStringArray(["--online", "host.example"]), PackedStringArray(["--dev"]))
+			== PackedStringArray(["--online", "host.example", "++", "--dev", "--mac-gpu-fix"]),
+			"game flags given before ++ stay before it (NetLaunch reads both lists)")
 
 
 func test_autoload_is_first() -> void:

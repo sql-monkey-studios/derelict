@@ -10,6 +10,7 @@ const SPACE_SCENE := "res://scenes/space_map.tscn"
 const HEADLESS_PROFILE := "user://profile_headless.json"
 const NET_SCENE := "res://scenes/net_raid.tscn"
 const TITLE_SCENE := "res://scenes/title_screen.tscn"
+const MacGpuFixScript := preload("res://scripts/mac_gpu_fix.gd")
 
 ## Test seam: where Boot loads the profile from instead of the real one ("" = the usual path).
 static var save_path_override := ""
@@ -62,6 +63,8 @@ static func profile_path_for(display_server: String) -> String:
 
 
 func _ready() -> void:
+	if MacGpuFixScript.relaunching: # this process is quitting: start no raid, server or connection (#819)
+		return
 	# Networked raid (#154): --server / --connect skip the profile entirely; no flag keeps the single-player path.
 	var net := NetLaunch.current()
 	var decision := net_decision(net)
