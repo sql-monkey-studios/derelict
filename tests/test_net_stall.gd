@@ -17,6 +17,8 @@ const DROP_WITHIN_MSEC := 30000
 ## ENet's wait before it resends (round trip + 4 x variance) on a connection that has been up a while. At or under this,
 ## ENet's default timeout gives a silent peer up before STALL_MSEC is over.
 const SETTLED_MSEC := 150.0
+## Part 5's connection is this late with its first answer, as on a busy machine (#834).
+const LATE_ANSWER_MSEC := 200
 
 var H: NetHarness
 var stalled: Array[NetRaid] = []
@@ -209,15 +211,22 @@ func _never_logs_in() -> void:
 	ghost.connect_to_host("127.0.0.1", H.port, 3, 424242) # the data is the multiplayer peer id a client gives itself
 	var slot: Array[ENetPacketPeer] = []
 	var since := [0] # when the server had it connected: it answers a while longer, so ENet's estimate is as in _settled
+	ghost.service() # sends the request to connect
+	var asked := Time.get_ticks_msec()
 	var ready: bool = await H.wait(func() -> bool:
-		ghost.service()
+		if Time.get_ticks_msec() - asked >= LATE_ANSWER_MSEC:
+			ghost.service()
 		for end: ENetPacketPeer in host.get_peers():
 			if slot.is_empty() and end not in before and end.get_state() == ENetPacketPeer.STATE_CONNECTED:
 				slot.append(end)
 				since[0] = Time.get_ticks_msec()
+				# The estimate starts at that late answer and moves once a ping. At ENet's own rate (one in 500 ms) it
+				# may not settle before HELLO_TIMEOUT_SEC ends the connection.
+				end.ping_interval(50)
 		return not slot.is_empty() and Time.get_ticks_msec() - since[0] >= 3000 and _estimate_settled(slot[0]),
 		"a connection that will not log in", NetRaid.HELLO_TIMEOUT_SEC)
 	if ready:
+		slot[0].ping_interval(0) # ENet's own rate again: what follows is timed
 		var t0 := Time.get_ticks_msec() # from here the ghost is not serviced: it is silent
 		var freed: bool = await H.wait(func() -> bool:
 			return not slot[0].is_active() or slot[0].get_state() == ENetPacketPeer.STATE_DISCONNECTED,
