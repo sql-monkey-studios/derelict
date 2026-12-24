@@ -54,9 +54,12 @@ const RECONNECT_WINDOW_SEC := 120.0
 const THROTTLE_INTERVAL_MS := 5000
 const THROTTLE_ACCELERATION := 2
 ## #819: how long ENet waits for a silent peer before it drops it, set on both ends (ENet's default starts giving up at
-## 5 s, and a client's render can freeze for longer). A peer silent for less than the minimum stays. ENet looks only when
-## a resend is due, each wait twice the last, so on a settled connection a peer that is really gone goes between the two.
-## The maximum stays at or under 30 s: SmallPackets.LINK_IDLE_MSEC relies on that. The limit (0) is ENet's own.
+## 5 s, and a client's render can freeze for longer): a client on connecting, the server once it accepts the peer's hello,
+## so a connection that never logs in does not hold its slot this long. A peer silent for less than the minimum stays.
+## ENet looks only when a resend is due, each wait twice the last, so on a settled connection a peer that is really gone
+## goes between the two; right after a stall ENet's round-trip estimate is inflated and it can take about 40 s. That is
+## past SmallPackets.LINK_IDLE_MSEC (35 s), which matters only when all its links (MAX_LINKS, 64) are taken. The limit
+## (0) is ENet's own.
 const PEER_TIMEOUT_LIMIT := 0
 const PEER_TIMEOUT_MIN_MSEC := 15000
 const PEER_TIMEOUT_MAX_MSEC := 30000
@@ -495,7 +498,6 @@ func _on_peer_connected(id: int) -> void:
 	if not is_server():
 		return
 	_unthrottle(id)
-	_set_timeout(id)
 	_unaccepted[id] = 0.0 # no avatar and no raid_info until the peer's hello checks out
 
 
@@ -608,6 +610,7 @@ func _on_peer_packet(id: int, bytes: PackedByteArray) -> void:
 	# #267: armed from this server profile before it enters the tree; its loadout is the raid inventory (loot lands here).
 	var avatar := _spawn_avatar(id, Player.NetRole.SERVER, opened)
 	server.add_peer(id, avatar, true, opened)
+	_set_timeout(id) # #819: only an accepted peer gets the long timeout
 	var p: NetServer.Peer = server.peers[id]
 	p.player_id = player_id
 	_had_run[player_id] = true
@@ -645,6 +648,7 @@ func _reattachable(p: NetServer.Peer) -> bool:
 ## (P7): this is the same run.
 func _reattach(p: NetServer.Peer, net: int) -> void:
 	server.reattach(p.id, net)
+	_set_timeout(net)
 	_state_n.erase(p.id)
 	_state_zone.erase(p.id)
 	print("NET: peer %d reattached to its avatar" % net)
@@ -1488,12 +1492,15 @@ static func _pouch_key(rows: Array) -> String:
 	return "\n".join(parts)
 
 
-## Server (#268): one tick of the shared raid, after the server step: once the clock is out, a disconnected avatar still
-## in the raid ends KIA (Q23) before the raid's own sweep makes every other unfinished run MIA; then every run that
-## ended is settled, and the raid's end checked.
+## Server (#268): one tick of the shared raid, after the server step: a disconnected or silent peer's run makes no extract
+## progress (Q23, #819); once the clock is out, a disconnected avatar still in the raid ends KIA (Q23) before the raid's
+## own sweep makes every other unfinished run MIA; then every run that ended is settled, and the raid's end checked.
 func _tick_rules(delta: float) -> void:
 	if rules == null:
 		return
+	for p: NetServer.Peer in server.peers.values():
+		if p.run != null:
+			p.run.progress_frozen = p.disconnected or p.idle_ticks >= NetServer.SILENT_EXTRACT_TICKS
 	if rules.time_left <= 0.0:
 		for p: NetServer.Peer in server.peers.values():
 			if p.disconnected and not p.run.is_over():

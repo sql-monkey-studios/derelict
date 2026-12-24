@@ -81,6 +81,9 @@ const MAX_SEQ_JUMP := 2 * MAX_BUFFER
 ## After this many consecutive ticks with no frame to apply, the repeated held input decays to neutral (axes and buttons
 ## off, aim kept), so a stalled client stops running instead of repeating its last controls until the connection times out.
 const HELD_DECAY_TICKS := 12
+## #819 (Q23): a peer with no frame accepted for this many ticks (3 s) makes no extract progress (NetRaid._tick_rules), so a
+## frozen or crashed client that ENet has not dropped yet is not extracted.
+const SILENT_EXTRACT_TICKS := 180
 ## Profile intents (#155) per peer per window of INTENT_WINDOW_TICKS server ticks (60 Hz: one second); packets past it are
 ## dropped unapplied and unanswered (counted in intents_throttled), so a flood cannot force a push and a save each.
 const MAX_INTENTS_PER_SECOND := 10

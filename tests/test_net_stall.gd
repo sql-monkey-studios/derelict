@@ -1,15 +1,17 @@
 extends SceneTree
 ## #819: a peer that stops responding for 10 s (the affected Macs' render freeze) stays connected and carries on.
-## Run: godot --headless --path . -s tests/test_net_stall.gd (about a minute and a half of real time).
+## Run: godot --headless --path . -s tests/test_net_stall.gd (about two minutes of real time).
 ## A server and two clients over real UDP through SmallPackets. A stall stops both a branch's processing and the
 ## servicing of its ENet host, while SmallPackets' relay threads keep running, as through a frozen main thread.
 ## Part 1: client A stalls; both ends keep the connection, a reliable message sent meanwhile arrives, its controls move
 ## its avatar again and snapshots arrive. Part 2: the server stalls instead, so the client's own timeout is what is
-## tried. Part 3: client B is gone for good (no goodbye) and the server drops it within 30 s.
+## tried. Part 3: client B is gone for good (no goodbye) and the server drops it within 30 s. Part 4: A stalls inside an
+## open extract zone for longer than the extract takes: it is not extracted until its input resumes. Part 5: a peer that
+## connects, never logs in and goes silent gets none of this patience: the server frees its slot sooner.
 
 const NetHarness := preload("res://tests/net_harness.gd")
 const STALL_MSEC := 11000
-## The longest ENet may wait for a peer that is really gone (SmallPackets.LINK_IDLE_MSEC relies on it).
+## The longest ENet may wait for a peer that is really gone, on a settled connection.
 const DROP_WITHIN_MSEC := 30000
 ## ENet's wait before it resends (round trip + 4 x variance) on a connection that has been up a while. At or under this,
 ## ENet's default timeout gives a silent peer up before STALL_MSEC is over.
@@ -23,7 +25,7 @@ var lost_server: Array[NetRaid] = []
 
 func _initialize() -> void:
 	H = NetHarness.new(self)
-	H.arm_watchdog(150.0)
+	H.arm_watchdog(240.0)
 	await process_frame
 	if await H.start(NetHarness.SEED):
 		multiplayer_poll = false # polled by hand, so a stalled branch's ENet host is left alone
@@ -35,6 +37,8 @@ func _initialize() -> void:
 		await _client_stalls()
 		await _server_stalls()
 		await _client_gone()
+		await _silent_in_zone()
+		await _never_logs_in()
 		process_frame.disconnect(_poll)
 	H.check(H.profile_untouched(), "the sentinel Profile.current is unchanged after the server ran")
 	H.cleanup()
@@ -57,10 +61,14 @@ func _settled() -> bool:
 		var server_end := (H.S.multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(c.my_id)
 		var client_end := (c.multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(1)
 		for end: ENetPacketPeer in [server_end, client_end]:
-			if end.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME) \
-					+ 4.0 * end.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME_VARIANCE) > SETTLED_MSEC:
+			if not _estimate_settled(end):
 				return false
 	return true
+
+
+func _estimate_settled(end: ENetPacketPeer) -> bool:
+	return end.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME) \
+		+ 4.0 * end.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME_VARIANCE) <= SETTLED_MSEC
 
 
 func _stall(raid: NetRaid) -> void:
@@ -120,10 +128,10 @@ func _client_stalls() -> void:
 	await H.ticks(10) # what it had already sent gets there
 	var heard := p.highest_received
 	var tick := H.A.client.newest_tick
-	await _wait_msec(STALL_MSEC / 2)
+	await _wait_msec(STALL_MSEC - 500) # sent late: by now a server with ENet's default timeout has dropped the client
 	if H.S.multiplayer.get_peers().has(H.a_id):
 		(H.S.multiplayer as SceneMultiplayer).send_bytes(note, H.a_id, MultiplayerPeer.TRANSFER_MODE_RELIABLE)
-	await _wait_msec(STALL_MSEC / 2)
+	await _wait_msec(500)
 	H.check(p.highest_received == heard and H.A.client.newest_tick == tick, "the stalled client neither sends nor reads")
 	H.check(H.S.multiplayer.get_peers().has(H.a_id), "the server still has a client silent for %d ms" % STALL_MSEC)
 	_resume(H.A)
@@ -157,3 +165,56 @@ func _client_gone() -> void:
 		"a client that is gone is dropped, after %d ms and within %d" % [took, DROP_WITHIN_MSEC])
 	var p: NetServer.Peer = H.S.server.peers.get(H.b_id)
 	H.check(p != null and p.disconnected, "and its avatar is held as a disconnected one")
+
+
+## A peer the server has heard no input from makes no extract progress (Q23): a frozen or crashed client standing in an
+## open zone is not extracted, and one whose input resumes can still extract.
+func _silent_in_zone() -> void:
+	var zones := H.S.rules.zones.filter(func(z: ExtractZone) -> bool: return z.kind == "open" and z.is_open)
+	if not _connected(H.A, H.a_id) or zones.is_empty():
+		H.check(false, "fixture: A is connected and the raid has an open extract zone")
+		return
+	var p: NetServer.Peer = H.S.server.peers[H.a_id]
+	var zone: ExtractZone = zones[0]
+	p.avatar.global_position = zone.global_position + Vector2(zone.size.x / 2.0, zone.size.y - 1.0)
+	p.avatar.velocity = Vector2.ZERO
+	await H.wait(func() -> bool: return p.run.extract_progress > 1.0, "A's extract to be under way")
+	_stall(H.A)
+	H.check(STALL_MSEC / 1000.0 > H.S.rules.extract_time, "fixture: the stall outlasts the extract time")
+	await _wait_msec(STALL_MSEC)
+	H.check(zone.has_player(p.avatar), "fixture: the silent avatar still stands in the open zone")
+	H.check(not p.run.is_over() and p.run.extract_progress == 0.0,
+		"a client silent in an open zone past the extract time is not extracted and makes no progress")
+	_resume(H.A)
+	var out: bool = await H.wait(func() -> bool: return p.run.outcome == Raid.Outcome.EXTRACTED,
+		"A to extract once its input resumes", H.S.rules.extract_time + 10.0)
+	H.check(out, "once its input resumes it extracts")
+
+
+## A connection that never sends a hello holds its server slot no longer than ENet's default: the long timeout is for
+## accepted players only.
+func _never_logs_in() -> void:
+	var host := (H.S.multiplayer.multiplayer_peer as ENetMultiplayerPeer).host
+	var before := host.get_peers()
+	var ghost := ENetConnection.new()
+	ghost.create_host(1)
+	ghost.connect_to_host("127.0.0.1", H.port, 3, 424242) # the data is the multiplayer peer id a client gives itself
+	var slot: Array[ENetPacketPeer] = []
+	var since := [0] # when the server had it connected: it answers a while longer, so ENet's estimate is as in _settled
+	var ready: bool = await H.wait(func() -> bool:
+		ghost.service()
+		for end: ENetPacketPeer in host.get_peers():
+			if slot.is_empty() and end not in before and end.get_state() == ENetPacketPeer.STATE_CONNECTED:
+				slot.append(end)
+				since[0] = Time.get_ticks_msec()
+		return not slot.is_empty() and Time.get_ticks_msec() - since[0] >= 3000 and _estimate_settled(slot[0]),
+		"a connection that will not log in", NetRaid.HELLO_TIMEOUT_SEC)
+	if ready:
+		var t0 := Time.get_ticks_msec() # from here the ghost is not serviced: it is silent
+		var freed: bool = await H.wait(func() -> bool:
+			return not slot[0].is_active() or slot[0].get_state() == ENetPacketPeer.STATE_DISCONNECTED,
+			"the server to free the silent connection's slot", NetRaid.PEER_TIMEOUT_MAX_MSEC / 1000.0 + 10.0)
+		var took := Time.get_ticks_msec() - t0
+		H.check(freed and took < NetRaid.PEER_TIMEOUT_MIN_MSEC,
+			"a silent peer that never logged in frees its slot, after %d ms and under %d" % [took, NetRaid.PEER_TIMEOUT_MIN_MSEC])
+	ghost.destroy()
