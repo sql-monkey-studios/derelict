@@ -128,7 +128,7 @@ func _initialize() -> void:
 	await process_frame
 	physics_frame.connect(_step_clients)
 	for scenario: Callable in [test_flags, test_pools, test_forged, test_front_door_limits, test_login_checks,
-			test_start_and_args, test_frame_order, test_cancel, test_space_dock, test_net_dock, test_join_path,
+			test_abuse_limits, test_start_and_args, test_frame_order, test_cancel, test_space_dock, test_net_dock, test_join_path,
 			test_failures, test_summary_lost, test_screen_replies]:
 		var at := Time.get_ticks_msec()
 		await scenario.call()
@@ -243,6 +243,9 @@ func _director(extra: Array = [], auth: AuthValidator = null, debug := true, all
 		var d := DirectorServer.new(launcher)
 		d.debug_build = debug
 		d.auth = auth
+		if not debug: # the flags that name them are stripped: never the real user://director or lock port
+			d.test_dir = _dir_root.path_join("d%d" % _n)
+			d.test_lock_port = randi_range(45000, 48000)
 		var port := randi_range(20000, 39000)
 		var first := randi_range(40000, 44000)
 		var args := ["--director", "--port", str(port), "--director-dir", _dir_root.path_join("d%d" % _n),
@@ -367,6 +370,14 @@ func test_pools() -> void:
 	await H.wait(func() -> bool: return a.result != "" and b.result != "", "both answers")
 	check(a.result == "assigned" and b.result == "assigned" and a.port == b.port and _launcher(d).lines.size() == 1,
 			"C3.1 two requests for derelict_a are assigned the same instance")
+	for pair: Array in [[a, "a"], [b, "b"]]:
+		var config := _online(d.port, pair[1])
+		config.merge({"mode": NetLaunch.Mode.CLIENT, "host": pair[0].host, "port": pair[0].port, "online": true}, true)
+		NetLaunch.pending = config
+		if not await _joined(_join(), "%s to join the assigned instance" % pair[1]):
+			return
+	var shared: NetRaid = _instances[a.port]
+	check(_peer(shared, "dev_t_a") != null and _peer(shared, "dev_t_b") != null, "C3.1 and both join it")
 	check(a.host == "127.0.0.1", "C3.7 with --bind 127.0.0.1 the reply host is 127.0.0.1")
 	var c := await _answer(d, "c", "derelict_b")
 	check(c.result == "assigned" and c.port != a.port, "C3.1 derelict_b gets a different instance")
@@ -442,6 +453,7 @@ func test_front_door_limits() -> void:
 	check(silent.reply().get("code") == "bad_hello", "E7 a connection silent for 5 s is refused bad_hello")
 	silent.peer.close()
 	await _sleep(1.5)
+	d.max_per_address = DirectorServer.MAX_CONNECTIONS # all from one address here
 	var held: Array = []
 	for i in DirectorServer.MAX_CONNECTIONS:
 		held.append(Raw.new(d.port))
@@ -527,6 +539,74 @@ func test_login_checks() -> void:
 	check(late.reply().get("code") == "busy", "E2 the request ends 60 s after it arrived at the front door")
 
 
+# --- limits on Steam checks and on one address ----------------------------------
+
+func _steam_request(ticket: PackedByteArray) -> PackedByteArray:
+	return DirectorProtocol.encode_request(NetAuth.KIND_STEAM, ticket, POOL)
+
+
+func test_abuse_limits() -> void:
+	print("-- limits on Steam checks and on one address")
+	var steam := StubAuthValidator.new()
+	steam.tree = self
+	var forged := _steam_request(PackedByteArray([9])) # unknown to the stub: checked, then refused
+	var empty := _steam_request(PackedByteArray())
+	var long_ticket := PackedByteArray()
+	long_ticket.resize(NetAuth.MAX_TICKET_BYTES + 1)
+	# 10 checks a minute per address; a ticket of no use is none of them.
+	var d := _director([], steam)
+	check(d.max_checks == 16 and d.checks_per_window == 10 and d.max_per_address == 8,
+			"limits: 16 checks in flight, 10 a minute and 8 connections per address")
+	var useless := 0
+	for i in 6:
+		useless += int((await _forge(d, empty)).get("code") == "invalid_ticket")
+		useless += int((await _forge(d, _steam_request(long_ticket))).get("code") == "invalid_ticket")
+	check(useless == 12 and steam.calls == 0, "limits: an empty or too long ticket never reaches the validator")
+	var checked := 0
+	for i in 10:
+		checked += int((await _forge(d, forged)).get("code") == "invalid_ticket")
+	check(checked == 10 and steam.calls == 10, "limits: and takes none of an address's 10 checks")
+	check((await _forge(d, forged)).get("code") == "unavailable" and steam.calls == 10,
+			"limits: an 11th check within 60 s is refused unavailable, without calling the validator")
+	_advance(d, 60.0)
+	check((await _forge(d, forged)).get("code") == "invalid_ticket" and steam.calls == 11,
+			"limits: 60 s later that address is checked again")
+	# Checks in flight, counted until the validator returns.
+	var busy := _director([], steam)
+	busy.max_checks = 2
+	steam.hold = true
+	var calls := steam.calls
+	var first := await _raw(busy.port)
+	first.send(forged)
+	var second := await _raw(busy.port)
+	second.send(forged)
+	await H.wait(func() -> bool: return steam.calls == calls + 2, "two checks in flight")
+	first.peer.close()
+	await _sleep(0.5)
+	check((await _forge(busy, forged)).get("code") == "unavailable" and steam.calls == calls + 2,
+			"limits: with the checks in flight full, a left client's included, the next is refused unavailable")
+	check((await _forge(busy, empty)).get("code") == "invalid_ticket", "limits: an empty ticket needs no place")
+	steam.hold = false
+	await _sleep(0.3)
+	check((await _forge(busy, forged)).get("code") == "invalid_ticket" and steam.calls == calls + 3,
+			"limits: once the validator returns, the places are free again")
+	# Connections at once from one address.
+	var crowd := _director()
+	var held: Array[Raw] = []
+	for i in 8:
+		held.append(await _raw(crowd.port))
+	await _sleep(0.2)
+	var over := await _answer(crowd, "a", "derelict_zz")
+	check(over.result.begins_with("failed: "), "limits: a 9th connection from one address is dropped (%s)" % over.result)
+	held[0].send(_dev_request("a", "derelict_zz"))
+	await H.wait(func() -> bool: return not held[0].got.is_empty(), "a held connection's reply")
+	check(held[0].reply().get("code") == "unknown_derelict", "limits: the first 8 are served")
+	held[0].peer.close()
+	await _sleep(0.5)
+	var next := await _answer(crowd, "a", "derelict_zz")
+	check(next.result == "unknown_derelict", "limits: a place given up is taken again (%s)" % next.result)
+
+
 # --- C3.7, C3.11: startup and instance arguments --------------------------------
 
 func test_start_and_args() -> void:
@@ -559,6 +639,8 @@ func test_start_and_args() -> void:
 	check(release.director.seat_ttl == 30.0 and release.director.min_left == 480.0
 			and (release.launcher as LocalProcessLauncher).extra_args.is_empty(),
 			"C3.11, D4 a release build ignores the hooks even when they are given")
+	check(release.director.registry.dir.begins_with(ProjectSettings.globalize_path(_dir_root)) and release.director.host_lock_port != 24589,
+			"fixture: a release-build director in this test stays out of user://director and off port 24589")
 
 
 # --- E1: the frame order ---------------------------------------------------------

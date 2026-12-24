@@ -2821,6 +2821,9 @@ amendment). **Built:** `scripts/net/director/director_server.gd`, `director_prot
   Steam check is waited for 12 s (`unavailable`). A finished connection's relay place is freed in about a second. The 60 s
   request deadline counts from the request's arrival, the login check included; a client that leaves during the check
   never becomes a request, and one that leaves while waiting cancels it.
+  At most 8 connections at once from one address (one more is dropped). Steam checks: at most 16 in flight, counted
+  until the validator returns, and 10 per address per 60 s; the excess is `unavailable` without asking Steam. An empty
+  or too long ticket is `invalid_ticket` and counts for neither.
 - **Frame order.** Each director frame: link events, the director's timers, then front-door cancels and requests, so a
   request is never seated on an instance whose link loss falls due in that frame.
 - **Online session.** `--online <host> [--port p]` (any build; default port 24590) marks the whole process: the game

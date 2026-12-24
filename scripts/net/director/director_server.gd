@@ -16,6 +16,14 @@ const REPLY_GRACE_SEC := 3.0
 ## ENet's patience with a front-door connection: a client that vanished frees its place in seconds.
 const PEER_TIMEOUT_MIN_MSEC := 5000
 const PEER_TIMEOUT_MAX_MSEC := 10000
+## Connections at once from one remote address; one more is dropped.
+const MAX_PER_ADDRESS := 8
+## Steam checks cost Web API quota: at most this many in flight, and this many per address in CHECK_WINDOW_SEC.
+const MAX_CHECKS := 16
+const CHECKS_PER_WINDOW := 10
+const CHECK_WINDOW_SEC := 60.0
+## Addresses the rate limit remembers at once; with all taken, a new one is refused.
+const MAX_CHECK_ADDRESSES := 1024
 
 enum State { SILENT, CHECKING, WAITING, ANSWERED }
 
@@ -25,6 +33,7 @@ class Conn:
 	var state := State.SILENT
 	var since := 0.0 ## silent: connected at; checking: the check began; answered: answered at
 	var relay_port := 0 ## the port ENet sees it on (SmallPackets)
+	var address := "" ## its real address (SmallPackets)
 
 
 var launcher: InstanceLauncher
@@ -34,6 +43,12 @@ var auth: AuthValidator ## the Steam check; tests set a stub before start()
 var debug_build := OS.is_debug_build()
 var request_timeout := REQUEST_TIMEOUT_SEC
 var validate_timeout := VALIDATE_TIMEOUT_SEC
+var max_per_address := MAX_PER_ADDRESS
+var max_checks := MAX_CHECKS
+var checks_per_window := CHECKS_PER_WINDOW
+## Tests only: the director's directory and host lock port, in a release build too (which strips the flags for them).
+var test_dir := ""
+var test_lock_port := 0
 var port := 0
 var _peer: ENetMultiplayerPeer
 var _conns := {} # ENet peer id -> Conn
@@ -43,6 +58,8 @@ var _checked: Array[Array] = [] # [n, validator result, derelict, arrival time]
 var _allow_dev := false
 var _token := ""
 var _wrong_tokens := {}
+var _checking := 0 # Steam checks the validator has not returned from, their clients gone or not
+var _check_times := {} # address -> director times of its checks within the window
 
 
 func _init(p_launcher: InstanceLauncher = null) -> void:
@@ -84,6 +101,8 @@ func start(config: Dictionary) -> String:
 	_token = str(hooks.token)
 	port = int(config.port)
 	var dir: String = hooks.director_dir if hooks.director_dir != "" else "user://director"
+	if test_dir != "":
+		dir = test_dir
 	director = InstanceDirector.new(launcher, DirectorRegistry.new(dir))
 	director.host = config.public_host if config.public_host != "" else config.bind
 	director.max_instances = int(config.max_instances)
@@ -97,6 +116,8 @@ func start(config: Dictionary) -> String:
 		director.orphan_sec = hooks.orphan_sec
 	if int(hooks.director_lock_port) > 0:
 		director.host_lock_port = hooks.director_lock_port
+	if test_lock_port > 0:
+		director.host_lock_port = test_lock_port
 	launcher.first_port = int(config.instance_first)
 	launcher.last_port = int(config.instance_last)
 	if launcher is LocalProcessLauncher:
@@ -179,12 +200,22 @@ func _on_connected(id: int) -> void:
 	var peer := _peer.get_peer(id)
 	if peer == null:
 		return
+	var relay_port := peer.get_remote_port()
+	var address := SmallPackets.remote_ip(_peer, relay_port)
+	peer.set_timeout(0, PEER_TIMEOUT_MIN_MSEC, PEER_TIMEOUT_MAX_MSEC)
+	var same := 0
+	for other: Conn in _conns.values():
+		same += int(other.address == address)
+	if same >= max_per_address: # never a Conn: the client sees a lost connection
+		SmallPackets.release(_peer, relay_port)
+		_peer.disconnect_peer(id)
+		return
 	var c := Conn.new()
 	c.n = _next
 	_next += 1
 	c.since = _now()
-	c.relay_port = peer.get_remote_port()
-	peer.set_timeout(0, PEER_TIMEOUT_MIN_MSEC, PEER_TIMEOUT_MAX_MSEC)
+	c.relay_port = relay_port
+	c.address = address
 	_conns[id] = c
 	_ids[c.n] = id
 
@@ -222,8 +253,7 @@ func _on_packet(id: int, bytes: PackedByteArray) -> void:
 	if request.version != DirectorProtocol.VERSION:
 		_refuse(id, c, "version")
 		return
-	if _token != "" and not NetRaid.token_gate(_wrong_tokens, SmallPackets.remote_ip(_peer, c.relay_port),
-			request.token == _token):
+	if _token != "" and not NetRaid.token_gate(_wrong_tokens, c.address, request.token == _token):
 		_refuse(id, c, "token")
 		return
 	var arrived := _now()
@@ -236,19 +266,47 @@ func _on_packet(id: int, bytes: PackedByteArray) -> void:
 		else:
 			_refuse(id, c, dev.error)
 	elif request.kind == NetAuth.KIND_STEAM:
-		_check_ticket(c.n, request.credential, request.derelict, arrived)
+		if request.credential.is_empty() or request.credential.size() > NetAuth.MAX_TICKET_BYTES:
+			_refuse(id, c, "invalid_ticket")
+		elif not _take_check(c.address):
+			_refuse(id, c, "unavailable")
+		else:
+			_check_ticket(c.n, request.credential, request.derelict, arrived)
 	else:
 		_refuse(id, c, "bad_hello")
+
+
+## Whether `address` may start a Steam check now; a yes is counted against it. Old entries go first, so the map holds
+## only addresses checked within the window.
+func _take_check(address: String) -> bool:
+	if _checking >= max_checks:
+		return false
+	var now := _now()
+	for known: String in _check_times.keys():
+		var recent: Array = _check_times[known].filter(func(t: float) -> bool: return now - t < CHECK_WINDOW_SEC)
+		if recent.is_empty():
+			_check_times.erase(known)
+		else:
+			_check_times[known] = recent
+	if not _check_times.has(address) and _check_times.size() >= MAX_CHECK_ADDRESSES:
+		return false
+	var times: Array = _check_times.get(address, [])
+	if times.size() >= checks_per_window:
+		return false
+	times.append(now)
+	_check_times[address] = times
+	return true
 
 
 ## The Steam check may take a while: the answer is taken up in a later step (or this one, from a validator that does not
 ## wait).
 func _check_ticket(n: int, ticket: PackedByteArray, derelict: String, arrived: float) -> void:
 	var result := {"ok": false, "error": "invalid_ticket"}
-	if not ticket.is_empty() and ticket.size() <= NetAuth.MAX_TICKET_BYTES:
-		var got: Variant = await auth.validate(ticket)
-		if got is Dictionary:
-			result = got
+	_checking += 1
+	var got: Variant = await auth.validate(ticket)
+	_checking -= 1
+	if got is Dictionary:
+		result = got
 	_checked.append([n, result, derelict, arrived])
 
 
