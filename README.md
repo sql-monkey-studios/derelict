@@ -34,6 +34,9 @@ later releases count up from it.
 
 The itch push needs the repo secret `BUTLER_API_KEY`. Without it the builds are only kept on the workflow run.
 
+The same release deploys the playtest server ("Join online", `tools/raidserver`), which needs the repo secret
+`FLY_API_TOKEN`, a deploy token for that Fly app only. Without it that job fails and the release is marked red.
+
 To play, install the game with the [itch app](https://itch.io/app), which keeps it up to date. A copy downloaded in the
 browser does not update itself. The builds are not notarized or signed by a known publisher, so a browser copy warns on
 first start: on macOS, allow it in System Settings > Privacy & Security; on Windows, choose More info > Run anyway.

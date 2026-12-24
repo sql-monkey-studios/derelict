@@ -15,6 +15,7 @@ on:
       - 'export_presets.cfg'
       - 'default_bus_layout.tres'
       - 'icon.*'
+      - 'tools/raidserver/**' # the playtest server (#821)
 
 concurrency:
   group: auto-release

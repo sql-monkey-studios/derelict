@@ -118,6 +118,9 @@ class Peer:
 	var player_id := ""
 	var profile: Profile
 	var raid_inventory: Inventory
+	## #821: the profile as it was right after this join (before the avatar and any loaner kit), which a voided raid
+	## writes back (NetRaid.void_raid). Empty for a test avatar.
+	var as_joined := {}
 	## True from the moment the peer is accepted until a raid result ends the raid (the networked raid is the only state
 	## in this slice). While true every profile intent is rejected: trading is a between-raids action.
 	var in_raid := true
@@ -159,7 +162,7 @@ class Peer:
 	## #268: the run ended EXTRACTED: the avatar left the world (out of the tree, no body), the peer stays connected.
 	var extracted := false
 	## #268 (Q23): the peer disconnected while its run was unfinished; its avatar stays in the raid, killable, with no
-	## input, until its result or until the same player id logs in again within NetRaid.RECONNECT_WINDOW_SEC (#363,
+	## input, until its result or until the same player id logs in again within the reconnect window (#363,
 	## NetServer.reattach). Nothing is sent to it while it is held (remote is false from then on).
 	var disconnected := false
 	## #363: the current transport (ENet) peer id. `id` is the ENTITY id (the transport id the avatar first joined with) and

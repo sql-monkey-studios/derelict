@@ -1,6 +1,7 @@
 class_name TitleScreen
 extends Control
-## The title screen (#817): the game's name over a wreck in space, with Play, Settings and Quit. Boot opens it first;
+## The title screen (#817): the game's name over a wreck in space, with Play, Join online (#821), Settings and Quit. Boot
+## opens it first;
 ## Play hands back to Boot, which then does what it always did (profile, abandoned raid, route). Presentation only:
 ## it reads and writes no profile, so quitting from here changes nothing. Settings is the pause menu's page.
 ## The first button always holds the focus, so arrows / d-pad / stick, Enter and A work without a mouse.
@@ -18,6 +19,7 @@ const COLD := Color(0.3, 0.8, 1.0)
 var quit_call := Callable()
 var settings_menu: TitleSettings
 var play_button: Button
+var join_button: Button
 var settings_button: Button
 var quit_button: Button
 
@@ -80,6 +82,7 @@ func _ready() -> void:
 	_buttons.add_theme_constant_override("separation", 8)
 	add_child(_buttons)
 	play_button = _add_button("Play", play)
+	join_button = _add_button("Join online", join_online)
 	settings_button = _add_button("Settings", open_settings)
 	quit_button = _add_button("Quit", quit_game)
 
@@ -94,6 +97,11 @@ func _ready() -> void:
 func play() -> void:
 	Boot.play_requested = true
 	get_tree().change_scene_to_file.call_deferred(BOOT_SCENE)
+
+
+## Straight to the join screen (#821): a first launch can join without playing first. No profile is read or written.
+func join_online() -> void:
+	get_tree().change_scene_to_file.call_deferred(PlaytestJoin.SCENE)
 
 
 func open_settings() -> void:

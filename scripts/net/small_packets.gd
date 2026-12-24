@@ -39,6 +39,18 @@ var _pump: Pump
 var _thread := Thread.new()
 
 
+## Server: the real address of the remote ENet sees as 127.0.0.1:`loopback_port` (#821), "" when unknown. `peer` is a
+## host()'s.
+static func remote_ip(peer: ENetMultiplayerPeer, loopback_port: int) -> String:
+	var me: SmallPackets = peer.get_meta(META, null)
+	if me == null:
+		return ""
+	me._pump.mutex.lock()
+	var ip: String = me._pump.remotes.get(loopback_port, "")
+	me._pump.mutex.unlock()
+	return ip
+
+
 ## A server's ENet peer whose public port is `port` on `bind`. Returns [peer (null on failure), Error].
 static func host(bind: String, port: int, max_peers: int) -> Array:
 	# PacketPeerUDP takes no names (a host may be told to listen on one, e.g. Fly's `fly-global-services`)
@@ -176,6 +188,8 @@ class Pump:
 	var outer := PacketPeerUDP.new()
 	var client: Link # a client's one link; null on a server
 	var links := {} # server: "ip:port" -> Link
+	var remotes := {} # server: the loopback port a link reaches ENet from -> its remote's ip; read under `mutex`
+	var mutex := Mutex.new()
 	var enet_port := 0 # ENet's own loopback port
 	var stopping := false
 	var _evict_at := 0 # msec; see EVICT_MSEC
@@ -267,6 +281,9 @@ class Pump:
 			link.ip = ip
 			link.port = port
 			links[key] = link
+			mutex.lock()
+			remotes[link.inner.get_local_port()] = ip
+			mutex.unlock()
 		link.heard = now
 		link.known = link.known or not first
 		return link

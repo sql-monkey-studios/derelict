@@ -11,6 +11,10 @@ extends RefCounted
 ## value: a client aims at and shoots the nearest visible avatar, then starts its route) and --net-mob-ignore-peers (no
 ## value, server: mobs never target an avatar). #772: --net-exit-when-empty <seconds> (a server quits when nobody has
 ## connected within that long of listening, or about a second after its last connected peer leaves).
+## #821, the hosted playtest server (tools/raidserver): --net-idle-exit <seconds> (quits 0 after that long with no
+## logged-in player), --net-restart-when-done (no value: the end of a raid quits 75, not 0) and --net-stop-file <path>
+## (the file appearing voids the raid and quits 0), --net-reconnect-window <seconds> (how long a dropped player can take
+## their avatar back). A client's `playtest` config is set only in-game (`pending`).
 ## Debug login (#156), DEBUG builds only (a release build reports an error instead of honouring them):
 ##   --dev-login <name>   a client logs in as `dev_<name>` instead of with Steam
 ##   --allow-dev-login    a server accepts dev logins (without it, it refuses them)
@@ -19,28 +23,33 @@ enum Mode { OFFLINE, SERVER, CLIENT }
 
 const DEFAULT_PORT := 24600
 const DEBUG_FLAGS := ["--net-quit-after", "--net-token", "--net-autopilot", "--net-report", "--net-raid-duration",
-	"--net-autopilot-route", "--net-exit-when-empty"]
+	"--net-autopilot-route", "--net-exit-when-empty", "--net-idle-exit", "--net-stop-file",
+	"--net-reconnect-window"]
 ## Debug-only flags with NO value (#269): read like DEBUG_FLAGS, but they never swallow the argument after them.
-const DEBUG_SWITCHES := ["--net-autopilot-hunt", "--net-mob-ignore-peers"]
+const DEBUG_SWITCHES := ["--net-autopilot-hunt", "--net-mob-ignore-peers", "--net-restart-when-done"]
 ## Set when a client login failed: Boot then ignores the net flags and starts single-player (the title route).
 static var net_disabled := false
 ## The message the login-failed screen shows (#156).
 static var login_error := ""
-## One-shot hand-off (#269): the CLIENT config a debug build's "join dev server" action set; the NetRaid that starts takes it
-## through current(), which clears it.
+## #821: its title ("" = the default), and whether it offers Join again (the failed session was a playtest join).
+static var login_title := ""
+static var rejoin := false
+## One-shot hand-off (#269): the CLIENT config set in-game (a debug build's "join dev server", or #821's "Join online" in
+## any build); the NetRaid that starts takes it through current(), which clears it.
 static var pending := {}
 
 
 ## Parse `args`. Returns {mode, host, port, bind, seed (-1 = roll one), error ("" when fine), and the debug hooks
 ## quit_after (0 = off), token, autopilot_ticks (0 = off), report ("" = off), raid_duration (0 = off), route ("" = off),
-## hunt, mob_ignore_peers, exit_when_empty (0 = off)}. The debug hooks are read only when
+## hunt, mob_ignore_peers, exit_when_empty (0 = off), idle_exit (0 = off), restart_when_done, stop_file ("" = off),
+## reconnect_window (0 = the #363 default)}. The debug hooks are read only when
 ## `debug` is true; otherwise they are skipped with their value.
 static func parse(args: PackedStringArray, debug := OS.is_debug_build()) -> Dictionary:
 	var r := {
 		"mode": Mode.OFFLINE, "host": "", "port": DEFAULT_PORT, "bind": "*", "seed": -1, "error": "",
 		"quit_after": 0.0, "token": "", "autopilot_ticks": 0, "report": "", "dev_login": "", "allow_dev_login": false,
 		"raid_duration": 0.0, "route": "", "hunt": false, "mob_ignore_peers": false,
-		"exit_when_empty": 0.0,
+		"exit_when_empty": 0.0, "idle_exit": 0.0, "restart_when_done": false, "stop_file": "", "reconnect_window": 0.0,
 	}
 	var i := 0
 	while i < args.size():
@@ -111,6 +120,8 @@ static func _parse_debug_switch(r: Dictionary, flag: String) -> void:
 			r.hunt = true
 		"--net-mob-ignore-peers":
 			r.mob_ignore_peers = true
+		"--net-restart-when-done":
+			r.restart_when_done = true
 
 
 static func _parse_debug(r: Dictionary, flag: String, value: String, has_value: bool) -> void:
@@ -152,6 +163,21 @@ static func _parse_debug(r: Dictionary, flag: String, value: String, has_value: 
 				r.error = "--net-exit-when-empty needs seconds"
 			else:
 				r.exit_when_empty = float(value)
+		"--net-idle-exit":
+			if not has_value or not value.is_valid_float() or float(value) <= 0.0:
+				r.error = "--net-idle-exit needs seconds"
+			else:
+				r.idle_exit = float(value)
+		"--net-stop-file":
+			if not has_value or value.is_empty() or value.begins_with("--"):
+				r.error = "--net-stop-file needs a path"
+			else:
+				r.stop_file = value
+		"--net-reconnect-window":
+			if not has_value or not value.is_valid_float() or float(value) <= 0.0:
+				r.error = "--net-reconnect-window needs seconds"
+			else:
+				r.reconnect_window = float(value)
 
 
 ## A client config exactly as parse() gives for `--connect <host> --port <port> --dev-login p<pid>` (#269): the name is

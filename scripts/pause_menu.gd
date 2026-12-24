@@ -1,6 +1,6 @@
 class_name PauseMenu
 extends CanvasLayer
-## Esc menu (#108): Resume, Settings, Controls, Dev call, Quit to desktop. Raids are live, so in a raid this does NOT pause
+## Esc menu (#108): Resume, Settings, Controls, Dev call, Join online (#821; online: Back to single player), Quit to desktop. Raids are live, so in a raid this does NOT pause
 ## the tree: the simulation keeps running under the menu and the menu says so. It only opens the panel and releases
 ## the mouse (the Esc that opens it is the same one MouseCapture reacts to). In a debug build a "freeze" toggle
 ## truly pauses. On the stash screen there is no raid and nothing to pause.
@@ -49,6 +49,8 @@ var cancel_taken := Callable()
 var before_quit := Callable()
 ## The quit itself; unset = get_tree().quit(). Tests set it so the run does not exit.
 var quit_call := Callable()
+## The change to the join screen (#821); unset = switch the real scene.
+var join_call := Callable()
 ## A solid dark panel instead of the theme's see-through one (#777); set before add_child.
 var opaque := false
 
@@ -208,6 +210,17 @@ func quit_to_desktop() -> void:
 		get_tree().quit()
 
 
+## Leave single player for the join screen (#821): first what a quit does (before_quit: the space map saves).
+func join_online() -> void:
+	if before_quit.is_valid():
+		before_quit.call()
+	set_true_pause(false)
+	if join_call.is_valid():
+		join_call.call()
+	else:
+		get_tree().change_scene_to_file.call_deferred(PlaytestJoin.SCENE)
+
+
 func set_master_percent(v: float) -> void:
 	_settings().master = v / 100.0
 	_commit()
@@ -297,6 +310,15 @@ func _build_main() -> void:
 		_add_button("Dev call", _show.bind("dev_call"))
 	if can_true_pause():
 		_add_check("Freeze game (debug)", _true_pause, set_true_pause)
+	if net != null:
+		_add_button("Back to single player", net.leave_to_menu)
+		_add_label("Your avatar stays in the raid.", Color(0.6, 0.65, 0.7))
+	else:
+		var join := _add_button("Join online", join_online)
+		if raid != null: # leaving a live raid counts as a death, which would change the single-player save
+			join.disabled = true
+			join.focus_mode = Control.FOCUS_NONE
+			_add_label("Finish your raid to join online", Color(0.6, 0.65, 0.7))
 	_add_button("Quit to desktop", quit_to_desktop)
 
 

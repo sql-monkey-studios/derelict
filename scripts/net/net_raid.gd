@@ -48,7 +48,11 @@ const REJECT_GRACE_SEC := 0.3
 const MAX_PEERS := 8
 ## #363 (Q23): a peer that dropped mid-raid gets its held avatar back when the same player id logs in again within this
 ## many seconds of server time (physics ticks); after it the avatar stays held until its death or the raid's end (KIA).
+## The playtest server widens it to the whole raid (--net-reconnect-window, #821).
 const RECONNECT_WINDOW_SEC := 120.0
+## #821: wrong join codes one address may send the server within the window before every hello from it is refused.
+const WRONG_TOKEN_LIMIT := 10
+const WRONG_TOKEN_WINDOW_MSEC := 60000
 ## N1: ENet's default packet throttle interval and acceleration (ENET_PEER_PACKET_THROTTLE_INTERVAL and _ACCELERATION),
 ## kept when _unthrottle sets the deceleration to 0.
 const THROTTLE_INTERVAL_MS := 5000
@@ -74,6 +78,10 @@ const EMPTY_EXIT_GRACE_SEC := 1.0
 ## #268: once the raid has finished, a real server waits this long (so every RESULT arrives first), disconnects its
 ## peers, and exits REJECT_GRACE_SEC later.
 const RESULT_GRACE_SEC := 1.0
+## #821: the exit code that tells tools/raidserver/raid.sh to start a fresh raid (--net-restart-when-done).
+const RESTART_EXIT := 75
+## #821: how often the server looks for its --net-stop-file.
+const STOP_POLL_SEC := 1.0
 ## Debug autopilot: start once another avatar has been seen for this many consecutive ticks.
 const AUTOPILOT_WAIT_TICKS := 30
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
@@ -138,6 +146,22 @@ var _peer_seen_ticks := 0
 var _connect_timer := 0.0
 ## Server (#772, debug builds, --net-exit-when-empty): seconds left with nobody connected before it quits; 0 = off.
 var _empty_left := 0.0
+## Server (#821, debug builds, --net-idle-exit): the limit, and the seconds left with no logged-in player; 0 = off.
+var _idle_limit := 0.0
+var _idle_left := 0.0
+## Server (#821, debug builds, --net-stop-file): the file that voids the raid ("" = off).
+var _stop_file := ""
+var _stop_poll := 0.0
+## Server (#821): the raid was voided; nothing steps, settles or saves any more.
+var voided := false
+var _reconnect_window := RECONNECT_WINDOW_SEC
+var _wrong_tokens := {} # address -> the times (msec) of its wrong join codes within the window
+## The exit code last asked for (-1 = none). A harness server (standalone false) records it and does not quit.
+var requested_exit := -1
+## Client (#821): false in a release build. Tests set it false to run a release client's rules.
+var debug_build := OS.is_debug_build()
+## Client (#821): the "Starting the server..." layer of a playtest join, until raid_info arrives.
+var _starting: CanvasLayer
 ## Client (#772): a dev join is waiting for its server; the connect timeout has not started.
 var _awaiting_dev_server := false
 ## Client (#772): DevServer.pid before this join looked for a server; a different pid later means this join started it.
@@ -232,18 +256,15 @@ func _ready() -> void:
 	elif mode == NetLaunch.Mode.CLIENT:
 		if OS.is_debug_build() and config.get("dev_server", false): # #772: a dev join starts the server if none answers
 			_awaiting_dev_server = true
-			var waiting := CanvasLayer.new() # screen space, as the HUD is
-			var text := Label.new()
-			text.text = "Starting local server..."
-			text.position = Vector2(16, 16)
-			waiting.add_child(text)
-			add_child(waiting)
+			var waiting := _waiting_layer("Starting local server...")
 			_dev_pid_before = DevServer.pid
 			await DevServer.ensure(get_tree(), config.port, self)
 			if not is_inside_tree():
 				return
 			waiting.queue_free()
 			_awaiting_dev_server = false
+		if _is_playtest():
+			_starting = _waiting_layer(PlaytestScreen.STARTING)
 		err = start_client(config.host, config.port)
 	if err != OK:
 		if login_error.is_empty(): # a missing login credential is reported (and handled) by _login_failed instead
@@ -252,6 +273,17 @@ func _ready() -> void:
 				_connection_failed.call_deferred() # no network, or no such host: say so and go back to the title
 			else:
 				_quit(1)
+
+
+## A line of text on its own screen-space layer (as the HUD is), for a client with nothing else to draw yet.
+func _waiting_layer(line: String) -> CanvasLayer:
+	var layer := CanvasLayer.new()
+	var text := Label.new()
+	text.text = line
+	text.position = Vector2(16, 16)
+	layer.add_child(text)
+	add_child(layer)
+	return layer
 
 
 func _mp() -> SceneMultiplayer:
@@ -297,6 +329,12 @@ func start_server(bind: String, port: int, seed_value: int) -> Error:
 	print("NET: server listening on %s:%d seed %d" % [bind, port, level.layout_seed])
 	if OS.is_debug_build():
 		_empty_left = float(config.get("exit_when_empty", 0.0))
+		_idle_limit = float(config.get("idle_exit", 0.0))
+		_idle_left = _idle_limit
+		var window := float(config.get("reconnect_window", 0.0))
+		if window > 0.0:
+			_reconnect_window = window
+		_stop_file = str(config.get("stop_file", ""))
 	return OK
 
 
@@ -526,6 +564,8 @@ func _on_peer_packet(id: int, bytes: PackedByteArray) -> void:
 	if not is_server():
 		return
 	var entity := server.entity_of(id) # #363: a live link's avatar (the entity id may differ from the transport id)
+	if voided:
+		return
 	if entity != 0:
 		_on_intent_packet(entity, bytes)
 		return
@@ -540,7 +580,7 @@ func _on_peer_packet(id: int, bytes: PackedByteArray) -> void:
 		_refuse_peer(id, "protocol mismatch (client %d, server %d)" % [int(hello[0]), PROTOCOL_VERSION], "version")
 		return
 	var token: String = config.get("token", "") if OS.is_debug_build() else ""
-	if not token.is_empty() and str(hello[3]) != token:
+	if not token.is_empty() and not _token_accepted(_address_of(id), str(hello[3]) == token):
 		_refuse_peer(id, "token mismatch", "token")
 		return
 	# The player id (#156) is derived here, from a credential the server checks; a client never names its own id.
@@ -556,7 +596,7 @@ func _on_peer_packet(id: int, bytes: PackedByteArray) -> void:
 	elif int(hello[1]) == NetAuth.KIND_STEAM:
 		_validating[id] = 0.0
 		var res: Dictionary = await _validate_ticket(credential)
-		if not _validating.has(id):
+		if not _validating.has(id) or voided:
 			return # the peer left while Steam was being asked
 		_validating.erase(id)
 		if not res.ok:
@@ -606,6 +646,7 @@ func _on_peer_packet(id: int, bytes: PackedByteArray) -> void:
 		# smuggler's fee) followed by a server crash cannot bank the raid bag. Every settled result clears the mark.
 		opened.resolve_abandoned_raid()
 		opened.mark_raid_started()
+	var as_joined := opened.to_dict().duplicate(true) if opened != null else {} # #821: before the kit below
 	var lent := opened != null and opened.loadout.items().is_empty()
 	# #267: armed from this server profile before it enters the tree; its loadout is the raid inventory (loot lands here).
 	var avatar := _spawn_avatar(id, Player.NetRole.SERVER, opened)
@@ -613,6 +654,7 @@ func _on_peer_packet(id: int, bytes: PackedByteArray) -> void:
 	_set_timeout(id) # #819: only an accepted peer gets the long timeout
 	var p: NetServer.Peer = server.peers[id]
 	p.player_id = player_id
+	p.as_joined = as_joined
 	_had_run[player_id] = true
 	if lent: # #268, the owner's loaner rule: the kit placed into an empty loadout is lent, and an extract takes it back
 		for s in opened.loadout.items():
@@ -635,12 +677,35 @@ func _on_peer_packet(id: int, bytes: PackedByteArray) -> void:
 	push_profile(id)
 
 
+## Server (#821): whether a hello's join code is taken. An address that sent WRONG_TOKEN_LIMIT wrong ones within the
+## window is refused even with the right one, so the code cannot be guessed at packet speed.
+func _token_accepted(address: String, right: bool) -> bool:
+	var now := Time.get_ticks_msec()
+	var recent: Array = _wrong_tokens.get(address, []).filter(func(t: int) -> bool: return now - t < WRONG_TOKEN_WINDOW_MSEC)
+	if recent.size() >= WRONG_TOKEN_LIMIT:
+		_wrong_tokens[address] = recent
+		return false
+	if not right:
+		recent.append(now)
+		_wrong_tokens[address] = recent
+		if recent.size() == WRONG_TOKEN_LIMIT:
+			print("NET: too many wrong join codes from %s; refusing it for a minute" % address)
+	return right
+
+
+func _address_of(id: int) -> String:
+	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if enet == null or enet.get_peer(id) == null:
+		return ""
+	return SmallPackets.remote_ip(enet, enet.get_peer(id).get_remote_port()) # ENet itself only sees the relay (#818)
+
+
 ## #363 (P3, P6): a held (disconnected) avatar may be taken back: still in the raid, not dead, extracted or settled, and
-## inside RECONNECT_WINDOW_SEC (server ticks, inclusive) of its drop.
+## inside the reconnect window (RECONNECT_WINDOW_SEC unless widened; server ticks, inclusive) of its drop.
 func _reattachable(p: NetServer.Peer) -> bool:
 	if not p.disconnected or not p.in_raid or p.kia or p.extracted or p.run == null or p.run.is_over():
 		return false
-	return server.tick - p.disconnected_tick <= int(RECONNECT_WINDOW_SEC * Engine.physics_ticks_per_second)
+	return server.tick - p.disconnected_tick <= int(_reconnect_window * Engine.physics_ticks_per_second)
 
 
 ## #363: transport peer `net` takes over the held avatar `p` (NetServer.reattach), told as on a first join (raid_info with
@@ -815,7 +880,7 @@ func _on_peer_disconnected(id: int) -> void:
 	if gone.in_raid:
 		# Q23 (#268): the avatar stays in the raid, in the world and killable, standing still with no input; the peer and
 		# its open profile stay until its result (KIA at its death, or KIA when the clock ends), and nothing is sent to
-		# it. The same player id may take it back (#363, reattach) until RECONNECT_WINDOW_SEC after this tick.
+		# it. The same player id may take it back (#363, reattach) until the reconnect window after this tick ends.
 		gone.disconnected = true
 		gone.disconnected_tick = server.tick
 		if gone.run != null:
@@ -873,7 +938,7 @@ func _connection_failed() -> void:
 	if not login_error.is_empty():
 		return
 	print("NET: connection failed")
-	_fail_to_title("Could not connect to the server.", 1)
+	_fail_to_title("Could not connect to the server.", 1, PlaytestJoin.TITLE_NO_JOIN)
 
 
 func _server_disconnected() -> void:
@@ -884,7 +949,7 @@ func _server_disconnected() -> void:
 	if summary != null:
 		summary.connection_lost() # the result screen is up: stay on it until Continue, with no stash-full step (#787)
 		return
-	_fail_to_title("The connection to the server was lost.", 0)
+	_fail_to_title("The connection to the server was lost.", 0, PlaytestJoin.TITLE_LOST)
 
 
 func _process(delta: float) -> void:
@@ -899,6 +964,8 @@ func _process(delta: float) -> void:
 				_refuse_peer(id, "steam validation timed out", "unavailable")
 		if _empty_left > 0.0:
 			_count_empty(delta)
+		_count_idle(delta)
+		_poll_stop_file(delta)
 		return
 	if mode != NetLaunch.Mode.CLIENT or client != null or _awaiting_dev_server or multiplayer.multiplayer_peer == null:
 		return
@@ -921,12 +988,80 @@ func _count_empty(delta: float) -> void:
 		_quit(0)
 
 
-## The login credential for the hello: `--dev-login <name>` (debug builds only) as [KIND_DEV, name bytes], else the Steam
-## auth ticket as [KIND_STEAM, ticket]; empty when neither exists (Steam not running). A release build never sends a dev
-## login, whatever the flags say.
+## Server (#821): quit after _idle_limit with no logged-in player, from the start and after the last one leaves. It
+## counts accepted players (server.links), so a connection that never logs in does not keep the machine on. A finished
+## or voided raid has its own way out.
+func _count_idle(delta: float) -> void:
+	if _idle_limit <= 0.0 or raid_over or voided:
+		return
+	if not server.links.is_empty():
+		_idle_left = _idle_limit
+		return
+	_idle_left -= delta
+	if _idle_left <= 0.0:
+		_idle_limit = 0.0
+		print("NET: no player logged in; exiting")
+		_quit(0)
+
+
+func _poll_stop_file(delta: float) -> void:
+	if _stop_file.is_empty() or voided:
+		return
+	_stop_poll += delta
+	if _stop_poll < STOP_POLL_SEC:
+		return
+	_stop_poll = 0.0
+	if FileAccess.file_exists(_stop_file):
+		void_raid()
+
+
+## Server (#821): the raid never happened (an update or a time limit stops the machine). Every unsettled player's
+## profile file is written back as it was right after they joined, raid mark cleared (no death, no loot), held avatars
+## included; the cached profile then refuses every later save. Everyone is disconnected and the process quits 0.
+func void_raid() -> void:
+	if voided or server == null:
+		return
+	voided = true
+	_ended_runs.clear()
+	for p: NetServer.Peer in server.peers.values():
+		if p.profile == null or not p.in_raid or p.as_joined.is_empty():
+			continue
+		var back := Profile.from_dict(p.as_joined)
+		if back != null:
+			back.path = p.profile.path
+			back.volatile = p.profile.volatile
+			back.raid_in_progress = false
+		if back == null or not back.save():
+			push_warning("NET: could not restore the profile of %s" % p.player_id)
+		p.profile.read_only = true
+	for p: NetServer.Peer in server.peers.values():
+		p.remote = false # nothing more is sent to anyone
+	print("NET: raid voided; stopping")
+	_disconnect_and_quit(0)
+
+
+## Client (#821): a session the player started with "Join online". Only PlaytestJoin.config marks one, in-game.
+func _is_playtest() -> bool:
+	return bool(config.get("playtest", false))
+
+
+## Client (#821): whether the debug login and token are sent: a debug build, or a playtest session. The server alone
+## decides whether to accept them (a release server never does).
+func sends_debug_login() -> bool:
+	return debug_build or _is_playtest()
+
+
+## The token this client sends and expects back ("" when it sends none).
+func _client_token() -> String:
+	return str(config.get("token", "")) if sends_debug_login() else ""
+
+
+## The login credential for the hello: the dev login (sends_debug_login) as [KIND_DEV, name bytes], else the Steam
+## auth ticket as [KIND_STEAM, ticket]; empty when neither exists (Steam not running). A release build sends a dev
+## login only for a playtest session, whatever the flags say.
 func _login_credential() -> Array:
 	var dev := str(config.get("dev_login", ""))
-	if OS.is_debug_build() and not dev.is_empty():
+	if sends_debug_login() and not dev.is_empty():
 		return [NetAuth.KIND_DEV, dev.to_utf8_buffer()]
 	var ticket: PackedByteArray = ticket_provider.call() if ticket_provider.is_valid() else SteamTicket.fetch()
 	if ticket.is_empty() or ticket.size() > NetAuth.MAX_TICKET_BYTES:
@@ -935,8 +1070,7 @@ func _login_credential() -> Array:
 
 
 func _send_hello() -> void:
-	var token: String = config.get("token", "") if OS.is_debug_build() else ""
-	_mp().send_bytes(encode_hello(hello_version, token, int(_credential[0]), _credential[1]), 1,
+	_mp().send_bytes(encode_hello(hello_version, _client_token(), int(_credential[0]), _credential[1]), 1,
 		MultiplayerPeer.TRANSFER_MODE_RELIABLE, 0)
 
 
@@ -950,15 +1084,23 @@ func _on_server_packet(_id: int, bytes: PackedByteArray) -> void:
 
 ## Client: the server could not be reached or was lost. A client with a display (a dev join from the menu) says why and goes
 ## back to the title route as _login_failed does, rather than quitting the game; a headless client just exits with `code`.
-func _fail_to_title(message: String, code: int) -> void:
-	if not standalone or DisplayServer.get_name() == "headless":
+## A playtest session (#821) always goes to the failure screen.
+func _fail_to_title(message: String, code: int, title: String) -> void:
+	if not _is_playtest() and (not standalone or DisplayServer.get_name() == "headless"):
 		_quit(code)
 		return
+	_show_failure(title, message)
+
+
+## Client: close the link and open the failure screen with `title` and `message` (with Join again after a playtest).
+func _show_failure(title: String, message: String) -> void:
 	if multiplayer.multiplayer_peer != null:
 		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer = null
 	NetLaunch.net_disabled = true
+	NetLaunch.login_title = title
 	NetLaunch.login_error = message
+	NetLaunch.rejoin = _is_playtest()
 	_change_scene(LOGIN_FAILED_SCENE)
 
 
@@ -971,21 +1113,23 @@ func _change_scene(path: String) -> void:
 
 
 ## Client: the login did not work. Say why and go back to the title (single-player) route; a headless client just exits.
+## A playtest session (#821) says it in the player's words, and a refused code is asked for again.
 func _login_failed(code: String) -> void:
-	var message := NetAuth.message_for(code)
+	var message := PlaytestJoin.reject_message(code) if _is_playtest() else NetAuth.message_for(code)
 	print("NET: login failed: %s" % message)
 	login_failed.emit(code)
 	if multiplayer.multiplayer_peer != null:
 		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer = null
-	if not standalone:
-		return
-	if DisplayServer.get_name() == "headless":
-		_quit(1)
-		return
-	NetLaunch.net_disabled = true
-	NetLaunch.login_error = message
-	_change_scene(LOGIN_FAILED_SCENE)
+	if _is_playtest():
+		PlaytestJoin.ask_again = code == "token"
+	else:
+		if not standalone:
+			return
+		if DisplayServer.get_name() == "headless":
+			_quit(1)
+			return
+	_show_failure(PlaytestJoin.reject_title(code), message)
 
 
 ## Client: send a profile intent (NetIntent.sell / move / buy) to the server. Never a profile, credits, items or XP.
@@ -1036,6 +1180,8 @@ func _on_result_received(stats: RaidStats) -> void:
 	add_child(summary)
 	summary.setup(stats)
 	summary.continued.connect(leave_to_menu)
+	if _is_playtest():
+		summary.add_join_again(join_again)
 	_wire_reconcile() # #689: the server's overflow, if any, opens the reconcile step; the choices go back as intents
 
 
@@ -1063,6 +1209,17 @@ func leave_to_menu() -> void:
 	NetLaunch.net_disabled = true # Boot then ignores the net flags and starts single-player (the title route)
 	NetLaunch.login_error = ""
 	_change_scene(MENU_SCENE)
+
+
+## Client (#821): the result screen's Join again. Leaves this raid and opens the join screen, which waits a moment
+## before it probes (the server may be starting a fresh raid).
+func join_again() -> void:
+	if multiplayer.multiplayer_peer != null:
+		multiplayer.multiplayer_peer.close()
+		multiplayer.multiplayer_peer = null
+	NetLaunch.net_disabled = true
+	PlaytestJoin.rejoin = true
+	_change_scene(PlaytestJoin.SCENE)
 
 
 ## Client: keep the server's profile as a read-only mirror. A malformed one disconnects, like a malformed snapshot.
@@ -1115,16 +1272,19 @@ func _on_raid_info(info: Variant) -> void:
 		_refuse("NET: malformed raid_info")
 		return
 	if int(info[0]) != PROTOCOL_VERSION:
-		_refuse("NET: protocol mismatch")
+		_refuse("NET: protocol mismatch", PlaytestJoin.OTHER_VERSION)
 		return
-	var token: String = config.get("token", "") if OS.is_debug_build() else ""
+	var token := _client_token()
 	if not token.is_empty() and str(info[5]) != token:
-		_refuse("NET: token mismatch")
+		_refuse("NET: token mismatch", PlaytestJoin.WRONG_CODE, PlaytestJoin.TITLE_WRONG_CODE)
 		return
 	_build_level(int(info[1]), PackedStringArray(info[7]))
 	if PackedStringArray(info[4]) != level.room_ids:
-		_refuse("NET: map mismatch")
+		_refuse("NET: map mismatch", PlaytestJoin.OTHER_MAP)
 		return
+	if _starting != null:
+		_starting.queue_free()
+		_starting = null
 	_spawn_doors()
 	_build_client_zones()
 	my_id = int(info[2])
@@ -1264,8 +1424,15 @@ func build_presentation() -> void:
 	add_child(pause_menu)
 
 
-func _refuse(msg: String) -> void:
+## Client: the server sent something this game cannot go on from. A playtest session (#821, a checkout that differs
+## from the server) says so on the failure screen; any other client quits.
+func _refuse(msg: String, shown := PlaytestJoin.UNREADABLE, title := PlaytestJoin.TITLE_VERSIONS) -> void:
 	print(msg)
+	if _is_playtest():
+		if login_error.is_empty(): # the first refusal is the one shown
+			login_error = "refused"
+			_show_failure(title, shown)
+		return
 	if multiplayer.multiplayer_peer != null:
 		multiplayer.multiplayer_peer.close()
 	_quit(1)
@@ -1362,6 +1529,8 @@ func _net_event(ev: Variant) -> void:
 # --- tick ---------------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
+	if voided:
+		return
 	if server != null:
 		if events != null:
 			events.tick(delta) # before the step, so a surge's crawlers are recorded on the tick they appear
@@ -1663,9 +1832,18 @@ func _check_raid_over() -> void:
 
 
 func _end_process() -> void:
+	if voided:
+		return
+	var restart := OS.is_debug_build() and bool(config.get("restart_when_done", false))
+	if server.links.is_empty() and not _had_run.is_empty():
+		restart = false # everyone who played has gone: nobody is waiting for another raid, so the machine stops
+	_disconnect_and_quit(RESTART_EXIT if restart else 0)
+
+
+func _disconnect_and_quit(code: int) -> void:
 	for id: int in multiplayer.get_peers():
 		_mp().disconnect_peer(id)
-	get_tree().create_timer(REJECT_GRACE_SEC, true, false, true).timeout.connect(_quit.bind(0))
+	get_tree().create_timer(REJECT_GRACE_SEC, true, false, true).timeout.connect(_quit.bind(code))
 
 
 ## Client, debug builds only (#269): play this client with the autopilot (hunt, then the route file at `route_path`, or
@@ -1755,6 +1933,7 @@ func _spawn_avatar(id: int, role: Player.NetRole, profile: Profile = null) -> Pl
 
 
 func _quit(code: int) -> void:
+	requested_exit = code
 	if report != null:
 		report.flush()
 	if standalone:

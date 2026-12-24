@@ -1,3 +1,0 @@
-$ bash tests/flake_hunt.sh director 10 1
-director: 0/10 failed
-exit 0

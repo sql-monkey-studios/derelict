@@ -1,0 +1,26 @@
+== client a
+2026-12-24T05:56:58 +0.0s screen: Join online | Starting the server...
+2026-12-24T05:57:04 +5.3s JOINED my_id=1707700527 seed=1613242601 credits=1234 raid_in_progress=true
+2026-12-24T06:02:34 +335.3s done
+== client b
+2026-12-24T05:57:08 +0.0s screen: Join online | Starting the server...
+2026-12-24T05:57:09 +0.8s JOINED my_id=1578861146 seed=1613242601 credits=500 raid_in_progress=true
+2026-12-24T05:57:13 +4.9s done
+== client d
+2026-12-24T06:00:03 +0.0s screen: Join online | Starting the server...
+2026-12-24T06:00:04 +0.3s screen: Wrong join code | That join code is not right.
+== client b2
+2026-12-24T05:59:48 +0.0s screen: Join online | Starting the server...
+2026-12-24T05:59:49 +0.9s JOINED my_id=1578861146 seed=1613242601 credits=500 raid_in_progress=true
+2026-12-24T05:59:53 +4.9s done
+== client a2
+2026-12-24T06:08:08 +0.0s screen: Join online | Starting the server...
+2026-12-24T06:08:20 +12.0s JOINED my_id=1799284568 seed=18583834 credits=1234 raid_in_progress=true
+2026-12-24T06:08:25 +16.9s left the raid: Connection lost / The connection to the server was lost.
+2026-12-24T06:08:25 +16.9s done
+== release export build (macOS)
+release JOINED debug_build=false version=0.1.17 seed=1613242601 credits=500 after=0.9
+== after the redeploy with the guess-limit fix (commit 88605ef)
+2026-12-24T06:23:34 +0.0s screen: Join online | Starting the server...
+2026-12-24T06:23:35 +2.0s JOINED my_id=1686386949 seed=1506181733 credits=500 raid_in_progress=true
+2026-12-24T06:23:40 +7.0s done
