@@ -17,7 +17,10 @@ ends and keep everything) or **die** (lose everything except the secure pouch) â
 - Business model: buy-to-play with cosmetic-only purchases. Nothing that gives an in-raid edge.
 - Engine: Godot 4.6, GL Compatibility renderer. On macOS it runs through ANGLE (Metal-backed,
   `rendering/gl_compatibility/driver.macos="opengl3_angle"`): native OpenGL froze the game on a secondary, non-native
-  display (#19).
+  display (#19). On a Mac with an AMD GPU, ANGLE stalls for 5-6 s waiting on the GPU mid-draw, so the game sets
+  `ANGLE_FEATURE_OVERRIDES_ENABLED=useShadowBuffersWhenAppropriate` and relaunches itself once, as the variable must be
+  set before ANGLE starts (#819, `scripts/mac_gpu_fix.gd`). Only the user args carry over to the relaunch, not other
+  engine command-line flags (such as `--resolution` or `--position`).
 
 ## World
 

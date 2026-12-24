@@ -1,0 +1,47 @@
+extends Node
+## macOS with an AMD GPU (#819): ANGLE's Metal backend stalls for seconds waiting on the GPU mid-draw, and
+## ANGLE_FEATURE_OVERRIDES_ENABLED removes the wait only if set before ANGLE starts, which is before any script runs.
+## So the game sets it and relaunches its own binary once. Listed first in [autoload] to act before anything else.
+
+const MARKER := "--mac-gpu-fix" ## user arg of the relaunched process; on its own it rules out a relaunch loop
+const ENV := "ANGLE_FEATURE_OVERRIDES_ENABLED" ## colon-separated feature list
+const FEATURE := "useShadowBuffersWhenAppropriate"
+
+
+func _ready() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.has(MARKER):
+		DisplayServer.window_move_to_foreground()
+		print("Mac AMD fix on: ANGLE shadow buffers (#819)")
+		return
+	var env := OS.get_environment(ENV)
+	if not should_relaunch(OS.get_name(), RenderingServer.get_current_rendering_driver_name(),
+			RenderingServer.get_video_adapter_vendor(), RenderingServer.get_video_adapter_name(),
+			DisplayServer.get_name(), get_tree().get_script() != null, EngineDebugger.is_active(), args, env):
+		return
+	OS.set_environment(ENV, env_with_fix(env))
+	if OS.create_process(OS.get_executable_path(), relaunch_args(args)) > 0:
+		get_tree().quit()
+	else:
+		push_warning("Mac AMD fix: could not relaunch; running without it (#819)")
+
+
+## True only for a windowed game on an AMD Mac, on ANGLE, that does not have the feature yet. `custom_loop` is a
+## `godot -s` run, whose script path cannot be recovered for a relaunch.
+static func should_relaunch(os_name: String, driver: String, vendor: String, adapter: String, display: String,
+		custom_loop: bool, debugger: bool, user_args: PackedStringArray, env_value: String) -> bool:
+	return os_name == "macOS" and driver == "opengl3_angle" and ("AMD" in vendor or "AMD" in adapter) \
+			and display != "headless" and not custom_loop and not debugger \
+			and not user_args.has(MARKER) and not env_value.split(":").has(FEATURE)
+
+
+static func env_with_fix(env_value: String) -> String:
+	return FEATURE if env_value.is_empty() else env_value + ":" + FEATURE
+
+
+## Engine flags are not visible to scripts, so only the user args carry over.
+static func relaunch_args(user_args: PackedStringArray) -> PackedStringArray:
+	var args := PackedStringArray(["++"])
+	args.append_array(user_args)
+	args.append(MARKER)
+	return args
