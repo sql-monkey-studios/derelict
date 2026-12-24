@@ -190,35 +190,48 @@ func test_window() -> void:
 	check(s._reattachable(p), "the playtest server gives the avatar back after the default window has passed")
 
 
-## ENet only ever sees the packet relay (127.0.0.1), so the guess limit asks the relay who is really there.
+## ENet only ever sees the packet relay (127.0.0.1), so the guess limit asks the relay who is really there. Over
+## loopback the lookup itself is checked; over one of the machine's own network addresses, that it is not ENet's answer.
+## Which of those a machine can reach itself on differs (a CI runner lists some it cannot), so each is tried.
 func scenario_addresses() -> void:
 	print("-- remote addresses")
-	var lan := ""
+	check(await _address_seen("127.0.0.1") == "127.0.0.1", "the relay knows who is behind ENet's loopback port")
 	for a in IP.get_local_addresses():
-		if a.count(".") == 3 and not a.begins_with("127.") and not a.begins_with("169.254."):
-			lan = a
-			break
-	if lan.is_empty():
-		print("   (no network address on this machine: skipped)")
+		if a.count(".") != 3 or a.begins_with("127.") or a.begins_with("169.254."):
+			continue
+		var seen := await _address_seen(a)
+		if seen.is_empty():
+			continue
+		check(seen == a, "a client at %s is seen as %s" % [a, seen])
 		return
+	print("   (this machine reaches itself on no network address: that part is skipped)")
+
+
+## The relay's answer for a client that connected to `address`, "" when it could not connect within 3 s.
+func _address_seen(address: String) -> String:
 	var port := randi_range(20000, 45000)
 	var hosted := SmallPackets.host("*", port, 4)
-	var joined := SmallPackets.join(lan, port)
-	check(hosted[1] == OK and joined[1] == OK, "a server and a client over the machine's own network address")
+	var joined := SmallPackets.join(address, port)
+	if hosted[1] != OK or joined[1] != OK:
+		return ""
 	var server: ENetMultiplayerPeer = hosted[0]
 	var client: ENetMultiplayerPeer = joined[0]
 	var ids: Array[int] = []
 	server.peer_connected.connect(func(id: int) -> void: ids.append(id))
-	await H.wait(func() -> bool:
+	var until := Time.get_ticks_msec() + 3000
+	while ids.is_empty() and Time.get_ticks_msec() < until:
 		server.poll()
 		client.poll()
-		return not ids.is_empty(), "the client to connect")
+		await process_frame
+	var seen := ""
 	if not ids.is_empty():
-		var seen := server.get_peer(ids[0])
-		check(seen.get_remote_address() == "127.0.0.1", "ENet sees the relay")
-		check(SmallPackets.remote_ip(server, seen.get_remote_port()) == lan, "the relay knows the real address")
+		var peer := server.get_peer(ids[0])
+		check(peer.get_remote_address() == "127.0.0.1", "ENet itself sees the relay")
+		check(SmallPackets.remote_ip(server, 1) == "", "a port no link uses has no address")
+		seen = SmallPackets.remote_ip(server, peer.get_remote_port())
 	client.close()
 	server.close()
+	return seen
 
 
 ## A raid that ends after everyone who played has gone stops the machine; with a player still there it asks for the next.

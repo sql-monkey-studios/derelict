@@ -212,6 +212,9 @@ func test_messages() -> void:
 	check(s.state == "form" and s.title_label.text == "Wrong join code" and _codes.is_empty() and not PlaytestJoin.ask_again,
 		"after the server refuses the code it asks again")
 	await _drop(s)
+	check(PlaytestJoin.reject_title("in_use") == "Could not join" and PlaytestJoin.reject_message("in_use")
+		== "Your name is already in the raid. If that was you, wait half a minute and join again. If not, use another name.",
+		"a name already in the raid says what to do")
 
 
 func test_give_up() -> void:
