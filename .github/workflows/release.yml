@@ -1,5 +1,6 @@
 # Builds Derelict for Windows, macOS and Linux and pushes the builds to itch.io (#782). auto-release.yml starts it on each
-# new version tag; to run it by hand, pick a v* tag. The itch push needs the secret BUTLER_API_KEY.
+# new version tag; to run it by hand, pick a v* tag. The itch push needs the secret BUTLER_API_KEY, and the playtest
+# server's update (#821) the secret FLY_API_TOKEN, a Fly deploy token for the app derelict-raid only.
 name: release
 
 on:
@@ -132,3 +133,26 @@ jobs:
           for os in windows mac linux; do
             /tmp/butler/butler push "dist/derelict-$os.zip" "$ITCH_TARGET:$os" --userversion "${GITHUB_REF_NAME#v}"
           done
+
+  # The playtest server runs the release players just got from itch (#821). A raid in progress is voided, not lost
+  # (tools/raidserver/raid.sh). If this job fails, players see "Different versions": re-run it.
+  server:
+    needs: export
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
+
+      - name: Deploy the server
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          if [ -z "$FLY_API_TOKEN" ]; then
+            echo "::error::FLY_API_TOKEN is not set; the server still runs the last version"; exit 1
+          fi
+          flyctl deploy . --config tools/raidserver/fly.toml --ha=false --remote-only \
+            --build-arg VERSION="${GITHUB_REF_NAME#v}"

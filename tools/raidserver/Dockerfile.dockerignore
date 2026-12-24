@@ -1,0 +1,11 @@
+.git
+.github
+.godot
+.claude
+.atlas
+build
+dist
+docs
+tests
+test-results
+**/__pycache__
