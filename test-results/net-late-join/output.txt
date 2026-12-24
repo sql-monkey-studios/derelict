@@ -1,0 +1,148 @@
+commit 93fd56fd670cb39ddb67a8bb9e6a3c08ea5eeb80
+$ godot --headless --path . -s tests/test_net_late_join.gd
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+ERROR: Couldn't open directory at path "user://test_net_harness_profiles_9604".
+   at: get_files_at (core/io/dir_access.cpp:572)
+   GDScript backtrace (most recent call first):
+       [0] known_last_rooms (res://scripts/net/profile_store.gd:83)
+       [1] start_server (res://scripts/net/net_raid.gd:322)
+       [2] start (res://tests/net_harness.gd:159)
+       [3] _start (res://tests/test_net_late_join.gd:88)
+       [4] _initialize (res://tests/test_net_late_join.gd:72)
+NET: server listening on 127.0.0.1:22227 seed 4242
+PASS: server binds 127.0.0.1 on a random port
+PASS: server_relay is off on the server
+PASS: clients start
+NET: login accepted for peer 1893797696 (debug)
+NET: joined as peer 1893797696 seed 4242
+-- A loots a crate, a mob dies and A opens a door, in view of the spawn
+PASS: fixture: a filled crate, a closed door and a mob by the spawn
+PASS: fixture: A took a stack from the crate
+PASS: fixture: the mob is dead
+PASS: fixture: the mob by the door is calm before A opens it
+PASS: fixture: the mob by the door was not hurt: only the door can mark it
+-- shots, hits, doors, a grenade, a pack, a moth, the captain; footsteps, melee noise, the stalker
+PASS: fixture: the scavenger starts calm
+PASS: C4.3: the scavenger that heard A's shot went ALERT
+PASS: fixture: the gunner is calm before A hurts it
+PASS: fixture: the hurt gunner retreats, never having fought
+PASS: fixture: the mob by the grenade is calm before it goes off
+PASS: fixture: the grenade did not hurt it: only the bang can mark it
+PASS: fixture: the mobs by the doors another mob opened and broke heard them
+PASS: fixture: the packmate behind the wall joined the fight
+PASS: fixture: the gunner behind the wall heard A's footsteps
+PASS: fixture: the gunner behind A has heard nothing yet
+PASS: fixture: the gunner behind the wall heard A's swing
+PASS: fixture: the stalker was hit (it staggers; its HP never changes)
+PASS: fixture: the server has a captain
+PASS: fixture: vent crawler 1 has not fought: only the call can mark it
+PASS: fixture: vent crawler 2 has not fought: only the call can mark it
+-- thirty seconds later B joins
+PASS: C4.3: thirty seconds on, the scavenger is back in PATROL and still on edge
+PASS: B starts
+NET: login accepted for peer 1296713794 (debug)
+NET: joined as peer 1296713794 seed 4242
+PASS: fixture: the server's clock at the tick of B's join
+PASS: fixture: B joins at least 30 s into the raid
+PASS: C4.1: B's clock is the server's within one tick (1767.433 and 1767.433)
+PASS: C4.2: B's join changed no container, body, door or mob (59 of them)
+PASS: C4.1: B's first snapshot shows the crate with the stacks A left ([3, 0, (312.0, 416.0), 3])
+PASS: C4.1: B's first snapshot shows the dead mob as a body, not a mob
+PASS: C4.1: B's first snapshot shows the door open ([4, 3, (504.0, 416.0)])
+PASS: fixture: a crate and a mob out of B's sight, 10 snapshots
+PASS: control: the checker finds the crate B does see
+PASS: C4.5: nothing sent to B at its join names or places the unseen crate []
+PASS: control: the checker finds the mob B does see
+PASS: C4.5: nothing sent to B at its join names or places the unseen mob []
+PASS: fixture: every case of C4.3 is there (9 marked, 6 not)
+PASS: C4.3 marked when B arrives: a mob near a door A opened
+PASS: C4.3 marked when B arrives: a scavenger that heard A's shots
+PASS: C4.3 marked when B arrives: a gunner A hurt
+PASS: C4.3 marked when B arrives: a mob near a grenade
+PASS: C4.3 marked when B arrives: a crawler that entered FIGHT
+PASS: C4.3 marked when B arrives: its packmate that joined it
+PASS: C4.3 marked when B arrives: a vent moth that swooped
+PASS: C4.3 marked when B arrives: vent crawler 1 the captain called
+PASS: C4.3 marked when B arrives: vent crawler 2 the captain called
+PASS: C4.3 not marked when B arrives: a mob near a door another mob opened
+PASS: C4.3 not marked when B arrives: a mob near a door another mob broke
+PASS: C4.3 not marked when B arrives: a gunner that heard only footsteps
+PASS: C4.3 not marked when B arrives: a gunner that heard only melee noise
+PASS: C4.3 not marked when B arrives: the stalker after a hit
+PASS: C4.3 not marked when B arrives: a mob that heard nothing
+PASS: C4.1: B's CONTENTS show the crate without A's stack
+PASS: C4.3: the scavenger does not notice B 180 px off
+PASS: C4.3: it notices B 150 px off, beyond its normal 132 px (dark flashlight)
+NET: my result KILLED IN ACTION, extract -, killer Unknown
+PASS: C4.6: B's elapsed counts from its join (20.017 s)
+PASS: C4.6: B's RESULT carries it (20.017 s)
+-- offline, on a generated map with the lair
+PASS: fixture: an offline raid of 1800 s
+PASS: C4.6: offline, a run ended after 5 s reports 5 s (5.000 s)
+net late join tests: 60 checks, 0 failed
+exit 0
+$ godot --headless --path . -s tests/test_mob_stirred.gd
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+PASS: offline: the rule is off unless something turns it on
+PASS: offline: the heard shot alerts the mob (ALERT)
+PASS: offline: still alert just short of HEARD_TIME
+PASS: offline: calm again after HEARD_TIME (PATROL)
+PASS: offline: a heard shot never marks it
+PASS: offline: neither stir(), a hit nor a fight marks it
+PASS: rule on: a mob that heard nothing is not on edge
+PASS: rule on: the heard shot puts it on edge
+PASS: rule on: it still calms from ALERT after HEARD_TIME (PATROL)
+PASS: rule on: it is still on edge once calm
+PASS: rule on: and stays on edge (6 s later)
+PASS: calm gunner patrols at 35.0 px/s (got 35.0)
+PASS: on-edge gunner patrols at 52.5 px/s (got 52.5)
+PASS: calm crawler patrols at 56.0 px/s (got 56.0)
+PASS: on-edge crawler patrols at 84.0 px/s (got 84.0)
+PASS: calm swarm crawler patrols at 84.0 px/s (got 84.0)
+PASS: on-edge swarm crawler patrols at 126.0 px/s (got 126.0)
+PASS: calm brute patrols at 21.0 px/s (got 21.0)
+PASS: on-edge brute patrols at 21.0 px/s (got 21.0)
+PASS: calm captain patrols at 28.0 px/s (got 28.0)
+PASS: on-edge captain patrols at 28.0 px/s (got 28.0)
+PASS: calm scavenger patrols at 35.0 px/s (got 35.0)
+PASS: on-edge scavenger patrols at 35.0 px/s (got 35.0)
+PASS: calm spitter patrols at 28.0 px/s (got 28.0)
+PASS: on-edge spitter patrols at 28.0 px/s (got 28.0)
+PASS: and fights the player it noticed at 122 px (FIGHT)
+PASS: the exported notice_range is never edited
+PASS: the exported notice_range is never edited
+PASS: and fights the player it noticed at 155 px (FIGHT)
+PASS: the exported notice_range is never edited
+PASS: the exported notice_range is never edited
+PASS: flashlight off: a calm gunner notices at 122 px
+PASS: flashlight off: a calm gunner does not notice at 155 px
+PASS: flashlight off: an on-edge gunner notices at 155 px (1.25x)
+PASS: flashlight off: and not at 175 px
+PASS: and fights the player it noticed at 430 px (FIGHT)
+PASS: the exported notice_range is never edited
+PASS: the exported notice_range is never edited
+PASS: and fights the player it noticed at 530 px (FIGHT)
+PASS: the exported notice_range is never edited
+PASS: the exported notice_range is never edited
+PASS: flashlight on the mob: a calm gunner notices at 430 px
+PASS: flashlight on the mob: a calm gunner does not notice at 530 px
+PASS: flashlight on the mob: an on-edge gunner notices at 530 px (1.25x)
+PASS: flashlight on the mob: and not at 565 px
+PASS: and fights the player it noticed at 210 px (FIGHT)
+PASS: the exported notice_range is never edited
+PASS: the exported notice_range is never edited
+PASS: and fights the player it noticed at 260 px (FIGHT)
+PASS: the exported notice_range is never edited
+PASS: the exported notice_range is never edited
+PASS: flashlight pointing away: a calm gunner notices at 210 px
+PASS: flashlight pointing away: a calm gunner does not notice at 260 px
+PASS: flashlight pointing away: an on-edge gunner notices at 260 px (1.25x)
+PASS: flashlight pointing away: and not at 285 px
+mob stirred tests: 55 checks, 0 failed
+exit 0
+$ bash tests/flake_hunt.sh net_late_join 10 1
+net_late_join: 0/10 failed
+exit 0
