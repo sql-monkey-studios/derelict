@@ -959,7 +959,9 @@ func _on_damaged(amount: float, id: int) -> void:
 		if p.avatar.hp > 0.0:
 			_emit(id, ev)
 		else:
-			_emit.call_deferred(id, ev)
+			(func() -> void:
+				if peers.has(id): # a held, disconnected avatar is removed by its death's own settling
+					_emit(id, ev)).call_deferred()
 
 
 ## 0 HP: the avatar is killed in action. It leaves play (no stepping, no snapshot entry, not damageable, no collision),
