@@ -1,5 +1,5 @@
-#801 C3 director join evidence, godot 4.6.2 headless. Run on a3aa214, except the real processes and screenshots
-sections, which are from the run committed in ea5cdf3 (a3aa214 changes one line of the packet relay after it).
+#801 C3 director join evidence, godot 4.6.2 headless, run on 816f3fd. The raid summary screenshot is from ea5cdf3; its
+screen has not changed since.
 
 $ godot --headless --path . --import --quit    -> exit 0
 Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
@@ -25,7 +25,7 @@ Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
 $ git diff --exit-code --diff-filter=a ffd11af -- tests    -> exit 0
 (no output)
 
-$ bash tests/flake_hunt.sh director_join 10 1    -> exit 0
+$ bash tests/flake_hunt.sh director_join 10 2    -> exit 0    (two at a time, beside a full suite run)
 director_join: 0/10 failed
 
 The diff command covers every test file that exists at the base (--diff-filter=a leaves out added files).
@@ -39,34 +39,37 @@ Each log below is its NET: and error lines only.
 t=0s director started
 t=4s client started
 t=19s director stopped (kill, SIGTERM)
-t=31s instance had exited by itself
-t=31s client had exited by itself
+t=24s client had exited by itself
+t=27s instance had exited by itself
 --- director terminal (the instance is its child and inherits stdout, so the instance's lines appear here too)
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
 NET: director listening on 127.0.0.1:51000
-NET: instance 1 launched pid 82470 port 51100 pool derelict_a
+NET: instance 1 launched pid 51847 port 51100 pool derelict_a
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: server listening on 127.0.0.1:51100 seed 740345869
+ERROR: Couldn't open directory at path "user://server_profiles".
+NET: server listening on 127.0.0.1:51100 seed 155144893
 NET: instance 1 linked
 NET: director link up
 NET: assigned dev_zz801smoke to instance 1
-NET: login accepted for peer 1587734079 (debug)
+NET: login accepted for peer 546826282 (debug)
 NET: player dev_zz801smoke joined
 NET: director link lost
 NET: director link lost for 5 s; ending without saving
 NET: exiting with code 3
 --- instance log file (<tmp>/director/logs/instance_1.log)
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: server listening on 127.0.0.1:51100 seed 740345869
+ERROR: Couldn't open directory at path "user://server_profiles".
+NET: server listening on 127.0.0.1:51100 seed 155144893
 NET: director link up
-NET: login accepted for peer 1587734079 (debug)
+NET: login accepted for peer 546826282 (debug)
 NET: player dev_zz801smoke joined
 NET: director link lost
 NET: director link lost for 5 s; ending without saving
 NET: exiting with code 3
 --- client
-NET: joined as peer 1587734079 seed 740345869
+NET: joined as peer 546826282 seed 155144893
 NET: disconnected
+("Couldn't open directory" is the first start in an empty home: there are no saved profiles yet.)
 
 $ godot --headless --path . -- --director --bind 0.0.0.0    -> exit 1
 NET: the director cannot start: --bind 0.0.0.0 is every address: give --public-host, the address clients are told to join
@@ -77,7 +80,7 @@ saved finding-raid/screenshot.png (640x360) -> OK
 saved raid-summary-online/screenshot.png (640x360) -> OK
 heading: STASH FULL: 1 item did not fit. Choose within 3 minutes
 
-$ bash tests/run_all.sh -j 4    -> exit 0; its section for tests/test_director_join.gd (the summary is in ../suite/output.txt)
+$ bash tests/run_all.sh -j 5    -> exit 0; its section for tests/test_director_join.gd (the summary is in ../suite/output.txt)
 Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
 
 -- launch flags
@@ -107,37 +110,37 @@ PASS: the director's reject codes
    (0.0 s)
 -- pools, assignment, reply host
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: director listening on 127.0.0.1:26228
-NET: instance 1 launched pid 1001 port 40733 pool derelict_a
+NET: director listening on 127.0.0.1:27509
+NET: instance 1 launched pid 1001 port 41481 pool derelict_a
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: server listening on 127.0.0.1:40733 seed 4242
+NET: server listening on 127.0.0.1:41481 seed 4242
 PASS: server: instance 1 starts from the director's command line
 NET: instance 1 linked
 NET: director link up
-NET: assigned dev_t_a to instance 1
 NET: assigned dev_t_b to instance 1
+NET: assigned dev_t_a to instance 1
 PASS: C3.1 two requests for derelict_a are assigned the same instance
-NET: login accepted for peer 1655886632 (debug)
+NET: login accepted for peer 1426367972 (debug)
 NET: player dev_t_a joined
-NET: joined as peer 1655886632 seed 4242
-NET: login accepted for peer 153102719 (debug)
+NET: joined as peer 1426367972 seed 4242
+NET: login accepted for peer 879686203 (debug)
 NET: player dev_t_b joined
-NET: joined as peer 153102719 seed 4242
+NET: joined as peer 879686203 seed 4242
 PASS: C3.1 and both join it
 PASS: C3.7 with --bind 127.0.0.1 the reply host is 127.0.0.1
-NET: instance 2 launched pid 1002 port 40734 pool derelict_b
+NET: instance 2 launched pid 1002 port 41482 pool derelict_b
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: server listening on 127.0.0.1:40734 seed 4242
+NET: server listening on 127.0.0.1:41482 seed 4242
 PASS: server: instance 2 starts from the director's command line
 NET: instance 2 linked
 NET: director link up
 NET: assigned dev_t_c to instance 2
 PASS: C3.1 derelict_b gets a different instance
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: director listening on 127.0.0.1:36070
-NET: instance 1 launched pid 1001 port 40645 pool derelict_a
+NET: director listening on 127.0.0.1:33882
+NET: instance 1 launched pid 1001 port 42297 pool derelict_a
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: server listening on 127.0.0.1:40645 seed 4242
+NET: server listening on 127.0.0.1:42297 seed 4242
 PASS: server: instance 1 starts from the director's command line
 NET: instance 1 linked
 NET: director link up
@@ -145,10 +148,10 @@ NET: assigned dev_t_e to instance 1
 PASS: C3.3, C3.7 the reply carries only result, host and port; --public-host is that host
 PASS: C3.7 the instance is launched with the director's --bind
 PASS: D5 the link secret is in no command line and no reply
-   (0.9 s)
+   (1.3 s)
 -- forged requests
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: director listening on 127.0.0.1:22122
+NET: director listening on 127.0.0.1:21745
 NET: refused - bad_hello
 PASS: C3.2 junk is refused bad_hello
 NET: refused - bad_hello
@@ -174,21 +177,21 @@ PASS: another protocol version is refused
 NET: refused - bad_name
 PASS: C3.2 a bad dev name is refused
 PASS: C3.2 none of them launched anything
-NET: instance 1 launched pid 1001 port 41631 pool derelict_a
+NET: instance 1 launched pid 1001 port 41071 pool derelict_a
 NET: refused - bad_hello
 PASS: C3.2 a second request on one connection is refused and launches nothing
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: director listening on 127.0.0.1:21180
+NET: director listening on 127.0.0.1:32510
 NET: refused - dev_disabled
 PASS: C3.2 a dev login without --allow-dev-login is refused
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: director listening on 127.0.0.1:38798
+NET: director listening on 127.0.0.1:22547
 NET: refused - dev_disabled
 PASS: C3.2 a release build refuses a dev login
-   (1.7 s)
+   (3.3 s)
 -- front door limits
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: director listening on 127.0.0.1:25690
+NET: director listening on 127.0.0.1:37304
 NET: refused dev_t_a unknown_derelict
 NET: refused dev_t_a unknown_derelict
 NET: refused dev_t_a unknown_derelict
@@ -265,13 +268,13 @@ NET: refused - bad_hello
 PASS: E7 a connection silent for 5 s is refused bad_hello
 PASS: E7 a 65th connection at once is not taken
 PASS: a new link is not ended by an old link's release of its port
-   (12.0 s)
+   (18.5 s)
 -- join code and Steam
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: director listening on 127.0.0.1:32008
-NET: instance 1 launched pid 1001 port 40612 pool derelict_a
+NET: director listening on 127.0.0.1:20000
+NET: instance 1 launched pid 1001 port 42758 pool derelict_a
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: server listening on 127.0.0.1:40612 seed 4242
+NET: server listening on 127.0.0.1:42758 seed 4242
 PASS: server: instance 1 starts from the director's command line
 NET: instance 1 linked
 NET: director link up
@@ -291,11 +294,11 @@ NET: refused - token
 PASS: E6 a wrong join code is refused and launches nothing
 NET: refused - token
 PASS: E3 after 10 wrong codes that address is refused for a minute, the right code too
-NET: director listening on 127.0.0.1:34440
+NET: director listening on 127.0.0.1:22481
 PASS: E5 fixture: the request is larger than one packet
-NET: instance 1 launched pid 1001 port 42695 pool derelict_a
+NET: instance 1 launched pid 1001 port 43826 pool derelict_a
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: server listening on 127.0.0.1:42695 seed 4242
+NET: server listening on 127.0.0.1:43826 seed 4242
 PASS: server: instance 1 starts from the director's command line
 NET: instance 1 linked
 NET: director link up
@@ -308,14 +311,14 @@ NET: refused - unavailable
 PASS: E7 a Steam check is waited for 12 s, then refused unavailable
 NET: director link lost
 PASS: E2 a client that leaves during the check never becomes a request
-NET: instance 2 launched pid 1002 port 42696 pool derelict_b
+NET: instance 2 launched pid 1002 port 43827 pool derelict_b
 PASS: E2 fixture: the request is waiting for its instance
 NET: refused steam_76561198000000002 busy
 NET: instance 1 exited code 0
 PASS: E2 the request ends 60 s after it arrived at the front door
-   (3.2 s)
+   (4.4 s)
 -- limits on Steam checks and on one address
-NET: director listening on 127.0.0.1:32001
+NET: director listening on 127.0.0.1:33502
 PASS: limits: 16 checks in flight, 10 a minute and 8 connections per address
 NET: refused - invalid_ticket
 NET: refused - invalid_ticket
@@ -345,7 +348,7 @@ NET: refused - unavailable
 PASS: limits: an 11th check within 60 s is refused unavailable, without calling the validator
 NET: refused - invalid_ticket
 PASS: limits: 60 s later that address is checked again
-NET: director listening on 127.0.0.1:38067
+NET: director listening on 127.0.0.1:25558
 NET: refused - unavailable
 PASS: limits: with the checks in flight full, a left client's included, the next is refused unavailable
 NET: refused - invalid_ticket
@@ -354,54 +357,54 @@ NET: refused - invalid_ticket
 NET: refused - invalid_ticket
 PASS: limits: once the validator returns, the places are free again
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: director listening on 127.0.0.1:37017
+NET: director listening on 127.0.0.1:37871
 PASS: limits: a 9th connection from one address is dropped (failed: The raid server did not answer. Dock again.)
 NET: refused dev_t_a unknown_derelict
 PASS: limits: the first 8 are served
 NET: refused dev_t_a unknown_derelict
 PASS: limits: a place given up is taken again (unknown_derelict)
-   (5.8 s)
+   (8.1 s)
 -- startup and instance arguments
 PASS: C3.7 --bind 0.0.0.0 without --public-host refuses to start
 PASS: C3.7 --bind :: without --public-host refuses to start
 PASS: C3.7 --bind * without --public-host refuses to start
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: director listening on 127.0.0.1:28006
-NET: instance 1 launched pid 1001 port 40895 pool derelict_a
+NET: director listening on 127.0.0.1:30920
+NET: instance 1 launched pid 1001 port 43888 pool derelict_a
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: server listening on 127.0.0.1:40895 seed 4242
+NET: server listening on 127.0.0.1:43888 seed 4242
 PASS: server: instance 1 starts from the director's command line
 NET: instance 1 linked
 NET: director link up
 NET: assigned dev_t_a to instance 1
-PASS: C3.11 every L11 hook reaches the instance's command line (--headless --path <worktree>/ --log-file <tmp>/h36/Library/Application Support/Godot/app_userdata/Derelict/test_director_join_77802/d19/logs/instance_1.log --server --port 40895 --bind 127.0.0.1 --director-link 28007 --instance-id 1 --instance-pool derelict_a --instance-min-left 100.0 --allow-dev-login --net-mob-ignore-peers --net-raid-duration 900.0 --director-orphan-sec 33.0)
+PASS: C3.11 every L11 hook reaches the instance's command line (--headless --path <worktree>/ --log-file <tmp>/h36/Library/Application Support/Godot/app_userdata/Derelict/test_director_join_39162/d19/logs/instance_1.log --server --port 43888 --bind 127.0.0.1 --director-link 30921 --instance-id 1 --instance-pool derelict_a --instance-min-left 100.0 --allow-dev-login --net-mob-ignore-peers --net-raid-duration 900.0 --director-orphan-sec 33.0)
 PASS: L11 the director's own hooks apply
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: director listening on 127.0.0.1:25211
+NET: director listening on 127.0.0.1:38344
 PASS: C3.11 without the hooks none is passed
 PASS: C3.11 a release build passes none
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: director listening on 127.0.0.1:34806
+NET: director listening on 127.0.0.1:22154
 PASS: C3.11, D4 a release build ignores the hooks even when they are given
 PASS: fixture: a release-build director in this test stays out of user://director and off port 24589
    (0.3 s)
 -- the director's frame order
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: director listening on 127.0.0.1:32042
-NET: instance 1 launched pid 1001 port 41906 pool derelict_a
+NET: director listening on 127.0.0.1:21274
+NET: instance 1 launched pid 1001 port 43162 pool derelict_a
 NET: instance 1 linked
 NET: assigned dev_t_a to instance 1
 PASS: E1 fixture: the instance is linked and takes a seat
 NET: refused dev_t_b busy
 PASS: E1 a request arriving in the frame a link loss falls due is not seated on that instance
-   (0.6 s)
+   (0.7 s)
 -- a client that leaves
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: director listening on 127.0.0.1:32486
-NET: instance 1 launched pid 1001 port 43637 pool derelict_a
+NET: director listening on 127.0.0.1:26509
+NET: instance 1 launched pid 1001 port 42438 pool derelict_a
 PASS: C3.10 a client that leaves while waiting leaves no reservation or lock
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: server listening on 127.0.0.1:43637 seed 4242
+NET: server listening on 127.0.0.1:42438 seed 4242
 PASS: server: instance 1 starts from the director's command line
 NET: instance 1 linked
 NET: director link up
@@ -411,7 +414,7 @@ NET: refused dev_t_b try_again
 PASS: C3.10 until the hold passes the next dock is told try_again
 NET: assigned dev_t_b to instance 1
 PASS: C3.10 and afterwards it is not refused (assigned)
-   (0.7 s)
+   (1.0 s)
 -- the space map's dock
 PASS: fixture: the local profile is written
 PASS: L9 with --online a derelict dock opens the Finding a raid screen
@@ -424,11 +427,11 @@ PASS: C3.6 and it boards as before (fixture: a scav kit is issued)
    (0.0 s)
 -- --online --net-dock
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: director listening on 127.0.0.1:20732
+NET: director listening on 127.0.0.1:38638
 PASS: C3.9 --online --net-dock goes to the Finding a raid screen and marks the session online
-NET: instance 1 launched pid 1001 port 42511 pool derelict_a
+NET: instance 1 launched pid 1001 port 43929 pool derelict_a
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: server listening on 127.0.0.1:42511 seed 4242
+NET: server listening on 127.0.0.1:43929 seed 4242
 PASS: server: instance 1 starts from the director's command line
 NET: instance 1 linked
 NET: director link up
@@ -439,24 +442,24 @@ PASS: C3.9 without Profile.get_current(): the local profile is neither created n
 -- the join path
 PASS: fixture: the local profile is written
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: director listening on 127.0.0.1:38058
+NET: director listening on 127.0.0.1:35133
 PASS: C3.5b docking at derelict_a online asks the director
-NET: instance 1 launched pid 1001 port 41471 pool derelict_a
+NET: instance 1 launched pid 1001 port 42595 pool derelict_a
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: server listening on 127.0.0.1:41471 seed 4242
+NET: server listening on 127.0.0.1:42595 seed 4242
 PASS: server: instance 1 starts from the director's command line
 NET: instance 1 linked
 NET: director link up
 NET: assigned dev_t_a to instance 1
 PASS: the dock ends in the networked scene
 PASS: L9 the pending config is the assigned instance's
-NET: login accepted for peer 1481505078 (debug)
+NET: login accepted for peer 1951748024 (debug)
 NET: player dev_t_a joined
-NET: joined as peer 1481505078 seed 4242
+NET: joined as peer 1951748024 seed 4242
 PASS: fixture: A is hurt and carries something
 NET: refused dev_t_a in_raid
 PASS: C3.4 asking again while connected gets in_raid
-NET: peer 1481505078 left mid-raid; its avatar stays in the raid
+NET: peer 1951748024 left mid-raid; its avatar stays in the raid
 PASS: C3.5b docking at derelict_b online asks the director
 NET: refused dev_t_a in_raid
 NET: no raid: You are still in another raid. Dock at that derelict to go back in, or wait for it to end.
@@ -466,41 +469,41 @@ PASS: C3.4b and the avatar is untouched
 PASS: C3.5b docking at derelict_a online asks the director
 NET: returned dev_t_a to instance 1
 PASS: C3.4b the same derelict sends A back to its instance
-NET: peer 1304844026 reattached to its avatar
-NET: joined as peer 1481505078 seed 4242
+NET: peer 400596586 reattached to its avatar
+NET: joined as peer 1951748024 seed 4242
 PASS: C3.4b A has its own avatar back: same entity id, hp and bag
 NET: raid result EXTRACTED, extract -, 1 item lines (240 cr), 110 XP, 0 kills
 NET: my result EXTRACTED, extract -, killer -
 PASS: C3.5b Continue leaves for the title route; the session stays online
 PASS: fixture: net_disabled is set before the second dock
 PASS: C3.5b docking at derelict_a online asks the director
-NET: instance 2 launched pid 1002 port 41472 pool derelict_a
+NET: instance 2 launched pid 1002 port 42596 pool derelict_a
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: server listening on 127.0.0.1:41472 seed 4242
+NET: server listening on 127.0.0.1:42596 seed 4242
 PASS: server: instance 2 starts from the director's command line
 NET: instance 2 linked
 NET: director link up
 NET: assigned dev_t_a to instance 2
 PASS: C3.5b after Continue the next dock asks the director again
 PASS: C3.5 it is a different instance, though the first still runs with time left
-NET: login accepted for peer 989351677 (debug)
+NET: login accepted for peer 1334928181 (debug)
 NET: player dev_t_a joined
-NET: joined as peer 989351677 seed 4242
+NET: joined as peer 1334928181 seed 4242
 PASS: C3.5b and A joins it (not an offline raid)
-   (1.6 s)
+   (1.4 s)
 -- busy, a failed connect, cancel
 PASS: fixture: the local profile is written
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: director listening on 127.0.0.1:29901
+NET: director listening on 127.0.0.1:30007
 PASS: C3.5b docking at derelict_a online asks the director
 NET: refused dev_t_a busy
 NET: no raid: All raid servers are busy. Try again shortly.
 PASS: a busy director refuses
 PASS: L9 'Could not join a raid' and why, with net_disabled set
 PASS: C3.5b docking at derelict_a online asks the director
-NET: instance 1 launched pid 1001 port 40837 pool derelict_a
+NET: instance 1 launched pid 1001 port 42529 pool derelict_a
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: server listening on 127.0.0.1:40837 seed 4242
+NET: server listening on 127.0.0.1:42529 seed 4242
 PASS: server: instance 1 starts from the director's command line
 NET: instance 1 linked
 NET: director link up
@@ -510,26 +513,27 @@ NET: connection failed
 PASS: L9 a failed connect to the instance says so, without Join again (["res://scenes/login_failed.tscn", "Could not join", "Could not connect to the server."])
 PASS: C3.5b docking at derelict_a online asks the director
 NET: assigned dev_t_a to instance 1
-PASS: C3.5b after a failed connect the next dock asks the director again (same login)
+PASS: C3.5b after a failed connect the next dock asks the director again
+PASS: C3.5b and with the same login (["dev_t_a"])
 PASS: C3.5b none of it started an offline raid or boarded locally
-NET: instance 2 launched pid 1002 port 40838 pool derelict_b
+NET: instance 2 launched pid 1002 port 42530 pool derelict_b
 PASS: L9 Esc on the screen returns to the space map
 PASS: L9, C3.10 and cancels the request
-   (16.1 s)
+   (17.1 s)
 -- the stash-full step online
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: director listening on 127.0.0.1:35354
+NET: director listening on 127.0.0.1:31264
 PASS: fixture: a full stash and a rifle
-NET: instance 1 launched pid 1001 port 40897 pool derelict_a
+NET: instance 1 launched pid 1001 port 41955 pool derelict_a
 NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
-NET: server listening on 127.0.0.1:40897 seed 4242
+NET: server listening on 127.0.0.1:41955 seed 4242
 PASS: server: instance 1 starts from the director's command line
 NET: instance 1 linked
 NET: director link up
 NET: assigned dev_t_c to instance 1
-NET: login accepted for peer 340269454 (debug)
+NET: login accepted for peer 2091966351 (debug)
 NET: player dev_t_c joined
-NET: joined as peer 340269454 seed 4242
+NET: joined as peer 2091966351 seed 4242
 NET: raid result EXTRACTED, extract -, 1 item lines (280 cr), 120 XP, 0 kills
 NET: my result EXTRACTED, extract -, killer -
 PASS: C3.4c the online step's heading names the 3-minute limit (STASH FULL: 1 item did not fit. Choose within 3 minutes)
@@ -538,16 +542,16 @@ PASS: C3.4c the disconnect closes the step, enables Continue and says what happe
 PASS: C3.4c Continue returns to the title route
 PASS: fixture: a full stash and a rifle
 NET: assigned dev_t_e to instance 1
-NET: login accepted for peer 1982184557 (debug)
+NET: login accepted for peer 72418526 (debug)
 NET: player dev_t_e joined
-NET: joined as peer 1982184557 seed 4242
+NET: joined as peer 72418526 seed 4242
 NET: raid result EXTRACTED, extract -, 1 item lines (280 cr), 120 XP, 0 kills
 NET: my result EXTRACTED, extract -, killer -
 PASS: C3.4c without an online raid the heading is as before (STASH FULL: 1 item did not fit)
 NET: disconnected
 PASS: C3.4c the disconnect closes the step, enables Continue and says what happened
 PASS: C3.4c Continue returns to the title route
-   (0.9 s)
+   (1.1 s)
 -- the screen and a bad reply
 NET: no raid: The server sent something this game cannot read. Update the game, then join again.
 PASS: C3.3, E8 reply {"result":"assigned","host":"","port":5000} reaches the failure screen
@@ -572,8 +576,31 @@ NET: no raid: This game version does not match the server's.
 PASS: L9 a login refusal keeps the login titles
 NET: no raid: Could not connect to the server.
 PASS: an unreachable director says the server cannot be reached
-   (11.6 s)
-director join tests: 162 checks, 0 failed
+   (11.8 s)
+-- a frozen client
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: director listening on 127.0.0.1:33723
+NET: instance 1 launched pid 1001 port 41181 pool derelict_a
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: server listening on 127.0.0.1:41181 seed 4242
+PASS: server: instance 1 starts from the director's command line
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+PASS: L3 fixture: it was answered while frozen
+PASS: L3 a client frozen for 8 s still gets its answer (assigned)
+   (8.1 s)
+-- rejected connections that go silent
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: director listening on 127.0.0.1:24604
+PASS: limits: a rejected connection that goes silent frees its place within 8 s (8 of 20 left)
+   (3.0 s)
+-- prompt, recording, early failure
+PASS: the cancel prompt follows the active device (B: cancel, Escape: cancel)
+PASS: a windowed director records nothing
+PASS: a client that failed early is freed
+   (0.0 s)
+director join tests: 170 checks, 0 failed
 WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
      at: cleanup (core/object/object.cpp:2641)
 ERROR: 2 resources still in use at exit (run with --verbose for details).
