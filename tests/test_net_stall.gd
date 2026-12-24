@@ -221,7 +221,7 @@ func _never_logs_in() -> void:
 				slot.append(end)
 				since[0] = Time.get_ticks_msec()
 				# The estimate starts at that late answer and moves once a ping. At ENet's own rate (one in 500 ms) it
-				# may not settle before HELLO_TIMEOUT_SEC ends the connection.
+				# does not settle before HELLO_TIMEOUT_SEC ends the connection.
 				end.ping_interval(50)
 		return not slot.is_empty() and Time.get_ticks_msec() - since[0] >= 3000 and _estimate_settled(slot[0]),
 		"a connection that will not log in", NetRaid.HELLO_TIMEOUT_SEC)
