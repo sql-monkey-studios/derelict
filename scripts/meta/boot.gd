@@ -27,12 +27,15 @@ static func route(profile_existed: bool, tutorial_done := true) -> String:
 	return SPACE_SCENE if tutorial_done else STASH_SCENE
 
 
-## What to do with the parsed launch flags: "net" (start a networked raid), "offline" (single-player), or "exit" (quit
-## non-zero). A bad flag never takes a single-player game down; only a dedicated `--server` with bad flags exits, so a
-## misconfigured server is loud instead of silently running offline (#197).
+## What to do with the parsed launch flags: "net" (start a networked raid), "director" (run the raid director, #801),
+## "offline" (single-player), or "exit" (quit non-zero). A bad flag never takes a single-player game down; only a
+## dedicated `--server` or `--director` with bad flags exits, so a misconfigured server is loud instead of silently
+## running offline (#197).
 static func net_decision(net: Dictionary) -> String:
 	if net.error != "":
-		return "exit" if net.mode == NetLaunch.Mode.SERVER else "offline"
+		return "exit" if net.mode in [NetLaunch.Mode.SERVER, NetLaunch.Mode.DIRECTOR] else "offline"
+	if net.mode == NetLaunch.Mode.DIRECTOR:
+		return "director"
 	return "offline" if net.mode == NetLaunch.Mode.OFFLINE else "net"
 
 
