@@ -66,9 +66,10 @@ var orphan_sec := 60.0
 var host_lock_port := 24589
 
 var _instances := {} # id -> Instance, oldest first; a pending launch has a negative id
-## player id -> {state, insts: Array, conn, expires, held_until, seat_only}. `seat_only` (a breached lock only, L4):
-## instance id -> [until, kick_on_join] for each named instance that holds nothing but an unused seat. A held run also
-## has `held_by`, the instance that reported it.
+## player id -> {state, insts: Array, conn, expires, settled, held, seat_only}. `settled` (instance id -> true) and
+## `held` (instance id -> window end) are what each named instance reported; the run is `open` once all have settled.
+## `seat_only` (a breached lock only, L4):
+## instance id -> [until, kick_on_join] for each named instance that holds nothing but an unused seat.
 var _locks := {}
 var _requests := {} # conn -> {player_id, pool, deadline, ack_due, tries, excluded}
 var _next_id := 1
@@ -153,10 +154,8 @@ func request(conn: int, player_id: String, pool: String) -> void:
 		return
 	var lock: Dictionary = _locks.get(player_id, {})
 	if not lock.is_empty() and lock["state"] == "run":
-		# The instance that reported the hold: a breached lock names two (L4).
-		var holder: int = lock.get("held_by", lock["insts"][0])
-		var inst: Instance = _instances.get(holder) if lock["insts"].has(holder) else null
-		if inst != null and inst.pool == pool and inst.linked and lock["held_until"] > clock.call():
+		var inst := _holder(lock, pool)
+		if inst != null:
 			print("NET: returned %s to instance %d" % [player_id, inst.id])
 			reply.emit(conn, {"result": "assigned", "host": host, "port": inst.port})
 		else:
@@ -233,15 +232,15 @@ func link_message(instance_id: int, msg: Dictionary) -> void:
 			_joined(inst, id)
 		"held":
 			if mine and lock["state"] == "run":
-				lock["held_until"] = clock.call() + float(msg.get("window_left", 0.0))
-				lock["held_by"] = instance_id
+				lock["held"][instance_id] = clock.call() + float(msg.get("window_left", 0.0))
 		"reattached":
 			if mine:
-				lock["held_until"] = 0.0
+				lock["held"].erase(instance_id)
 		"settled":
 			if mine and lock["state"] == "run":
-				lock["state"] = "open"
-				lock["held_until"] = 0.0
+				lock["settled"][instance_id] = true
+				lock["held"].erase(instance_id)
+				_settle(lock)
 		"released":
 			# A lock still waiting for its seat ack (conn >= 0) has no profile to release.
 			if mine and lock["state"] != "requested" and lock["conn"] < 0:
@@ -328,7 +327,7 @@ func tick() -> void:
 # --- Placing -------------------------------------------------------------------------------------------------------
 
 func _lock(state: String, insts: Array, conn: int) -> Dictionary:
-	return {"state": state, "insts": insts, "conn": conn, "expires": 0.0, "held_until": 0.0, "seat_only": {}}
+	return {"state": state, "insts": insts, "conn": conn, "expires": 0.0, "settled": {}, "held": {}, "seat_only": {}}
 
 
 func _adopt_sec() -> float:
@@ -498,10 +497,12 @@ func _joined(inst: Instance, id: String) -> void:
 		return
 	var granted: bool = named and lock["state"] != "requested"
 	inst.played[id] = true
+	inst.waiting = maxi(inst.waiting - 1, 0)
 	inst.live += 1
 	inst.connected += 1
 	if granted:
 		lock["seat_only"].erase(inst.id)
+		lock["settled"].erase(inst.id)
 		if lock["conn"] >= 0:
 			_assign(lock["conn"], inst)
 		lock["state"] = "run"
@@ -528,6 +529,9 @@ func _breach(inst: Instance, id: String, lock: Dictionary) -> void:
 	if unused:
 		for other: int in lock["insts"]:
 			lock["seat_only"][other] = [lock["expires"], false]
+	if lock["state"] == "open":
+		for other: int in lock["insts"]:
+			lock["settled"][other] = true
 	lock["state"] = "run"
 	lock["insts"].append(inst.id)
 	send.emit(inst.id, {"type": "kick", "player_id": id})
@@ -537,8 +541,30 @@ func _drop_from_lock(id: String, instance_id: int) -> void:
 	var lock: Dictionary = _locks[id]
 	lock["insts"].erase(instance_id)
 	lock["seat_only"].erase(instance_id)
+	lock["settled"].erase(instance_id)
+	lock["held"].erase(instance_id)
 	if lock["insts"].is_empty():
 		_locks.erase(id)
+	else:
+		_settle(lock)
+
+
+## A run is an open profile once every instance that had it has settled it (L4). Seat-only instances have no run.
+func _settle(lock: Dictionary) -> void:
+	if lock["state"] != "run":
+		return
+	var runs: Array = lock["insts"].filter(func(i: int) -> bool: return not lock["seat_only"].has(i))
+	if not runs.is_empty() and runs.all(func(i: int) -> bool: return lock["settled"].has(i)):
+		lock["state"] = "open"
+
+
+## The instance of `pool` that holds this run for a reconnect, or null. The first named wins: a kicked one comes later.
+func _holder(lock: Dictionary, pool: String) -> Instance:
+	for id: int in lock["insts"]:
+		var inst: Instance = _instances.get(id)
+		if inst != null and inst.pool == pool and inst.linked and lock["held"].get(id, 0.0) > clock.call():
+			return inst
+	return null
 
 
 ## Rebuild this instance's locks from its hello (L6, L7).
@@ -570,6 +596,8 @@ func _restore_locks(inst: Instance, hello: Dictionary) -> void:
 				_breach(inst, id, lock)
 				if state == "seat":
 					lock["seat_only"][inst.id] = [wanted[id][1], true]
+				else:
+					_restore_report(lock, inst.id, state, wanted[id][2])
 				continue
 		if lock.is_empty():
 			lock = _lock(state, [inst.id], -1)
@@ -585,11 +613,23 @@ func _restore_locks(inst: Instance, hello: Dictionary) -> void:
 			lock["seat_only"].erase(inst.id)
 			if lock["conn"] >= 0:
 				_assign(lock["conn"], inst)
-			lock["state"] = state
-		lock["held_until"] = wanted[id][2]
-		if wanted[id][2] > 0.0:
-			lock["held_by"] = inst.id
+			lock["state"] = "run"
+		if state != "seat":
+			_restore_report(lock, inst.id, state, wanted[id][2])
 	inst.live = wanted.values().filter(func(w: Array) -> bool: return w[0] == "run").size()
+
+
+## What one instance's hello says of a run or open profile; other instances' reports stand.
+func _restore_report(lock: Dictionary, instance_id: int, state: String, held_until: float) -> void:
+	if state == "open":
+		lock["settled"][instance_id] = true
+	else:
+		lock["settled"].erase(instance_id)
+	if held_until > 0.0:
+		lock["held"][instance_id] = held_until
+	else:
+		lock["held"].erase(instance_id)
+	_settle(lock)
 
 
 # --- Instances -----------------------------------------------------------------------------------------------------

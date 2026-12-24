@@ -4,7 +4,7 @@ extends RefCounted
 ## closed: a registry that cannot be read, or is missing while the secret exists, is "broken", never "fresh".
 
 const FRESH := "fresh"
-const OK := "ok"
+const READABLE := "ok"
 const BROKEN := "broken"
 
 var dir: String
@@ -25,7 +25,7 @@ func secret_path() -> String:
 	return dir.path_join("link_secret")
 
 
-## {state: FRESH|OK|BROKEN, next_id: int, instances: Array of {id, port, pool, launched, pid}}. next_id is never below
+## {state: FRESH|READABLE|BROKEN, next_id: int, instances: Array of {id, port, pool, launched, pid}}. next_id is never below
 ## one past the highest logs/instance_<n>.log.
 func read() -> Dictionary:
 	var main := path()
@@ -34,7 +34,7 @@ func read() -> Dictionary:
 	if FileAccess.file_exists(file):
 		var json := JSON.new()
 		if json.parse(FileAccess.get_file_as_string(file)) == Error.OK and _valid(json.data):
-			result["state"] = OK
+			result["state"] = READABLE
 			result["next_id"] = int(json.data["next_id"])
 			for e: Dictionary in json.data["instances"]:
 				result["instances"].append({"id": int(e["id"]), "port": int(e["port"]), "pool": str(e["pool"]),

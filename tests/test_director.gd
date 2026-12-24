@@ -185,6 +185,7 @@ func _initialize() -> void:
 	test_ungranted()
 	test_breach()
 	test_breach_reconnect()
+	test_breach_kicked_reports()
 	test_lost_retire_and_hung_child()
 	test_link_loss()
 	test_restart()
@@ -942,6 +943,81 @@ func test_breach_reconnect() -> void:
 	w.close()
 
 
+# L4: what the kicked instance reports says nothing about the run in the other.
+func _kicked() -> World:
+	var w := _world()
+	w.play_out(1, "x")
+	w.msg(1, "joined", "p")
+	w.status(1, {"live": 8, "connected": 8})
+	w.place(2, "y")
+	w.msg(2, "joined", "p")
+	w.status(2, {"live": 8, "connected": 8})
+	return w
+
+
+func test_breach_kicked_reports() -> void:
+	var w := _kicked()
+	w.msg(2, "settled", "p")
+	w.msg(2, "released", "p")
+	w.req(10, "p")
+	_check(w.answer(10) == "in_raid", "the kicked one settling leaves the other run")
+	w.msg(1, "held", "p", {"window_left": 60.0})
+	w.req(11, "p")
+	_check(w.answer(11) == "assigned" and w.port(11) == w.port_of(1), "and its hold still reconnects")
+	w.msg(1, "settled", "p")
+	w.req(12, "p")
+	_check(w.answer(12) == "try_again", "then it settles: an open profile")
+	w.close()
+
+	w = _kicked()
+	w.msg(1, "held", "p", {"window_left": 60.0})
+	w.msg(2, "held", "p", {"window_left": 1.0})
+	w.advance(2.0)
+	w.req(10, "p")
+	_check(w.answer(10) == "assigned" and w.port(10) == w.port_of(1), "the kicked one's hold replaces nothing")
+	w.msg(2, "held", "p", {"window_left": 60.0})
+	w.msg(2, "reattached", "p")
+	w.req(11, "p")
+	_check(w.answer(11) == "assigned", "nor does its reattach")
+	w.close()
+
+	w = _kicked()
+	w.msg(1, "settled", "p")
+	w.req(10, "p")
+	_check(w.answer(10) == "in_raid", "one settled of two is still a run")
+	w.msg(2, "released", "p")
+	w.req(11, "p")
+	_check(w.answer(11) == "try_again", "the live one gone, the settled one is an open profile")
+	w.close()
+
+	for second: Dictionary in [{"open": ["p"]}, {"live": ["p"]}]:
+		w = _adopted({"live": ["p"]}, second)
+		w.req(1, "p")
+		_check(w.answer(1) == "in_raid", "restart: a second hello listing %s leaves the run" % second.keys()[0])
+		w.msg(1, "held", "p", {"window_left": 60.0})
+		w.req(2, "p")
+		_check(w.answer(2) == "assigned" and w.port(2) == w.d._instances[1].port, "restart: and its hold reconnects")
+		w.close()
+
+	w = _adopted({"open": ["p"]}, {"held": [{"player_id": "p", "window_left": 60.0}]})
+	w.req(1, "p")
+	_check(w.answer(1) == "assigned" and w.port(1) == w.d._instances[2].port, "restart: open then held is the held run")
+	w.msg(2, "settled", "p")
+	w.req(2, "p")
+	_check(w.answer(2) == "try_again", "restart: both settled")
+	w.close()
+
+	w = _world()
+	w.place(1, "x")
+	w.req(2, "q")
+	w.msg(1, "seated", "q")
+	w.status(1, {"live": 1, "connected": 1, "waiting": 6})
+	w.msg(1, "joined", "q")
+	w.req(3, "p")
+	_check(w.fake.launches.size() == 1 and w.count("seat", "p", 1) == 1, "a joined peer is no longer waiting")
+	w.close()
+
+
 # C1.4, running director
 func test_link_loss() -> void:
 	var w := _world()
@@ -1117,7 +1193,7 @@ func test_registry_safety() -> void:
 	first.close()
 	DirAccess.rename_absolute(tmp_dir.path_join("instances.json"), tmp_dir.path_join("instances.json.tmp"))
 	var read := DirectorRegistry.new(tmp_dir).read()
-	_check(read["state"] == DirectorRegistry.OK and read["instances"].size() == 1, "a leftover .tmp is read")
+	_check(read["state"] == DirectorRegistry.READABLE and read["instances"].size() == 1, "a leftover .tmp is read")
 	var secret := FileAccess.get_file_as_string(tmp_dir.path_join("link_secret"))
 	_check(secret.length() == 64 and DirectorRegistry.new(tmp_dir).ensure_secret() == secret, "secret created once")
 

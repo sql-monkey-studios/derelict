@@ -2693,6 +2693,7 @@ server derives the player id; a client never names one.
   without connecting. A headless client just exits non-zero.
 - **Secrets.** No Steam app id, key or ticket is committed or logged. The server logs only `NET: login accepted for peer N
   (steam|debug)`, never the id, ticket or key.
+  The raid director is the exception: its `NET:` lines name the player id (plan 81), on the operator's own host.
 
 ### Raid instance director (#799, plan 81 C1)
 
@@ -2721,13 +2722,15 @@ the instance link and director-mode admission (C2), the `--director` front door 
   player to that instance. A join the director did not grant locks the id or is kicked. An id that two instances name
   (that join, or a re-link hello naming an id locked elsewhere) is a run locked to both until each has released it or
   been forgotten; one that holds only an unused seat also leaves on `unseated`, `seat_refused` or the seat's expiry.
+  `settled`, `held` and `reattached` count only for the instance that sent them: a run is an open profile once every
+  instance that had it has settled.
 - **Seats.** `seat` then `seated` then the client's answer. A seat lasts 30 s; the director holds slot and lock for
   37 s from sending. No ack in 2 s: the client gets `busy` and the seat is unseated.
 - **Frame order.** Buffered link events, then timers, then requests. All timing is monotonic.
 - **Link loss and crashes.** A link is lost on a close or 3 s of silence; its locks are kept until it re-links or 70 s
   after it was last heard, then the instance is dropped. The director only checks or kills processes it launched
   itself: one that never became ready, or one still running 70 s after it fell silent or after it finished and closed
-  its link.
+  its link (plan 81 L7 names the first two; the third was added in review).
 - **Registry and restart.** `user://director/instances.json` is written before a launch, atomically. A restarted
   director refuses `busy` (reconnects excepted) until every registered instance re-linked or 70 s passed; an
   unreadable registry, or a missing one beside `link_secret`, holds the whole window. The link secret is 32 random
