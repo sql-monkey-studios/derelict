@@ -173,6 +173,7 @@ func _ready_server() -> void:
 func add_run(avatar: Player) -> RaidRun:
 	var r := RaidRun.new()
 	_track(r, avatar)
+	r.joined_time_left = time_left # #802: a late joiner's result counts from its join
 	return r
 
 

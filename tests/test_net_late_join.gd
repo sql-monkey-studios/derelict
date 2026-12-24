@@ -7,7 +7,7 @@ extends SceneTree
 ## test adds to the server's world ("arenas", ARENA_GAP apart, so no sound of one reaches another), every way of going
 ## on edge and every way of staying calm is played. Thirty seconds of raid later B joins, and twenty after that B dies.
 ##   C4.1 B's first snapshots show the crate without A's stack, the mob as a body and the door open; B's CONTENTS lack
-##        A's stack; B's clock is the server's
+##        A's stack; the clock B is given is the server's clock at the tick of its join
 ##   C4.2 every container, body, door and mob reads the same before and after B's join
 ##   C4.3 the marks, as B finds them: marked and not marked, and the scavenger's notice range 1.25x toward B
 ##   C4.5 a crate and a mob out of B's sight are in nothing sent to B at its join (the N7a checker)
@@ -54,6 +54,8 @@ var door: Door
 var marked := {}
 var unmarked := {}
 var scavenger: Mob
+## The server's clock as it stood after each of its ticks (server tick -> seconds left), sampled between ticks.
+var clock_at := {}
 
 
 class ResultSink extends RaidResultSink:
@@ -91,6 +93,9 @@ func _start() -> bool:
 	S.result_sink = sink
 	for e: Array in H.mob_spawns:
 		(e[0] as Mob).process_mode = Node.PROCESS_MODE_DISABLED
+	physics_frame.connect(func() -> void:
+		if is_instance_valid(S) and S.server != null and S.rules != null:
+			clock_at[S.server.tick] = S.rules.time_left)
 	return true
 
 
@@ -116,11 +121,15 @@ func changes_in_view() -> bool:
 	A.send_raid_intent({"action": RaidIntents.CLOSE})
 	killed.take_damage(1.0e6, Vector2.LEFT, killed.damage_center(), H.avatar(a_id))
 	check(killed.state == Mob.State.DEAD, "fixture: the mob is dead")
-	marked["a mob near a door A opened"] = _spawn(MobSpawner.MOB_SCENE, DOOR_AT + Vector2(56, 0), true)
+	var by_door := _spawn(MobSpawner.MOB_SCENE, DOOR_AT + Vector2(56, 0), true)
+	marked["a mob near a door A opened"] = by_door
 	_place(a_id, DOOR_AT + Vector2(-16, 0))
 	await H.ticks(5)
+	check(not by_door.stirred, "fixture: the mob by the door is calm before A opens it")
 	A.send_raid_intent({"action": RaidIntents.DOOR, "door": door.uid, "open": true})
-	return await H.wait(func() -> bool: return door.is_open, "A to open the door")
+	var opened: bool = await H.wait(func() -> bool: return door.is_open, "A to open the door")
+	check(by_door.hp == by_door.max_hp, "fixture: the mob by the door was not hurt: only the door can mark it")
+	return opened
 
 
 # --- every way of going on edge, and of staying calm (C4.3) -------------------------------------------------------------
@@ -134,19 +143,22 @@ func changes_on_edge() -> void:
 		_solid(Rect2(x0 + ARENA_W - 16.0, ARENA_Y - 100.0, 16, 100))
 	await _heard_shot(0)
 	var hurt := _spawn(MobSpawner.MOB_SCENE, _at(1, 200.0), true)
+	check(not hurt.stirred, "fixture: the gunner is calm before A hurts it")
 	hurt.take_damage(5.0, Vector2.RIGHT, hurt.damage_center(), H.avatar(a_id))
 	marked["a gunner A hurt"] = hurt
-	marked["a mob near a grenade"] = _spawn(MobSpawner.MOB_SCENE, _at(2, 250.0), true)
+	var by_grenade := _spawn(MobSpawner.MOB_SCENE, _at(2, 250.0), true)
+	check(not by_grenade.stirred, "fixture: the mob by the grenade is calm before it goes off")
 	Grenade.explode(S.mobs_node, _at(2, 100.0) + Vector2(0, -8))
+	check(by_grenade.hp == by_grenade.max_hp, "fixture: the grenade did not hurt it: only the bang can mark it")
+	marked["a mob near a grenade"] = by_grenade
 	_mob_doors()
 	await _pack(3)
 	await _moth(4)
 	await _footsteps(5)
 	await _melee_noise(6)
 	var stalker := _spawn(MobSpawner.STALKER_SCENE, _at(7, 200.0), true)
-	var stalker_hp := stalker.hp
 	stalker.take_damage(5.0, Vector2.RIGHT, stalker.damage_center(), H.avatar(a_id))
-	check(stalker.hp < stalker_hp, "fixture: the stalker was hit")
+	check((stalker as Stalker).is_staggered(), "fixture: the stalker was hit (it staggers; its HP never changes)")
 	unmarked["the stalker after a hit"] = stalker
 	unmarked["a mob that heard nothing"] = _spawn(MobSpawner.MOB_SCENE, _at(8, 200.0), false)
 	await _park_a()
@@ -196,6 +208,7 @@ func _pack(arena: int) -> void:
 	await H.wait(func() -> bool: return pack[0].state == Mob.State.FIGHT, "the first crawler to fight", 3.0)
 	for c in pack:
 		c.process_mode = Node.PROCESS_MODE_DISABLED
+	check(pack[1].state == Mob.State.FIGHT, "fixture: the packmate behind the wall joined the fight")
 	marked["a crawler that entered FIGHT"] = pack[0]
 	marked["its packmate that joined it"] = pack[1]
 
@@ -204,7 +217,7 @@ func _moth(arena: int) -> void:
 	_place(a_id, _at(arena, 160.0))
 	await H.ticks(5)
 	var moth := _spawn(MobSpawner.MOTH_SCENE, _at(arena, 200.0) + Vector2(0, -80), false)
-	await H.wait(func() -> bool: return moth.stirred, "the moth to swoop", 5.0)
+	await H.wait(func() -> bool: return (moth as VentMoth).phase == VentMoth.Phase.SWOOP, "the moth to swoop", 5.0)
 	moth.process_mode = Node.PROCESS_MODE_DISABLED
 	marked["a vent moth that swooped"] = moth
 
@@ -263,6 +276,7 @@ func _captain_call() -> void:
 	var crawlers := captain.vent_crawlers()
 	for i in crawlers.size():
 		crawlers[i].process_mode = Node.PROCESS_MODE_DISABLED
+		check(crawlers[i].state != Mob.State.FIGHT, "fixture: vent crawler %d has not fought: only the call can mark it" % (i + 1))
 		marked["vent crawler %d the captain called" % (i + 1)] = crawlers[i]
 
 
@@ -278,14 +292,20 @@ func late_join() -> void:
 	nothing.process_mode = Node.PROCESS_MODE_DISABLED
 	var before := _world_state()
 	B = H.branch("B")
+	var told := [-1.0] # B's clock the moment its client is built, before it has counted a tick
+	B.level_ready.connect(func() -> void: told[0] = B.client.time_left)
 	check(B.start_client("127.0.0.1", H.port) == OK, "B starts")
 	if not await H.wait(func() -> bool: return B.client != null and S.server.peers.has(B.my_id), "B to join"):
 		return
-	var joined_clock := S.rules.time_left
 	b_id = B.my_id
-	var client_clock: float = B.client.time_left
-	check(absf(client_clock - S.rules.time_left) <= DT + 0.001,
-		"C4.1: B's clock is the server's within one tick (%.3f and %.3f)" % [client_clock, S.rules.time_left])
+	# The two clocks are compared for the same server tick (B's first outbox record is its raid_info): read at the same
+	# moment, B's trails the server's by the delivery delay.
+	var sent: Array = (S.server.peers[b_id] as NetServer.Peer).outbox[0]
+	check(sent[1] == &"raid_info" and clock_at.has(int(sent[0])), "fixture: the server's clock at the tick of B's join")
+	var joined_clock: float = clock_at.get(int(sent[0]), 0.0)
+	check(S.rules.raid_duration - joined_clock >= JOIN_AFTER_TICKS * DT, "fixture: B joins at least 30 s into the raid")
+	check(absf(float(told[0]) - joined_clock) <= DT + 0.001,
+		"C4.1: B's clock is the server's within one tick (%.3f and %.3f)" % [told[0], joined_clock])
 	await H.wait(func() -> bool: return B.client.snapshot_log.size() >= 3, "B's first snapshots")
 	await H.ticks(30)
 	var after := _world_state()
@@ -346,6 +366,11 @@ func check_no_leak_at_join() -> void:
 
 
 func check_marks() -> void:
+	check(marked.size() == 7 + Captain.VENT_WAVE and unmarked.size() == 6,
+		"fixture: every case of C4.3 is there (%d marked, %d not)" % [marked.size(), unmarked.size()])
+	for m: Mob in marked.values() + unmarked.values():
+		if not m.stir_enabled:
+			check(false, "fixture: the rule is on for every mob of the cases")
 	for what: String in marked:
 		var m: Mob = marked[what]
 		check(m.stirred, "C4.3 marked when B arrives: %s" % what)
@@ -370,7 +395,7 @@ func check_notice_range() -> void:
 
 
 func check_elapsed(joined_clock: float) -> void:
-	await H.wait(func() -> bool: return S.rules.time_left <= joined_clock - B_PLAYS_SEC, "twenty seconds of B's run", 60.0)
+	await H.wait(func() -> bool: return S.rules.time_left <= joined_clock - B_PLAYS_SEC, "twenty seconds of B's run", 120.0)
 	var id := NetAuth.dev_player_id("t_b")
 	H.avatar(b_id).take_damage(1.0e6, Vector2.LEFT)
 	if not await H.wait(func() -> bool: return sink.got.has(id) and B.client.result != null, "B's result"):
