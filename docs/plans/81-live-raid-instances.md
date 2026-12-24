@@ -1,7 +1,7 @@
 # Technical plan: #81 Online (shared raids, then the shared space map)
 
-Status: **UNAPPROVED DRAFT rev 6** (2026-12-22, ticket #781). Rev 6 builds in the owner's answers (§5) and the code that
-merged since rev 5; §12 lists both. No child ticket is filed until the owner approves this plan (HG1, §11).
+Status: **APPROVED rev 6** (rev 6: 2026-12-22, ticket #781; approved by a member, 2026-12-23, #799). Rev 6 builds in the
+owner's answers (§5) and the code that merged since rev 5; §12 lists both.
 
 Work package: `sql-monkey-studios/derelict#81` (epic; `high`, `needs-plan`). Planning base: `main` @ eb3e9a1, code
 re-read there on 2026-12-22 (Godot 4.6.2). Depends on #36, the multiplayer server: all its code is merged, but it
