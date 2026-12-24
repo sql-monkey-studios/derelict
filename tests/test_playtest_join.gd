@@ -324,6 +324,8 @@ func test_real_gate_request() -> void:
 	var request: String = got[0]
 	check(request.begins_with("POST /join HTTP/1.1\r\n"), "POST /join")
 	check(request.contains("Content-Type: application/json"), "as JSON")
+	check(not request.to_lower().contains("accept-encoding"),
+		"and offering no compression: Fly's edge gzips the answer, which HTTPRequest then reads as empty")
 	check(JSON.parse_string(request.get_slice("\r\n\r\n", 1)) == {"code": "s3cret"}, "with the join code as its body")
 	var body := '{"error":"code"}'
 	(conn[0] as StreamPeerTCP).put_data(("HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: %d\r\n"

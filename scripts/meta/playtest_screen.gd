@@ -202,6 +202,7 @@ func _new_request() -> HTTPRequest:
 		_http.queue_free() # one request at a time; a dropped one goes with its node
 	_http = HTTPRequest.new()
 	_http.timeout = HTTP_TIMEOUT_SEC
+	_http.accept_gzip = false # Fly's edge compresses the gate's answer, which HTTPRequest then reads as empty
 	add_child(_http)
 	return _http
 
