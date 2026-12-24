@@ -120,3 +120,15 @@ volume, no data); secrets `GATE_FLY_TOKEN` (Fly) and `FLY_API_TOKEN` (GitHub Act
 | V10 | Live: join starts the stopped machine, a client gets in, progress survives a stop, machine stops after 5 idle minutes (Fly reports `stopped`, which is not billed for CPU or RAM), wrong code and a scan leave it stopped, two joins at once reach one server. The release job itself first runs after merge | deploy from the branch; recorded in `test-results/821-live/` |
 
 Invalidators: any change under `scripts/net/`, `tools/raidserver/`, the join scripts.
+
+## Closeout (2026-12-24)
+
+PR: https://github.com/sql-monkey-studios/derelict/pull/832. Delivered as planned: D1 server (orchestrator), D2 game (one
+Sonnet worker), then fixes from two review passes and the live run. Every V row passed (`test-results/821-live/`,
+`test-results/suite/`) except: Windows not tried (V9 on macOS only), and the release workflow's server job first runs
+after merge.
+
+Deviations from the plan: the playtest server keeps a dropped player's avatar for the whole raid
+(`--net-reconnect-window`, the ticket asks for it); the server counts wrong join codes per address; the next raid is
+not started once everyone who played has gone; the game asks the gate without compression (Fly's edge gzip left
+`HTTPRequest` with an empty answer). Reviewers ran on Sonnet (the hive uses the cheapest model that can do the job).
