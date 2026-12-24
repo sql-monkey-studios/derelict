@@ -91,7 +91,7 @@ func _read_secret() -> String:
 	if not FileAccess.file_exists(secret_path()):
 		return ""
 	var text := FileAccess.get_file_as_string(secret_path()).strip_edges()
-	return text if RegEx.create_from_string("^[0-9a-fA-F]{64}$").search(text) != null else ""
+	return text if text.length() == 64 and text.is_valid_hex_number() else ""
 
 
 func _highest_log_id() -> int:
