@@ -335,6 +335,7 @@ func save(pouch_rows: Variant = null) -> bool:
 	var tmp := target + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
+		dirty = dirty or not save_gate.is_null() # a director instance retries a failed write too (#800)
 		return false
 	var data := to_dict()
 	if pouch_rows != null:
@@ -349,6 +350,7 @@ func save(pouch_rows: Variant = null) -> bool:
 		# keep the .tmp if the real file is gone (Windows rename deleted it): load_profile() recovers it
 		if FileAccess.file_exists(tmp) and (not wrote or FileAccess.file_exists(target)): # file_exists is false for a directory, which is left alone
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+		dirty = dirty or not save_gate.is_null()
 		return false
 	dirty = false
 	return true

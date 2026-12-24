@@ -127,9 +127,8 @@ func poll() -> void:
 	while _server.is_connection_available():
 		var ch := Channel.new(_server.take_connection())
 		if _pending.size() >= MAX_PENDING:
-			ch.close()
-		else:
-			_pending.append([ch, director.clock.call() + HELLO_TIMEOUT])
+			_pending.pop_front()[0].close() # the oldest goes, so idle connections cannot keep an instance out
+		_pending.append([ch, director.clock.call() + HELLO_TIMEOUT])
 	for entry: Array in _pending.duplicate():
 		_read_pending(entry)
 

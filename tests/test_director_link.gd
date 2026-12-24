@@ -750,6 +750,14 @@ func test_deferred_save() -> void:
 	await H.wait(func() -> bool: return pb.looting.current == pile, "B's pile")
 	b.send_raid_intent({"action": RaidIntents.TRANSFER, "item": med.uid, "from": RaidIntents.GRID_CONTAINER})
 	await H.wait(func() -> bool: return pb.avatar.inventory.count_of(&"medkit") == 1, "B's take")
+	# Into B's pouch, so B is in the pouch pass too: a failed write of A's must stop B's, not just B's banking.
+	b.send_raid_intent({"action": RaidIntents.CLOSE})
+	await H.wait(func() -> bool: return not pb.looting._has_current(), "B's pile closed")
+	b.send_raid_intent({"action": RaidIntents.BAG, "open": true})
+	await H.wait(func() -> bool: return pb.looting.bag_open, "B's bag open")
+	var taken: ItemStack = pb.avatar.inventory.items().filter(func(i: ItemStack) -> bool: return i.def.id == &"medkit")[0]
+	b.send_raid_intent({"action": RaidIntents.BAG_MOVE, "item": taken.uid, "from": RaidIntents.GRID_BAG})
+	await H.wait(func() -> bool: return pb.pouch.count_of(&"medkit") == 1, "B's pouch")
 	check(pa.profile.save_count + pb.profile.save_count == saves and not _log.has("pouch save failed", from),
 			"P4 the pouch pass is skipped while the gate is shut, with no warning")
 	_extract(s, "dev_t_b")

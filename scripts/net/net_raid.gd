@@ -1660,6 +1660,8 @@ func _save_pouches() -> bool:
 		else:
 			ok = false
 			push_warning("NET: pouch save failed for %s; retrying" % p.player_id)
+			if instance != null:
+				break # director mode (P1): nothing after a failed write, or a gainer's file could be written first
 	return ok
 
 

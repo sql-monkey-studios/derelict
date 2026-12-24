@@ -163,9 +163,9 @@ func save_deferred() -> void:
 	_filing = true
 	var filed := raid._save_pouches()
 	_filing = false
+	_behind = not filed # behind: no plain save either, until the pass is through
 	if not filed:
 		return
-	_behind = false
 	for p: NetServer.Peer in raid.server.peers.values():
 		if p.in_raid or not holds(p):
 			continue
