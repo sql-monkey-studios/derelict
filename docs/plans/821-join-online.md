@@ -34,7 +34,7 @@ RAM billing with it) when the script ends.
 
 - `user://` is on the volume (`XDG_DATA_HOME=/data`), so `server_profiles/` survives stops and deploys.
 - Server flags: `--server --bind fly-global-services --port 24600 --allow-dev-login --net-token $RAID_TOKEN
-  --net-idle-exit 300 --net-restart-when-done --net-stop-file <path>`. An empty `RAID_TOKEN` refuses to start.
+  --net-idle-exit 300 --net-restart-when-done --net-reconnect-window 3600 --net-stop-file <path>`. An empty `RAID_TOKEN` refuses to start.
 - `--net-idle-exit <s>` (new, debug only): quit with code 0 after `<s>` with no **logged-in** player, at start and after
   the last one leaves. A connection that never passes the login does not count.
 - `--net-restart-when-done` (new, debug switch): the existing end of a raid (`_check_raid_over` / `_end_process`: every

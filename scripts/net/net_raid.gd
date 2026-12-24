@@ -669,6 +669,8 @@ func _token_accepted(address: String, right: bool) -> bool:
 	if not right:
 		recent.append(now)
 		_wrong_tokens[address] = recent
+		if recent.size() == WRONG_TOKEN_LIMIT:
+			print("NET: too many wrong join codes from %s; refusing it for a minute" % address)
 	return right
 
 
@@ -676,11 +678,11 @@ func _address_of(id: int) -> String:
 	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
 	if enet == null or enet.get_peer(id) == null:
 		return ""
-	return enet.get_peer(id).get_remote_address()
+	return SmallPackets.remote_ip(enet, enet.get_peer(id).get_remote_port()) # ENet itself only sees the relay (#818)
 
 
 ## #363 (P3, P6): a held (disconnected) avatar may be taken back: still in the raid, not dead, extracted or settled, and
-## inside RECONNECT_WINDOW_SEC (server ticks, inclusive) of its drop.
+## inside the reconnect window (RECONNECT_WINDOW_SEC unless widened; server ticks, inclusive) of its drop.
 func _reattachable(p: NetServer.Peer) -> bool:
 	if not p.disconnected or not p.in_raid or p.kia or p.extracted or p.run == null or p.run.is_over():
 		return false
@@ -858,7 +860,7 @@ func _on_peer_disconnected(id: int) -> void:
 	if gone.in_raid:
 		# Q23 (#268): the avatar stays in the raid, in the world and killable, standing still with no input; the peer and
 		# its open profile stay until its result (KIA at its death, or KIA when the clock ends), and nothing is sent to
-		# it. The same player id may take it back (#363, reattach) until RECONNECT_WINDOW_SEC after this tick.
+		# it. The same player id may take it back (#363, reattach) until the reconnect window after this tick ends.
 		gone.disconnected = true
 		gone.disconnected_tick = server.tick
 		if gone.run != null:
@@ -1809,8 +1811,8 @@ func _end_process() -> void:
 	if voided:
 		return
 	var restart := OS.is_debug_build() and bool(config.get("restart_when_done", false))
-	if server.links.is_empty() and not server.peers.is_empty():
-		restart = false # only held avatars saw the end: nobody is waiting for another raid, so the machine stops
+	if server.links.is_empty() and not _had_run.is_empty():
+		restart = false # everyone who played has gone: nobody is waiting for another raid, so the machine stops
 	_disconnect_and_quit(RESTART_EXIT if restart else 0)
 
 

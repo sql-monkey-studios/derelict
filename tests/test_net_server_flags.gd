@@ -22,6 +22,11 @@ func _initialize() -> void:
 	H.cleanup()
 	test_token_limit()
 	test_window()
+	H.cleanup()
+	await scenario_addresses()
+	H.cleanup()
+	await scenario_restart()
+	H.cleanup()
 	await scenario_processes()
 	_wipe()
 	print("net server flag tests: %d checks, %d failed" % [H.checks, H.failures])
@@ -183,6 +188,56 @@ func test_window() -> void:
 	p.disconnected_tick = 0
 	s.server.tick = int((NetRaid.RECONNECT_WINDOW_SEC + 60.0) * Engine.physics_ticks_per_second)
 	check(s._reattachable(p), "the playtest server gives the avatar back after the default window has passed")
+
+
+## ENet only ever sees the packet relay (127.0.0.1), so the guess limit asks the relay who is really there.
+func scenario_addresses() -> void:
+	print("-- remote addresses")
+	var lan := ""
+	for a in IP.get_local_addresses():
+		if a.count(".") == 3 and not a.begins_with("127.") and not a.begins_with("169.254."):
+			lan = a
+			break
+	if lan.is_empty():
+		print("   (no network address on this machine: skipped)")
+		return
+	var port := randi_range(20000, 45000)
+	var hosted := SmallPackets.host("*", port, 4)
+	var joined := SmallPackets.join(lan, port)
+	check(hosted[1] == OK and joined[1] == OK, "a server and a client over the machine's own network address")
+	var server: ENetMultiplayerPeer = hosted[0]
+	var client: ENetMultiplayerPeer = joined[0]
+	var ids: Array[int] = []
+	server.peer_connected.connect(func(id: int) -> void: ids.append(id))
+	await H.wait(func() -> bool:
+		server.poll()
+		client.poll()
+		return not ids.is_empty(), "the client to connect")
+	if not ids.is_empty():
+		var seen := server.get_peer(ids[0])
+		check(seen.get_remote_address() == "127.0.0.1", "ENet sees the relay")
+		check(SmallPackets.remote_ip(server, seen.get_remote_port()) == lan, "the relay knows the real address")
+	client.close()
+	server.close()
+
+
+## A raid that ends after everyone who played has gone stops the machine; with a player still there it asks for the next.
+func scenario_restart() -> void:
+	print("-- the next raid only when somebody is there")
+	for stays: bool in [true, false]:
+		var s := _server({"restart_when_done": true})
+		var a := _client("A")
+		if not await H.wait(func() -> bool: return a.client != null, "A to join"):
+			return
+		if not stays:
+			a.multiplayer.multiplayer_peer.close()
+			a.multiplayer.multiplayer_peer = null
+			await H.wait(func() -> bool: return s.server.links.is_empty(), "the server to see A leave")
+		s._end_process()
+		await H.wait(func() -> bool: return s.requested_exit != -1, "the exit code")
+		check(s.requested_exit == (NetRaid.RESTART_EXIT if stays else 0),
+			"a player %s: exit %d" % ["still there" if stays else "gone", s.requested_exit])
+		H.cleanup()
 
 
 func _wipe() -> void:

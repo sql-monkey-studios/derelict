@@ -20,7 +20,7 @@ const STILL_IN_RAID := "Your team is still in the raid. Join again when it ends.
 const OTHER_VERSION := "Your game and the server are different versions. Update the game, or try again in a few minutes."
 const OTHER_MAP := "Your game builds a different map from the server's. Update the game, then join again."
 const UNREADABLE := "The server sent something this game cannot read. Update the game, then join again."
-const NAME_IN_USE := "Your name is already in the raid. If that was you, wait half a minute and join again."
+const NAME_IN_USE := "Your name is already in the raid. If that was you, wait half a minute and join again. If not, use another name."
 
 const TITLE_WRONG_CODE := "Wrong join code"
 const TITLE_VERSIONS := "Different versions"

@@ -155,7 +155,7 @@ class Peer:
 	## #268: the run ended EXTRACTED: the avatar left the world (out of the tree, no body), the peer stays connected.
 	var extracted := false
 	## #268 (Q23): the peer disconnected while its run was unfinished; its avatar stays in the raid, killable, with no
-	## input, until its result or until the same player id logs in again within NetRaid.RECONNECT_WINDOW_SEC (#363,
+	## input, until its result or until the same player id logs in again within the reconnect window (#363,
 	## NetServer.reattach). Nothing is sent to it while it is held (remote is false from then on).
 	var disconnected := false
 	## #363: the current transport (ENet) peer id. `id` is the ENTITY id (the transport id the avatar first joined with) and

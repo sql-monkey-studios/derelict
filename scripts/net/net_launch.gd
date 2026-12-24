@@ -13,7 +13,8 @@ extends RefCounted
 ## connected within that long of listening, or about a second after its last connected peer leaves).
 ## #821, the hosted playtest server (tools/raidserver): --net-idle-exit <seconds> (quits 0 after that long with no
 ## logged-in player), --net-restart-when-done (no value: the end of a raid quits 75, not 0) and --net-stop-file <path>
-## (the file appearing voids the raid and quits 0). A client's `playtest` config is set only in-game (`pending`).
+## (the file appearing voids the raid and quits 0), --net-reconnect-window <seconds> (how long a dropped player can take
+## their avatar back). A client's `playtest` config is set only in-game (`pending`).
 ## Debug login (#156), DEBUG builds only (a release build reports an error instead of honouring them):
 ##   --dev-login <name>   a client logs in as `dev_<name>` instead of with Steam
 ##   --allow-dev-login    a server accepts dev logins (without it, it refuses them)
@@ -33,8 +34,8 @@ static var login_error := ""
 ## #821: its title ("" = the default), and whether it offers Join again (the failed session was a playtest join).
 static var login_title := ""
 static var rejoin := false
-## One-shot hand-off (#269): the CLIENT config a debug build's "join dev server" action set; the NetRaid that starts takes it
-## through current(), which clears it.
+## One-shot hand-off (#269): the CLIENT config set in-game (a debug build's "join dev server", or #821's "Join online" in
+## any build); the NetRaid that starts takes it through current(), which clears it.
 static var pending := {}
 
 

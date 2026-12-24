@@ -1493,7 +1493,7 @@ Source: grill Q68, Q69, Q73.
 One map, 4–8 players, 3 guns, 1 boss, raid → extract → stash → hub end to end. Placeholder or asset-pack art until the
 loop is fun. Movement and shooting feel come first.
 
-- Pause and settings menu (#108): Esc opens a menu (Resume, Settings, Controls, Dev call, Quit to desktop) in a raid, on the stash screen and in space (#777; no mouse recapture there). Raids are live, so the menu does not pause them: the simulation keeps running under it and the menu says "raid continues"; opening it releases the mouse and closing it recaptures it. Esc in a loot panel or bag closes that first. A debug build adds a "Freeze game" toggle that truly pauses. Settings: master, SFX and Ambience volume sliders (the Ambience bus is created in code if missing), fullscreen, integer-scale lock, screen-shake intensity 0-100%, show damage numbers. They are saved to `user://settings.cfg` (the `Settings` autoload) and applied on boot; the SFX slider is the same state as the - / = keys, and F8/F9 still work. The Controls page is a read-only list of the active device's bindings (Heal, Throw and Use item are listed as "hold: pick", #182).
+- Pause and settings menu (#108): Esc opens a menu (Resume, Join online, Settings, Controls, Dev call, Quit to desktop; online, Back to single player instead of Join online, see "Join online (#821)") in a raid, on the stash screen and in space (#777; no mouse recapture there). Raids are live, so the menu does not pause them: the simulation keeps running under it and the menu says "raid continues"; opening it releases the mouse and closing it recaptures it. Esc in a loot panel or bag closes that first. A debug build adds a "Freeze game" toggle that truly pauses. Settings: master, SFX and Ambience volume sliders (the Ambience bus is created in code if missing), fullscreen, integer-scale lock, screen-shake intensity 0-100%, show damage numbers. They are saved to `user://settings.cfg` (the `Settings` autoload) and applied on boot; the SFX slider is the same state as the - / = keys, and F8/F9 still work. The Controls page is a read-only list of the active device's bindings (Heal, Throw and Use item are listed as "hold: pick", #182).
 - Discoverable quit (#186): the title screen has Quit (#817), and the stash screen has a **Quit** button at the bottom right and a small dim "Esc: menu" hint above it. Quit saves the profile and then runs the Esc menu's `quit_to_desktop` (the stash screen holds its PauseMenu as `pause_menu`, which tests swap for a spy). The raid HUD shows the same "Esc: menu" hint under the controls hints, gated like them (debug build with the debug gate on). No confirmation dialog.
 - Controls: Esc releases the mouse cursor (shows it, hides the crosshair, no firing; the game does not pause); a left click in the window recaptures it and that click does not fire. Focus loss also releases it. The mouse is also released (OS cursor visible) when a raid ends (extract, death or MIA result screen) and on the boot and stash screens; entering a raid captures it again. While the game holds the mouse the crosshair stands in for the hidden cursor, in an offline and a networked raid alike, drawn over the open inventory and loot panel; an open quick-use wheel hides it.
 
@@ -1898,7 +1898,7 @@ reservation), **unlinked server** (a `--server` started without `--director-link
   space map's F7 key (with an "F7: join dev server (debug)" hint) join `127.0.0.1:24600` as a client without
   `--connect`. `NetLaunch.dev_join` builds the same config as `--connect 127.0.0.1 --port 24600 --dev-login p<pid>`
   (the name is unique per process, so two windows are two players); `NetLaunch.pending` hands it to the NetRaid once
-  (`current()` returns and clears it). A release build has no button, key, hint or hand-off. The button, F7 and the hint
+  (`current()` returns and clears it). A release build has no button, key, hint or hand-off for this dev join ("Join online", #821, is the one every build has). The button, F7 and the hint
   are gated by build flavour (`OS.is_debug_build()`), deliberately not by DebugGate (#119), so HG2 works from
   `godot --path .` without `--dev`. A dev join first probes `127.0.0.1:24600` (`DevServer`, #772), waiting up
   to 2 s and showing "Starting local server..." meanwhile. A server that answers is used as it is and never stopped. If
@@ -2771,7 +2771,7 @@ stays the way in as docking (#801) and the shared space map (#804) arrive. Plan:
   starts a fresh one. `--net-stop-file <path>` (looked for once a second): the raid is **voided**: every unsettled
   player's profile is written back as it was right after they joined (held avatars included), everyone is disconnected
   and the server quits 0. `--net-reconnect-window <sec>`: how long a dropped player can take their avatar back (the
-  playtest server passes the raid limit, 3600, so it is the whole raid). The end of a raid that only held avatars saw
+  playtest server passes the raid limit, 3600, so it is the whole raid). The end of a raid with everyone who played gone
   quits 0, not 75: nobody is waiting for another.
 - **What a voided raid does not undo.** A raider who already extracted or died keeps that result, so an item they carried
   out of another raider's kit exists twice after a void. Accepted for the dev playtest.
@@ -2817,7 +2817,7 @@ stays the way in as docking (#801) and the shared space map (#804) arrive. Plan:
   says "Pirates on you: cargo stays shut". The Esc menu still opens.
 - **Kept safe:** an armor swap that would have nowhere in the hold for the old piece is refused with a notice, and closing
   the window with a held stack that fits no grid saves nothing (the last empty-hand save stays).
-- **Escape menu:** Esc or pad Menu opens the game menu (Resume, Settings, Controls, Dev call, Quit to desktop). With the
+- **Escape menu:** Esc or pad Menu opens the game menu (Resume, Join online, Settings, Controls, Dev call, Quit to desktop). With the
   sector map open, Esc closes only the map. Quit to desktop saves the ship first.
 - While either is open the ship is held still, combat is paused and no game key reaches the ship. A line at the bottom
   right of the HUD names both keys.
