@@ -29,6 +29,8 @@ const MESSAGES := {
 	"no_steam": "Steam is not running, so you cannot log in. Start Steam and try again.",
 	"played": "You already played this raid. Join the next one.", # #268 F2: one run per player per raid
 	"raid_over": "This raid has already ended. Join the next one.", # #268 F2: no join once the clock is out
+	"no_seat": "The raid server has no place for you. Dock again.", # #800: a director-mode server, no seat
+	"full": "This raid is full. Dock again to join another.", # #800
 }
 
 static var _dev_regex: RegEx

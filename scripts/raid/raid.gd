@@ -35,6 +35,8 @@ const EXTRACT_TIME := 8.0
 @export var player_path: NodePath
 
 var time_left := 0.0
+## A raid server under a director (#800, L12): the clock runs on with no live run, for late joiners; NetRaid ends it.
+var keep_open := false
 ## The line-of-sight fog (#98): hidden extracts are revealed once it has seen their tiles. Null = no fog, all revealed.
 var fog: FogOfWar
 var zones: Array[ExtractZone] = []
@@ -318,9 +320,9 @@ func is_over() -> bool:
 	return run.is_over()
 
 
-## Every run has ended: the clock stops.
+## Every run has ended: the clock stops. Never while `keep_open` (#800).
 func is_finished() -> bool:
-	return not runs.is_empty() and runs.all(func(r: RaidRun) -> bool: return r.is_over())
+	return not keep_open and not runs.is_empty() and runs.all(func(r: RaidRun) -> bool: return r.is_over())
 
 
 func _unhandled_input(event: InputEvent) -> void:

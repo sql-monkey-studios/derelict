@@ -10,6 +10,9 @@ const DIR := "user://server_profiles"
 const ID_PATTERN := "^[A-Za-z0-9_-]{1,32}\\z"
 
 var dir := DIR
+## A raid server under a director (#800): every profile opened here asks it before a write (Profile.save_gate).
+var save_gate := Callable()
+var _latched := false
 var _loaded := {} # id -> Profile
 static var _id_regex: RegEx
 
@@ -28,11 +31,13 @@ func path_for(id: String) -> String:
 
 
 ## The profile for `id`: the cached one, else loaded from its file (a missing or bad file gives a fresh profile).
-## `persist` false keeps it in memory only (no file; kept for callers that want a throwaway profile). Null for an invalid id.
+## `persist` false keeps it in memory only (no file; kept for callers that want a throwaway profile). Null for an invalid
+## id, and once latched.
 func open(id: String, persist := true) -> Profile:
-	if not valid_id(id):
+	if not valid_id(id) or _latched:
 		return null
 	if _loaded.has(id):
+		_loaded[id].save_gate = save_gate
 		return _loaded[id]
 	var p: Profile
 	if persist:
@@ -42,8 +47,21 @@ func open(id: String, persist := true) -> Profile:
 		p = Profile.new()
 		p.tutorial_done = false
 		p.volatile = true
+	p.save_gate = save_gate
 	_loaded[id] = p
 	return p
+
+
+## Whether `id`'s profile is open here.
+func holds(id: String) -> bool:
+	return _loaded.has(id)
+
+
+## #800, the orphan end: every cached profile turns read only and no other opens, for good.
+func latch() -> void:
+	_latched = true
+	for p: Profile in _loaded.values():
+		p.read_only = true
 
 
 ## Forget the cached profile (the player left); the file stays.
