@@ -278,7 +278,7 @@ func scenario_dev_accepted() -> void:
 	var e := _client("Eb", s, {"dev_login": "t156_alice"})
 	var refused0 := s.refused
 	e.start_client("127.0.0.1", s.get_meta(&"port"))
-	await _wait(func() -> bool: return s.refused > refused0, "the duplicate dev login to be refused")
+	await _wait(func() -> bool: return s.refused > refused0 and e.login_error != "", "the duplicate dev login to be refused and the client to hear why")
 	check(e.login_error == "in_use" and e.profile == null, "the duplicate is refused (in_use) and gets no profile")
 
 
