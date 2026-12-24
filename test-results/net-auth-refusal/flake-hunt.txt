@@ -1,5 +1,0 @@
-commit da74b06daeb36576275411bab030062bad39e582
-bash tests/flake_hunt.sh net_auth 20
-net_auth: 0/20 failed
-
-Before the fix (9273761): bash tests/flake_hunt.sh net_auth 6 -> 2/6 failed, "the duplicate is refused (in_use) and gets no profile".

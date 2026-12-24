@@ -1,0 +1,585 @@
+$ godot --headless --path . -s tests/test_director.gd
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned p1 to instance 1
+NET: assigned p2 to instance 1
+NET: refused x unknown_derelict
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned p1 to instance 1
+NET: assigned p2 to instance 1
+NET: assigned p3 to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned p0 to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned s1 to instance 1
+NET: assigned s2 to instance 1
+NET: assigned s3 to instance 1
+NET: assigned s4 to instance 1
+NET: assigned s5 to instance 1
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned p1 to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned p1 to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned p1 to instance 1
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned p1 to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned p2 to instance 2
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned p1 to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned p2 to instance 2
+NET: instance 3 launched pid 103 port 24603 pool derelict_a
+NET: instance 3 linked
+NET: assigned p3 to instance 3
+NET: assigned q1 to instance 2
+NET: assigned q2 to instance 3
+NET: assigned q3 to instance 1
+NET: instance 4 launched pid 104 port 24604 pool derelict_b
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 1 linked
+NET: assigned p0 to instance 1
+NET: assigned p1 to instance 1
+NET: assigned p2 to instance 1
+NET: assigned p3 to instance 1
+NET: assigned p4 to instance 1
+NET: assigned p5 to instance 1
+NET: assigned p6 to instance 1
+NET: assigned p7 to instance 1
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: refused p1 busy
+NET: refused p2 busy
+NET: instance 1 exited code 0
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 exited code 0
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 exited code 0
+NET: refused p1 busy
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: refused p try_again
+NET: refused p try_again
+NET: instance 1 linked
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned x to instance 1
+NET: refused p try_again
+NET: refused p try_again
+NET: instance 2 launched pid 102 port 24602 pool derelict_b
+NET: instance 2 linked
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned other to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: refused p try_again
+NET: refused p try_again
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: refused p busy
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned a to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_b
+NET: instance 2 linked
+NET: assigned b to instance 2
+NET: refused c busy
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned a to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned b to instance 2
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned a to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_b
+NET: instance 2 linked
+NET: assigned b to instance 2
+NET: instance 3 launched pid 103 port 24603 pool derelict_a
+NET: instance 3 linked
+NET: assigned c to instance 3
+NET: assigned d to instance 3
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned a to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_b
+NET: instance 2 linked
+NET: assigned b to instance 2
+NET: refused c busy
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned a to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_b
+NET: instance 2 linked
+NET: assigned b to instance 2
+NET: refused c busy
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: instance 3 launched pid 103 port 24603 pool derelict_a
+NET: instance 3 linked
+NET: instance 4 launched pid 104 port 24604 pool derelict_a
+NET: refused p busy
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: refused p try_again
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned p to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned p to instance 2
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned p to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned p to instance 2
+NET: instance 3 launched pid 103 port 24603 pool derelict_a
+NET: instance 3 linked
+NET: assigned p to instance 3
+NET: instance 4 launched pid 104 port 24604 pool derelict_a
+NET: instance 4 linked
+NET: assigned p to instance 4
+NET: instance 5 launched pid 105 port 24605 pool derelict_a
+NET: instance 5 linked
+NET: assigned p to instance 5
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned p to instance 1
+NET: refused p in_raid
+NET: returned p to instance 1
+NET: refused p in_raid
+NET: refused p in_raid
+NET: refused p in_raid
+NET: instance 1 re-linked
+NET: refused p in_raid
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned p to instance 1
+NET: refused p try_again
+NET: refused p in_raid
+NET: refused p try_again
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned p to instance 1
+NET: refused p try_again
+NET: refused p in_raid
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned p to instance 1
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned x to instance 1
+NET: assigned p to instance 1
+NET: refused q busy
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned x to instance 1
+NET: refused p busy
+NET: refused q busy
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned other to instance 1
+NET: refused p busy
+NET: refused p try_again
+NET: refused p busy
+NET: refused p in_raid
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned other to instance 1
+NET: refused p busy
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned p to instance 1
+NET: instance 1 re-linked
+NET: refused p try_again
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned p to instance 1
+NET: refused p in_raid
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned p to instance 1
+NET: assigned q to instance 1
+NET: instance 1 exited code 0
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned p to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned p to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned x to instance 1
+NET: ERROR ungranted join
+NET: refused p in_raid
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned y to instance 2
+NET: ERROR ungranted join
+NET: refused p in_raid
+NET: instance 3 launched pid 103 port 24603 pool derelict_a
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned x to instance 1
+NET: ERROR ungranted join
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned y to instance 2
+NET: ERROR ungranted join
+NET: instance 2 exited code 0
+NET: instance 3 launched pid 103 port 24603 pool derelict_a
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned x to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned y to instance 2
+NET: assigned p to instance 1
+NET: instance 2 re-linked
+NET: ERROR ungranted join
+NET: refused p in_raid
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned x to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned y to instance 2
+NET: assigned p to instance 1
+NET: instance 2 re-linked
+NET: ERROR ungranted join
+NET: refused p in_raid
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned x to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned y to instance 2
+NET: assigned p to instance 1
+NET: instance 2 re-linked
+NET: ERROR ungranted join
+NET: refused p in_raid
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned x to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned y to instance 2
+NET: assigned p to instance 1
+NET: instance 2 re-linked
+NET: ERROR ungranted join
+NET: refused p in_raid
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned x to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned y to instance 2
+NET: assigned p to instance 1
+NET: instance 2 re-linked
+NET: ERROR ungranted join
+NET: refused p in_raid
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned x to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned y to instance 2
+NET: assigned p to instance 1
+NET: instance 2 re-linked
+NET: ERROR ungranted join
+NET: assigned q to instance 1
+NET: instance 3 launched pid 103 port 24603 pool derelict_a
+NET: refused r busy
+NET: refused p in_raid
+NET: instance 4 launched pid 104 port 24604 pool derelict_a
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned x to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned y to instance 2
+NET: assigned p to instance 1
+NET: instance 2 re-linked
+NET: ERROR ungranted join
+NET: assigned q to instance 1
+NET: instance 3 launched pid 103 port 24603 pool derelict_a
+NET: refused r busy
+NET: refused p in_raid
+NET: instance 4 launched pid 104 port 24604 pool derelict_a
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned x to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned y to instance 2
+NET: instance 2 re-linked
+NET: ERROR ungranted join
+NET: refused p try_again
+NET: refused p in_raid
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned x to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned y to instance 2
+NET: instance 2 re-linked
+NET: ERROR ungranted join
+NET: refused p try_again
+NET: refused p in_raid
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned x to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned y to instance 2
+NET: instance 2 re-linked
+NET: ERROR ungranted join
+NET: refused p try_again
+NET: refused p in_raid
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned x to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned y to instance 2
+NET: instance 2 re-linked
+NET: ERROR ungranted join
+NET: refused p try_again
+NET: refused p in_raid
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned x to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned y to instance 2
+NET: instance 2 re-linked
+NET: ERROR ungranted join
+NET: refused p try_again
+NET: refused p in_raid
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned x to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned y to instance 2
+NET: instance 2 re-linked
+NET: ERROR ungranted join
+NET: refused p try_again
+NET: assigned q to instance 1
+NET: instance 3 launched pid 103 port 24603 pool derelict_a
+NET: refused r busy
+NET: refused p in_raid
+NET: instance 4 launched pid 104 port 24604 pool derelict_a
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned x to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned y to instance 2
+NET: instance 2 re-linked
+NET: ERROR ungranted join
+NET: refused p try_again
+NET: assigned q to instance 1
+NET: instance 3 launched pid 103 port 24603 pool derelict_a
+NET: refused r busy
+NET: refused p in_raid
+NET: instance 4 launched pid 104 port 24604 pool derelict_a
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned x to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned y to instance 2
+NET: assigned p to instance 1
+NET: instance 2 re-linked
+NET: ERROR ungranted join
+NET: instance 3 launched pid 103 port 24603 pool derelict_a
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned a to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned b to instance 2
+NET: instance 1 re-linked
+NET: instance 2 re-linked
+NET: ERROR ungranted join
+NET: refused p in_raid
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned a to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned b to instance 2
+NET: instance 1 re-linked
+NET: instance 2 re-linked
+NET: ERROR ungranted join
+NET: refused p in_raid
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned a to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned b to instance 2
+NET: instance 1 re-linked
+NET: instance 2 re-linked
+NET: ERROR ungranted join
+NET: refused p in_raid
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned a to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned b to instance 2
+NET: instance 1 re-linked
+NET: instance 2 re-linked
+NET: ERROR ungranted join
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned x to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned y to instance 2
+NET: assigned p to instance 1
+NET: instance 2 re-linked
+NET: ERROR ungranted join
+NET: returned p to instance 2
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned x to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned p to instance 1
+NET: refused p busy
+NET: assigned q to instance 1
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned x to instance 1
+NET: assigned p to instance 1
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned p to instance 1
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned p to instance 1
+NET: refused p in_raid
+NET: instance 1 re-linked
+NET: refused p in_raid
+NET: refused p in_raid
+NET: instance 1 exited code 0
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned p to instance 1
+NET: instance 1 re-linked
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned p to instance 1
+NET: instance 1 re-linked
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned p to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned a to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned b to instance 2
+NET: instance 1 re-linked
+NET: instance 2 re-linked
+NET: ERROR ungranted join
+NET: ERROR ungranted join
+NET: refused q busy
+NET: refused p in_raid
+NET: instance 2 dropped
+NET: instance 3 launched pid 101 port 24602 pool derelict_a
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned a to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 2 linked
+NET: assigned b to instance 2
+NET: refused z busy
+NET: instance 1 re-linked
+NET: returned h to instance 1
+NET: refused z busy
+NET: instance 2 re-linked
+NET: refused s try_again
+NET: refused o try_again
+NET: refused r in_raid
+NET: refused s try_again
+NET: returned h to instance 1
+NET: refused h in_raid
+NET: instance 3 launched pid 101 port 24603 pool derelict_a
+NET: instance 3 linked
+NET: instance 1 dropped
+NET: instance 2 dropped
+NET: instance 3 dropped
+NET: instance 4 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: registry unreadable; waiting 70 s
+NET: refused p busy
+NET: refused p busy
+NET: instance 8 launched pid 101 port 24601 pool derelict_a
+NET: registry unreadable; waiting 70 s
+NET: refused p busy
+NET: refused p busy
+NET: instance 8 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned a to instance 1
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned a to instance 1
+NET: assigned b to instance 1
+NET: instance 2 launched pid 102 port 24602 pool derelict_a
+NET: instance 1 launched pid 101 port 24601 pool derelict_a
+NET: instance 1 linked
+NET: assigned a to instance 1
+NET: refused b busy
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+real child exit code 0
+director tests: 241 checks, 0 failed
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+     at: cleanup (core/object/object.cpp:2641)
+ERROR: 3 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:810)
+exit 0
+$ godot --headless --path . -s tests/test_raid_instances.gd
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+raid instances tests: 17 checks, 0 failed
+exit 0
