@@ -26,6 +26,8 @@ extends Node2D
 ## only; an extracted avatar leaves the world. A peer that disconnects mid-raid leaves its avatar standing in the raid
 ## (Q23), where the same player id can take it back within RECONNECT_WINDOW_SEC (#363). When every run has ended,
 ## raid_finished; a real server then disconnects its peers and exits.
+## A server the raid director runs (#800, --director-link) has a NetInstance (`instance`) that changes admission, settled
+## peers, saves and the raid's end (design.md "Director-mode admission"); an unlinked server is as above.
 ##
 ## Started by Boot from the launch flags (NetLaunch), or by a test that sets `config` and `standalone = false`.
 
@@ -94,6 +96,8 @@ const DOOR_MATCH_PX := 0.5
 signal level_ready
 ## Server (#268): every run has ended and every result was settled (one raid per process).
 signal raid_finished
+## Server (#800): the director link was lost for good; nothing is saved any more (the orphan end, exit code 3).
+signal orphaned
 
 ## NetLaunch.parse() result; read from the command line in _ready when empty.
 var config := {}
@@ -172,6 +176,8 @@ var hello_version := PROTOCOL_VERSION
 var _unaccepted := {}
 ## Server: peers refused (bad or mismatched hello, no hello in time, or a login that failed).
 var refused := 0
+## Server (#800): the director link's side of this raid; null on an unlinked server.
+var instance: NetInstance
 ## Server: every player's profile, keyed by player id (#155).
 var profiles := ProfileStore.new()
 ## Server: checks Steam tickets (#156). Null = SteamWebValidator.from_env at start_server; tests set a stub first.
@@ -327,7 +333,13 @@ func start_server(bind: String, port: int, seed_value: int) -> Error:
 	_mp().peer_packet.connect(_on_peer_packet)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	print("NET: server listening on %s:%d seed %d" % [bind, port, level.layout_seed])
-	if OS.is_debug_build():
+	if int(config.get("director_link", 0)) > 0: # #800: the director alone decides when this instance ends (L12)
+		instance = NetInstance.new(self, port, config)
+		profiles.save_gate = instance.may_save
+		rules.keep_open = true
+		if OS.is_debug_build() and float(config.get("reconnect_window", 0.0)) > 0.0:
+			_reconnect_window = float(config.reconnect_window)
+	elif OS.is_debug_build():
 		_empty_left = float(config.get("exit_when_empty", 0.0))
 		_idle_limit = float(config.get("idle_exit", 0.0))
 		_idle_left = _idle_limit
@@ -621,6 +633,9 @@ func _on_peer_packet(id: int, bytes: PackedByteArray) -> void:
 		if raid_over or (rules != null and rules.time_left <= 0.0): # #485: after the end this is a late join, not a settled run
 			_refuse_peer(id, "the raid is over", "raid_over")
 			return
+		if instance != null and instance.refuses_reattach():
+			_refuse_peer(id, "the director link is gone for good", "no_seat")
+			return
 		if not _reattachable(held):
 			_refuse_peer(id, "player already had a run in this raid", "played")
 			return
@@ -638,6 +653,11 @@ func _on_peer_packet(id: int, bytes: PackedByteArray) -> void:
 	if server.peers.has(id): # #363: ENet reissued a held avatar's id to a new peer; a retry gets another one
 		_refuse_peer(id, "transport id is a held avatar's id", "in_use")
 		return
+	if instance != null: # #800: after every other check and before the profile opens (a refusal touches no file)
+		var no := instance.refusal(player_id)
+		if not no.is_empty():
+			_refuse_peer(id, "no seat" if no == "no_seat" else "the raid is full", no)
+			return
 	print("NET: login accepted for peer %d (%s)" % [id, "debug" if int(hello[1]) == NetAuth.KIND_DEV else "steam"])
 	var opened := profiles.open(player_id, true)
 	if opened != null:
@@ -656,6 +676,8 @@ func _on_peer_packet(id: int, bytes: PackedByteArray) -> void:
 	p.player_id = player_id
 	p.as_joined = as_joined
 	_had_run[player_id] = true
+	if instance != null:
+		instance.joined(player_id)
 	if lent: # #268, the owner's loaner rule: the kit placed into an empty loadout is lent, and an extract takes it back
 		for s in opened.loadout.items():
 			p.loaner[s.uid] = true
@@ -703,6 +725,8 @@ func _address_of(id: int) -> String:
 ## #363 (P3, P6): a held (disconnected) avatar may be taken back: still in the raid, not dead, extracted or settled, and
 ## inside the reconnect window (RECONNECT_WINDOW_SEC unless widened; server ticks, inclusive) of its drop.
 func _reattachable(p: NetServer.Peer) -> bool:
+	if instance != null and instance.was_kicked(p.id):
+		return false
 	if not p.disconnected or not p.in_raid or p.kia or p.extracted or p.run == null or p.run.is_over():
 		return false
 	return server.tick - p.disconnected_tick <= int(_reconnect_window * Engine.physics_ticks_per_second)
@@ -723,6 +747,8 @@ func _reattach(p: NetServer.Peer, net: int) -> void:
 	_send_blackout_state(p.id)
 	_send_beacon_state(p.id)
 	push_profile(p.id)
+	if instance != null:
+		instance.peer_reattached(p)
 
 
 ## An accepted peer's intent. A raid intent (#267, NetIntent.RAID_MAGIC) is queued for the next server tick
@@ -743,6 +769,8 @@ func push_profile(id: int) -> void:
 	var p: NetServer.Peer = server.peers.get(id)
 	if p == null or p.profile == null or not p.remote:
 		return
+	if instance != null and not p.in_raid and p.profile.dirty:
+		return # #800: a result or choice that is not saved yet is not shown
 	_send(id, &"profile", p.profile.to_dict())
 
 
@@ -892,15 +920,38 @@ func _on_peer_disconnected(id: int) -> void:
 		gone.held = gone.held.neutral()
 		gone.empty_streak = NetServer.HELD_DECAY_TICKS
 		print("NET: peer %d left mid-raid; its avatar stays in the raid" % id)
+		if instance != null:
+			instance.peer_held(gone)
 		return
-	if gone.profile != null:
-		profiles.close(gone.player_id)
-	_state_n.erase(entity)
-	_state_zone.erase(entity)
-	var avatar := server.remove_peer(entity)
+	if instance != null and instance.holds(gone): # #800: its profile stays open until it is saved
+		gone.disconnected = true
+		gone.remote = false
+		gone.net_id = 0
+		return
+	_close_peer(gone)
+
+
+## The peer goes: its profile closes and its avatar leaves.
+func _close_peer(p: NetServer.Peer) -> void:
+	if p.profile != null:
+		profiles.close(p.player_id)
+	_state_n.erase(p.id)
+	_state_zone.erase(p.id)
+	var avatar := server.remove_peer(p.id)
 	if avatar != null:
 		_out_of_world.erase(avatar)
 		avatar.queue_free()
+	if instance != null and p.profile != null:
+		instance.peer_closed(p.id, p.player_id)
+
+
+## #800: disconnect a connected peer (a settled one, or a kick). SceneMultiplayer emits no peer_disconnected for a
+## server's own disconnect, so the server's handling runs here.
+func drop_peer(p: NetServer.Peer) -> void:
+	var net := p.net_id
+	if net in multiplayer.get_peers():
+		_mp().disconnect_peer(net)
+	_on_peer_disconnected(net)
 
 
 func is_server() -> bool:
@@ -1031,6 +1082,7 @@ func void_raid() -> void:
 			back.path = p.profile.path
 			back.volatile = p.profile.volatile
 			back.raid_in_progress = false
+			back.save_gate = p.profile.save_gate # #800: a director-mode server writes only while its gate is open
 		if back == null or not back.save():
 			push_warning("NET: could not restore the profile of %s" % p.player_id)
 		p.profile.read_only = true
@@ -1529,6 +1581,8 @@ func _net_event(ev: Variant) -> void:
 # --- tick ---------------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
+	if instance != null:
+		instance.tick() # before anything can save: the link, its gate and its messages
 	if voided:
 		return
 	if server != null:
@@ -1540,7 +1594,10 @@ func _physics_process(delta: float) -> void:
 				if p.remote and not p.extracted:
 					_send(id, &"snapshot", server.snapshot_for(id))
 					_send_raid_state(p)
-		_save_pouches() # before _tick_rules: an extract must not bank an item its giver's file still holds
+		if instance == null:
+			_save_pouches() # before _tick_rules: an extract must not bank an item its giver's file still holds
+		else:
+			instance.save_deferred() # the same pass, then whatever a shut gate deferred
 		_tick_rules(delta)
 	elif client != null:
 		_autopilot()
@@ -1571,25 +1628,39 @@ func _send_raid_state(p: NetServer.Peer) -> void:
 ## Server (#806): save each raider's profile when what a death would leave in its pouch has changed, so a server crash
 ## cannot bring back a stack that has left the pouch (and may since have been banked by another player). The files that
 ## lost units are written first: a crash between two writes must lose a stack, not copy it. Every other mid-raid field
-## in that file is wiped by Profile.resolve_abandoned_raid. A failed save is tried again next tick.
-func _save_pouches() -> void:
+## in that file is wiped by Profile.resolve_abandoned_raid. A failed save is tried again next tick. False when one
+## failed. #800: an in-raid profile with a refused save is written here (never a plain save), and a run whose result is
+## waiting for the gate writes the in-raid record taken before it was applied.
+func _save_pouches() -> bool:
 	var changed := []
 	for p: NetServer.Peer in server.peers.values():
-		if p.profile == null or not p.in_raid:
+		if p.profile == null:
 			continue
-		var rows := _death_pouch_rows(p)
+		var file := p.profile
+		var rows := []
+		if p.in_raid:
+			rows = _death_pouch_rows(p)
+		else:
+			var record := instance.loss_record(p.id) if instance != null else []
+			if record.is_empty():
+				continue
+			file = record[0]
+			rows = record[1]
 		var key := _pouch_key(rows)
-		if key != p.saved_pouch:
+		if key != p.saved_pouch or (instance != null and p.in_raid and file.dirty):
 			var units := _pouch_units(rows)
-			changed.append([units - p.saved_units, p, rows, key, units])
+			changed.append([units - p.saved_units, p, rows, key, units, file])
 	changed.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var ok := true
 	for c: Array in changed:
 		var p: NetServer.Peer = c[1]
-		if p.profile.save(c[2]):
+		if (c[5] as Profile).save(c[2]):
 			p.saved_pouch = c[3]
 			p.saved_units = c[4]
 		else:
+			ok = false
 			push_warning("NET: pouch save failed for %s; retrying" % p.player_id)
+	return ok
 
 
 ## Server (#806): the pouch a death right now would keep, as save rows: its stacks and one the hand took from it, put
@@ -1696,6 +1767,7 @@ func _settle(r: RaidRun) -> void:
 		return # its peer was removed before its run ended (a test calling resolve_raid, then disconnecting)
 	var xp := r.kill_xp
 	_close_session(p)
+	var record := instance.before_result(p) if instance != null else [] # #800: before the strip and the result
 	if r.outcome == Raid.Outcome.EXTRACTED:
 		_strip_loaner(p)
 		var carried: Array[ItemStack] = []
@@ -1716,18 +1788,14 @@ func _settle(r: RaidRun) -> void:
 		r.stats.levels_gained = r.levels_gained
 	if result_sink != null:
 		result_sink.receive(p.player_id, r.stats)
-	_send(p.id, &"result", NetEvent.result(server.tick, r.stats))
+	if instance == null:
+		_send(p.id, &"result", NetEvent.result(server.tick, r.stats))
 	if r.outcome == Raid.Outcome.EXTRACTED:
 		_leave_world(p)
-	if p.disconnected:
-		if p.profile != null:
-			profiles.close(p.player_id)
-		_state_n.erase(p.id)
-		_state_zone.erase(p.id)
-		var av := server.remove_peer(p.id)
-		if av != null:
-			_out_of_world.erase(av)
-			av.queue_free()
+	if instance != null:
+		instance.settle(p, r.stats, record) # #800: RESULT only once the profile is saved
+	elif p.disconnected:
+		_close_peer(p)
 
 
 ## Server (#268 F2, T3): a run ended, so the peer's raid session ends with it: the hand's stack goes back (its grid, the
@@ -1822,6 +1890,9 @@ func _leave_world(p: NetServer.Peer) -> void:
 func _check_raid_over() -> void:
 	if raid_over or rules == null:
 		return
+	if instance != null: # #800 (L12): an open instance
+		instance.check_end()
+		return
 	if not (rules.is_finished() or (rules.time_left <= 0.0 and rules.runs.is_empty())):
 		return
 	raid_over = true
@@ -1834,7 +1905,7 @@ func _check_raid_over() -> void:
 func _end_process() -> void:
 	if voided:
 		return
-	var restart := OS.is_debug_build() and bool(config.get("restart_when_done", false))
+	var restart := instance == null and OS.is_debug_build() and bool(config.get("restart_when_done", false))
 	if server.links.is_empty() and not _had_run.is_empty():
 		restart = false # everyone who played has gone: nobody is waiting for another raid, so the machine stops
 	_disconnect_and_quit(RESTART_EXIT if restart else 0)
@@ -1941,6 +2012,8 @@ func _quit(code: int) -> void:
 
 
 func _exit_tree() -> void:
+	if instance != null:
+		instance.close()
 	# #772: a client that never got through stops the server it started, and only that one. Once connected, the server
 	# exits on its own when nobody is left (--net-exit-when-empty), so another window in it keeps playing.
 	if config.get("dev_server", false) and not connected and DevServer.pid != _dev_pid_before:
