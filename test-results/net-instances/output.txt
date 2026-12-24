@@ -1,0 +1,192 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: director listening on 127.0.0.1:27709
+PASS: the director started (port 27709)
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+NET: instance 1 launched pid 19965 port 36096 pool derelict_a
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+ERROR: Couldn't open directory at path "user://server_profiles".
+   at: get_files_at (core/io/dir_access.cpp:572)
+   GDScript backtrace (most recent call first):
+       [0] known_last_rooms (res://scripts/net/profile_store.gd:83)
+       [1] start_server (res://scripts/net/net_raid.gd:322)
+       [2] _ready (res://scripts/net/net_raid.gd:267)
+NET: server listening on 127.0.0.1:36096 seed 853151579
+PASS: instance 1 is listening
+NET: instance 1 linked
+NET: director link up
+NET: assigned dev_t_a to instance 1
+NET: login accepted for peer 945546258 (debug)
+NET: player dev_t_a joined
+NET: joined as peer 945546258 seed 853151579
+PASS: A joined instance 1
+PASS: instance 1 serves on its game port
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+NET: assigned dev_t_b to instance 1
+NET: login accepted for peer 971267192 (debug)
+NET: player dev_t_b joined
+PASS: B joined instance 1
+NET: joined as peer 971267192 seed 853151579
+NET: peer 971267192 left mid-raid; its avatar stays in the raid
+PASS: instance 1 saw B leave mid-raid
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+NET: returned dev_t_b to instance 1
+PASS: the director returned B to instance 1
+NET: peer 34798840 reattached to its avatar
+NET: joined as peer 971267192 seed 853151579
+PASS: instance 1 reattached B to its avatar
+NET: peer 34798840 left mid-raid; its avatar stays in the raid
+PASS: instance 1 is still running when C docks
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+NET: instance 2 launched pid 20306 port 36097 pool derelict_a
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: server listening on 127.0.0.1:36097 seed 379415661
+NET: instance 2 linked
+NET: director link up
+NET: assigned dev_t_c to instance 2
+NET: login accepted for peer 173693434 (debug)
+NET: player dev_t_c joined
+PASS: C was assigned to a new instance 2
+PASS: C joined instance 2
+NET: joined as peer 173693434 seed 379415661
+NET: raid result KILLED IN ACTION, extract -, 3 item lines (110 cr), 0 XP, 0 kills
+NET: raid result MISSING IN ACTION, extract -, 3 item lines (110 cr), 0 XP, 0 kills
+NET: my result MISSING IN ACTION, extract -, killer -
+NET: raid finished (2 runs)
+NET: disconnected
+NET: instance 1 exited code 0
+NET: raid result MISSING IN ACTION, extract -, 3 item lines (110 cr), 0 XP, 0 kills
+NET: my result MISSING IN ACTION, extract -, killer -
+NET: raid finished (1 runs)
+NET: disconnected
+NET: instance 2 exited code 0
+PASS: both instances exited with code 0 (director log)
+PASS: director log: NET: assigned dev_t_a to instance 1
+PASS: director log: NET: assigned dev_t_b to instance 1
+PASS: director log: NET: assigned dev_t_c to instance 2
+PASS: exactly three assignments
+PASS: exactly one return
+PASS: exactly two instances launched
+PASS: exactly two exits, both code 0
+PASS: the director refused nothing and logged no error
+PASS: instance 1 admitted A and B once each
+PASS: B left instance 1 mid-raid both times
+PASS: one reattach
+PASS: instance 1 logged raid finished
+PASS: instance 2 logged raid finished
+PASS: instance 1 is gone: its game port 36096 binds
+PASS: instance 2 is gone: its game port 36097 binds
+PASS: every director and client the test started has exited
+PASS: the director wrote its link secret, to check the logs against
+PASS: log director.log exists
+PASS: director.log does not carry the link secret
+---- director.log ----
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: director listening on 127.0.0.1:27709
+NET: instance 1 launched pid 19965 port 36096 pool derelict_a
+NET: instance 1 linked
+NET: assigned dev_t_a to instance 1
+NET: assigned dev_t_b to instance 1
+NET: returned dev_t_b to instance 1
+NET: instance 2 launched pid 20306 port 36097 pool derelict_a
+NET: instance 2 linked
+NET: assigned dev_t_c to instance 2
+NET: instance 1 exited code 0
+NET: instance 2 exited code 0
+---- end director.log ----
+PASS: director.log has no script or parse errors
+PASS: log client_a.log exists
+PASS: client_a.log does not carry the link secret
+---- client_a.log ----
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+NET: joined as peer 945546258 seed 853151579
+NET: my result MISSING IN ACTION, extract -, killer -
+NET: disconnected
+---- end client_a.log ----
+PASS: client_a.log has no script or parse errors
+PASS: log client_b.log exists
+PASS: client_b.log does not carry the link secret
+---- client_b.log ----
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+NET: joined as peer 971267192 seed 853151579
+---- end client_b.log ----
+PASS: client_b.log has no script or parse errors
+PASS: log client_b2.log exists
+PASS: client_b2.log does not carry the link secret
+---- client_b2.log ----
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+NET: joined as peer 971267192 seed 853151579
+---- end client_b2.log ----
+PASS: client_b2.log has no script or parse errors
+PASS: log client_c.log exists
+PASS: client_c.log does not carry the link secret
+---- client_c.log ----
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+NET: joined as peer 173693434 seed 379415661
+NET: my result MISSING IN ACTION, extract -, killer -
+NET: disconnected
+---- end client_c.log ----
+PASS: client_c.log has no script or parse errors
+PASS: log instance_1.log exists
+PASS: instance_1.log does not carry the link secret
+---- instance_1.log ----
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+ERROR: Couldn't open directory at path "user://server_profiles".
+   at: get_files_at (core/io/dir_access.cpp:572)
+   GDScript backtrace (most recent call first):
+       [0] known_last_rooms (res://scripts/net/profile_store.gd:83)
+       [1] start_server (res://scripts/net/net_raid.gd:322)
+       [2] _ready (res://scripts/net/net_raid.gd:267)
+NET: server listening on 127.0.0.1:36096 seed 853151579
+NET: director link up
+NET: login accepted for peer 945546258 (debug)
+NET: player dev_t_a joined
+NET: login accepted for peer 971267192 (debug)
+NET: player dev_t_b joined
+NET: peer 971267192 left mid-raid; its avatar stays in the raid
+NET: peer 34798840 reattached to its avatar
+NET: peer 34798840 left mid-raid; its avatar stays in the raid
+NET: raid result KILLED IN ACTION, extract -, 3 item lines (110 cr), 0 XP, 0 kills
+NET: raid result MISSING IN ACTION, extract -, 3 item lines (110 cr), 0 XP, 0 kills
+NET: raid finished (2 runs)
+---- end instance_1.log ----
+PASS: instance_1.log has no script or parse errors
+PASS: log instance_2.log exists
+PASS: instance_2.log does not carry the link secret
+---- instance_2.log ----
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: server listening on 127.0.0.1:36097 seed 379415661
+NET: director link up
+NET: login accepted for peer 173693434 (debug)
+NET: player dev_t_c joined
+NET: raid result MISSING IN ACTION, extract -, 3 item lines (110 cr), 0 XP, 0 kills
+NET: raid finished (1 runs)
+---- end instance_2.log ----
+PASS: instance_2.log has no script or parse errors
+net instances process tests: 50 checks, 0 failed
+
+$ bash tests/flake_hunt.sh net_instances_processes 10 1
+net_instances_processes: 0/10 failed
+
+$ ps aux | grep -E "instance-id|--director " (after the single runs): no process left

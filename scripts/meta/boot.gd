@@ -114,6 +114,10 @@ func _run_director(config: Dictionary) -> void:
 	if error != "":
 		print("NET: the director cannot start: %s" % error)
 		get_tree().quit(1)
+		return
+	# Debug only (NetLaunch.DEBUG_FLAGS): a director a killed test left behind ends by itself (#803).
+	if config.quit_after > 0.0:
+		get_tree().create_timer(config.quit_after, true, false, true).timeout.connect(get_tree().quit)
 
 
 func _go(existed: bool) -> void:
