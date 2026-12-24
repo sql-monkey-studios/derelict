@@ -131,7 +131,7 @@ func _initialize() -> void:
 	physics_frame.connect(_step_clients)
 	for scenario: Callable in [test_flags, test_pools, test_forged, test_front_door_limits, test_login_checks,
 			test_abuse_limits, test_start_and_args, test_frame_order, test_cancel, test_space_dock, test_net_dock, test_join_path,
-			test_failures, test_summary_lost, test_screen_replies, test_frozen_client, test_prompt_and_recording]:
+			test_failures, test_summary_lost, test_screen_replies, test_frozen_client, test_silent_rejects, test_prompt_and_recording]:
 		var at := Time.get_ticks_msec()
 		await scenario.call()
 		_teardown()
@@ -1112,6 +1112,31 @@ func test_frozen_client() -> void:
 	_askers.append(a)
 	await H.wait(func() -> bool: return a.result != "", "the frozen client's answer", 3.0)
 	check(a.result == "assigned", "L3 a client frozen for 8 s still gets its answer (%s)" % a.result)
+
+
+# --- limits: a rejected connection that never says goodbye --------------------------
+
+func test_silent_rejects() -> void:
+	print("-- rejected connections that go silent")
+	var d := _director()
+	d.request_timeout = 60.0 # the accepted ones stay
+	var held: Array[Raw] = []
+	for i in 20:
+		held.append(Raw.new(d.port))
+	await H.wait(func() -> bool:
+		for r in held:
+			if not r.connected():
+				r.poll()
+		return held.all(func(r: Raw) -> bool: return r.connected()), "20 connections from one address", 5.0)
+	for r in held:
+		r.peer.host.flush() # their last word: from here nothing reads or answers
+	var used := func() -> int:
+		return d._peer.host.get_peers().filter(func(p: ENetPacketPeer) -> bool:
+			return p.get_state() != ENetPacketPeer.STATE_DISCONNECTED).size()
+	await H.wait(func() -> bool: return used.call() == 20, "the server to have all 20", 3.0)
+	await H.wait(func() -> bool: return used.call() <= d.max_per_address, "the rejected ones' places", 8.0)
+	check(d._conns.size() == 8 and used.call() == 8,
+			"limits: a rejected connection that goes silent frees its place within 8 s (%d of 20 left)" % used.call())
 
 
 # --- the screen's prompt, and what counts as a player's game ------------------------

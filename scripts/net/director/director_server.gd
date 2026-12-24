@@ -17,6 +17,9 @@ const REPLY_GRACE_SEC := 12.0
 ## ENet's patience with a front-door connection, as long for the same reason; a client that vanished then frees its place.
 const PEER_TIMEOUT_MIN_MSEC := 12000
 const PEER_TIMEOUT_MAX_MSEC := 15000
+## The same for one over MAX_PER_ADDRESS; its relay place goes after 1 s too.
+const REJECTED_TIMEOUT_MIN_MSEC := 500
+const REJECTED_TIMEOUT_MAX_MSEC := 1000
 ## Connections at once from one remote address; one more is dropped.
 const MAX_PER_ADDRESS := 8
 ## Steam checks cost Web API quota: at most this many in flight, and this many per address in CHECK_WINDOW_SEC.
@@ -209,6 +212,8 @@ func _on_connected(id: int) -> void:
 		same += int(other.address == address)
 	if same >= max_per_address: # never a Conn: the client sees a lost connection
 		SmallPackets.release(_peer, relay_port)
+		# One that never answers the goodbye must not keep its place for the long timeout: it could take all of them.
+		peer.set_timeout(0, REJECTED_TIMEOUT_MIN_MSEC, REJECTED_TIMEOUT_MAX_MSEC)
 		_peer.disconnect_peer(id)
 		return
 	var c := Conn.new()
