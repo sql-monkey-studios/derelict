@@ -76,7 +76,7 @@ func test_units() -> void:
 		refused = refused and not NetDoors.valid_entry(b)
 	check(refused, "malformed door entries are refused (%d shapes)" % bad.size())
 	var move := [Vector2.ZERO, Vector2.ZERO, true, false, 0.0, false, 0.0, 0.0, 0.0, false, 0.0, false, 0.0]
-	var snap := [10, 1, move, [], [100.0, 12, false, 0.0, 0, true, 1.0, 0.0], [], [], [], [e]]
+	var snap := [10, 1, move, [], [100.0, 12, false, 0.0, 0, true, 1.0, 0.0, false], [], [], [], [e]]
 	check(NetClient.valid_snapshot(snap) and NetClient.valid_snapshot(snap.slice(0, 8))
 		and not NetClient.valid_snapshot(snap.slice(0, 8) + [[[12, 9, Vector2.ZERO]]]),
 		"the protocol-9 snapshot carries door entries (index 8), each checked; the 8-field form is still read")

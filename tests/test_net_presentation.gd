@@ -82,12 +82,12 @@ func _press(r: NetRaid, bit: int) -> void:
 func test_units() -> void:
 	print("-- units")
 	check(NetRaid.PROTOCOL_VERSION >= 13, "protocol 13 or later (the flashlight bit; %d)" % NetRaid.PROTOCOL_VERSION)
-	check(Player.PUPPET_FIELDS == 9 and Player.COMBAT_STATE_FIELDS == 8, "a puppet entry has 9 fields and the combat own-state 8")
+	check(Player.PUPPET_FIELDS == 9 and Player.COMBAT_STATE_FIELDS == 9, "a puppet entry has 9 fields and the combat own-state 9")
 	var p := (preload("res://scenes/player.tscn").instantiate() as Player)
 	p.flashlight_on = false
 	var e := p.puppet_entry(7)
 	var c := p.combat_state()
-	check(e.size() == 9 and e[8] == false and c.size() == 8 and c[5] == false, "the puppet entry ends in the avatar's flashlight state, the own-state carries it sixth (off)")
+	check(e.size() == 9 and e[8] == false and c.size() == 9 and c[5] == false, "the puppet entry ends in the avatar's flashlight state, the own-state carries it sixth (off)")
 	p.flashlight_on = true
 	check(p.puppet_entry(7)[8] == true and p.combat_state()[5] == true, "and carry it when on")
 	var good_move := [Vector2.ZERO, Vector2.ZERO, true, false, 0.0, false, 0.0, 0.0, 0.0, false, 0.0, true, 0.25]
