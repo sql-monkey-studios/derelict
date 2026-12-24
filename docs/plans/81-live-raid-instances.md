@@ -246,7 +246,7 @@ distinct from `NetRaid.standalone`, which means "a real process, not the in-proc
     (`window_left`: seconds left of its `RECONNECT_WINDOW_SEC`; the director counts them down on its own clock) and
     `reattached {player_id}` when it comes back. A request for the **same derelict** by an id whose lock is a held run
     on a linked instance, with window left, is answered `assigned` with that instance's host and port: no seat, no new
-    lock, no room check (its connection slot is kept, L3). Any other request by that id is refused `in_raid` ("You are
+    lock, no room check (its player's place is kept, L3). Any other request by that id is refused `in_raid` ("You are
     still in another raid. Dock at that derelict to go back in, or wait for it to end."): another derelict, a passed
     window, a lost link, or a drop the instance has not noticed yet (a crashed client, until ENet times out). So a
     player whose window has passed can start no online raid until that avatar is killed or its raid's clock ends; Q23
@@ -654,7 +654,7 @@ C5 and is outside #81 (§11).
     whose clock runs out meanwhile does not finish until `released`.
   - C2.1c Reconnect (X7): a seated player drops mid-raid: the director gets `held` with a `window_left` of about 120 s;
     the same login returns with no seat and gets the same avatar (`reattached`); it also works during a link loss, and
-    is refused once the save gate is latched; while it is held, L3's `held` keeps its connection slot, so a full
+    is refused once the save gate is latched; while it is held, L3's `held` keeps its player's place, so a full
     instance still lets it in. After the window the hello is refused `played` and the run still counts as live.
     `test_net_reconnect.gd` passes unchanged.
   - C2.2 A hello with no seat, with another player's seat, or after the seat expired is refused `no_seat` and spawns

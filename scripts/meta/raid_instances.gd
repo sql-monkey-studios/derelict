@@ -4,7 +4,7 @@ extends RefCounted
 ## UI. Server code only; a client must never decide who joins an instance.
 ##
 ## An instance is a Dictionary: players (int: live runs plus seats), seconds_left (float) and, optionally, peers (int:
-## the connection slots in use, connected + held + max(waiting, seats)). Callers list instances oldest first.
+## the players' places in use, connected + held + max(waiting, seats)). Callers list instances oldest first.
 
 ## Players one instance holds (D16).
 const CAPACITY := 8
