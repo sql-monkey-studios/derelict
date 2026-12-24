@@ -52,15 +52,15 @@ static func command(port: int) -> PackedStringArray:
 	return args
 
 
-## True when an ENet server answers on 127.0.0.1:`port` within `wait` seconds. Not a UDP bind test: Windows lets that bind
+## True when an ENet server answers on `host`:`port` (default 127.0.0.1) within `wait` seconds. Not a UDP bind test: Windows lets that bind
 ## succeed while a server is bound to `*`. The probe connects with data 0, which a Godot server resets without making a
 ## peer of it.
-static func answers(tree: SceneTree, port: int, wait := PROBE_SEC) -> bool:
+static func answers(tree: SceneTree, port: int, wait := PROBE_SEC, host := HOST) -> bool:
 	var probe := ENetConnection.new()
 	if probe.create_host(1) != OK:
 		return false
 	var found := false
-	if probe.connect_to_host(HOST, port) != null:
+	if probe.connect_to_host(host, port) != null:
 		var until := Time.get_ticks_msec() + int(wait * 1000.0)
 		while not found:
 			# Read before looking at the clock: one long frame must not hide a reply already waiting.
