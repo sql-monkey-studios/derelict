@@ -1637,6 +1637,9 @@ management** (deciding what each peer may know).
     share of a peer's unreliable packets at the sender, so a burst of reliable events (a firefight) could starve the
     peer's snapshots. Snapshots are already small and budgeted (R4 in the #36 plan: at most 1200 bytes; see "Server
     mobs"), so nothing needs throttling. (#266)
+  - A silent peer is not dropped before 15 s, and a gone one is dropped by 30 s: both ends set ENet's peer timeout
+    (`NetRaid.PEER_TIMEOUT_*`), because ENet's default gives up from 5 s and a client whose render froze that long lost
+    its connection. `tests/test_net_stall.gd` stalls each end for 11 s. (#819)
   - No UDP packet carries more than 500 bytes (#818): the hosted server's network stopped delivering packets of 520
     bytes and up while 512 still arrived. ENet joins messages into packets of up to about 1400 bytes and Godot has no
     setting for it, so `SmallPackets` (`scripts/net/small_packets.gd`) sits between ENet and the network on both ends: a

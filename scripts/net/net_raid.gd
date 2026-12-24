@@ -53,6 +53,13 @@ const RECONNECT_WINDOW_SEC := 120.0
 ## kept when _unthrottle sets the deceleration to 0.
 const THROTTLE_INTERVAL_MS := 5000
 const THROTTLE_ACCELERATION := 2
+## #819: how long ENet waits for a silent peer before it drops it, set on both ends (ENet's default starts giving up at
+## 5 s, and a client's render can freeze for longer). A peer silent for less than the minimum stays. ENet looks only when
+## a resend is due, each wait twice the last, so on a settled connection a peer that is really gone goes between the two.
+## The maximum stays at or under 30 s: SmallPackets.LINK_IDLE_MSEC relies on that. The limit (0) is ENet's own.
+const PEER_TIMEOUT_LIMIT := 0
+const PEER_TIMEOUT_MIN_MSEC := 15000
+const PEER_TIMEOUT_MAX_MSEC := 30000
 ## A client that has not joined (connected and received raid_info) within this fails.
 const CONNECT_TIMEOUT_SEC := 10.0
 ## A peer whose Steam ticket is still being validated after this long is refused (the validator itself gives up at 8 s).
@@ -488,6 +495,7 @@ func _on_peer_connected(id: int) -> void:
 	if not is_server():
 		return
 	_unthrottle(id)
+	_set_timeout(id)
 	_unaccepted[id] = 0.0 # no avatar and no raid_info until the peer's hello checks out
 
 
@@ -500,6 +508,14 @@ func _unthrottle(id: int) -> void:
 	var pp := enp.get_peer(id) if enp != null else null
 	if pp != null:
 		pp.throttle_configure(THROTTLE_INTERVAL_MS, THROTTLE_ACCELERATION, 0)
+
+
+## #819: this end's patience with peer `id` (the server: each client; a client: the server, id 1). PEER_TIMEOUT_*.
+func _set_timeout(id: int) -> void:
+	var enp := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	var pp := enp.get_peer(id) if enp != null else null
+	if pp != null:
+		pp.set_timeout(PEER_TIMEOUT_LIMIT, PEER_TIMEOUT_MIN_MSEC, PEER_TIMEOUT_MAX_MSEC)
 
 
 ## A custom packet from a peer: the hello (accept the peer, or refuse it before anything spawns), or, once accepted, a
@@ -845,6 +861,7 @@ func start_client(host: String, port: int) -> Error:
 
 func _on_connected_to_server() -> void:
 	connected = true
+	_set_timeout(1)
 	_send_hello()
 
 
