@@ -64,6 +64,10 @@ const EMPTY_EXIT_GRACE_SEC := 1.0
 ## #268: once the raid has finished, a real server waits this long (so every RESULT arrives first), disconnects its
 ## peers, and exits REJECT_GRACE_SEC later.
 const RESULT_GRACE_SEC := 1.0
+## #821: the exit code that tells tools/raidserver/raid.sh to start a fresh raid (--net-restart-when-done).
+const RESTART_EXIT := 75
+## #821: how often the server looks for its --net-stop-file.
+const STOP_POLL_SEC := 1.0
 ## Debug autopilot: start once another avatar has been seen for this many consecutive ticks.
 const AUTOPILOT_WAIT_TICKS := 30
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
@@ -128,6 +132,16 @@ var _peer_seen_ticks := 0
 var _connect_timer := 0.0
 ## Server (#772, debug builds, --net-exit-when-empty): seconds left with nobody connected before it quits; 0 = off.
 var _empty_left := 0.0
+## Server (#821, debug builds, --net-idle-exit): the limit, and the seconds left with no logged-in player; 0 = off.
+var _idle_limit := 0.0
+var _idle_left := 0.0
+## Server (#821, debug builds, --net-stop-file): the file that voids the raid ("" = off).
+var _stop_file := ""
+var _stop_poll := 0.0
+## Server (#821): the raid was voided; nothing steps, settles or saves any more.
+var voided := false
+## The exit code last asked for (-1 = none). A harness server (standalone false) records it and does not quit.
+var requested_exit := -1
 ## Client (#772): a dev join is waiting for its server; the connect timeout has not started.
 var _awaiting_dev_server := false
 ## Client (#772): DevServer.pid before this join looked for a server; a different pid later means this join started it.
@@ -287,6 +301,9 @@ func start_server(bind: String, port: int, seed_value: int) -> Error:
 	print("NET: server listening on %s:%d seed %d" % [bind, port, level.layout_seed])
 	if OS.is_debug_build():
 		_empty_left = float(config.get("exit_when_empty", 0.0))
+		_idle_limit = float(config.get("idle_exit", 0.0))
+		_idle_left = _idle_limit
+		_stop_file = str(config.get("stop_file", ""))
 	return OK
 
 
@@ -508,11 +525,15 @@ func _on_peer_packet(id: int, bytes: PackedByteArray) -> void:
 	if not is_server():
 		return
 	var entity := server.entity_of(id) # #363: a live link's avatar (the entity id may differ from the transport id)
+	if voided:
+		return
 	if entity != 0:
 		_on_intent_packet(entity, bytes)
 		return
 	if not _unaccepted.has(id):
 		return # a peer that is neither waiting nor accepted
+	if voided:
+		return
 	_unaccepted.erase(id)
 	var hello := decode_hello(bytes)
 	if hello.is_empty():
@@ -538,7 +559,7 @@ func _on_peer_packet(id: int, bytes: PackedByteArray) -> void:
 	elif int(hello[1]) == NetAuth.KIND_STEAM:
 		_validating[id] = 0.0
 		var res: Dictionary = await _validate_ticket(credential)
-		if not _validating.has(id):
+		if not _validating.has(id) or voided:
 			return # the peer left while Steam was being asked
 		_validating.erase(id)
 		if not res.ok:
@@ -588,12 +609,14 @@ func _on_peer_packet(id: int, bytes: PackedByteArray) -> void:
 		# smuggler's fee) followed by a server crash cannot bank the raid bag. Every settled result clears the mark.
 		opened.resolve_abandoned_raid()
 		opened.mark_raid_started()
+	var as_joined := opened.to_dict().duplicate(true) if opened != null else {} # #821: before the kit below
 	var lent := opened != null and opened.loadout.items().is_empty()
 	# #267: armed from this server profile before it enters the tree; its loadout is the raid inventory (loot lands here).
 	var avatar := _spawn_avatar(id, Player.NetRole.SERVER, opened)
 	server.add_peer(id, avatar, true, opened)
 	var p: NetServer.Peer = server.peers[id]
 	p.player_id = player_id
+	p.as_joined = as_joined
 	_had_run[player_id] = true
 	if lent: # #268, the owner's loaner rule: the kit placed into an empty loadout is lent, and an extract takes it back
 		for s in opened.loadout.items():
@@ -878,6 +901,8 @@ func _process(delta: float) -> void:
 				_refuse_peer(id, "steam validation timed out", "unavailable")
 		if _empty_left > 0.0:
 			_count_empty(delta)
+		_count_idle(delta)
+		_poll_stop_file(delta)
 		return
 	if mode != NetLaunch.Mode.CLIENT or client != null or _awaiting_dev_server or multiplayer.multiplayer_peer == null:
 		return
@@ -898,6 +923,58 @@ func _count_empty(delta: float) -> void:
 	if _empty_left <= 0.0:
 		print("NET: nobody connected; exiting")
 		_quit(0)
+
+
+## Server (#821): quit after _idle_limit with no logged-in player, from the start and after the last one leaves. It
+## counts accepted players (server.links), so a connection that never logs in does not keep the machine on. A finished
+## or voided raid has its own way out.
+func _count_idle(delta: float) -> void:
+	if _idle_limit <= 0.0 or raid_over or voided:
+		return
+	if not server.links.is_empty():
+		_idle_left = _idle_limit
+		return
+	_idle_left -= delta
+	if _idle_left <= 0.0:
+		_idle_limit = 0.0
+		print("NET: no player logged in; exiting")
+		_quit(0)
+
+
+func _poll_stop_file(delta: float) -> void:
+	if _stop_file.is_empty() or voided:
+		return
+	_stop_poll += delta
+	if _stop_poll < STOP_POLL_SEC:
+		return
+	_stop_poll = 0.0
+	if FileAccess.file_exists(_stop_file):
+		void_raid()
+
+
+## Server (#821): the raid never happened (an update or a time limit stops the machine). Every unsettled player's
+## profile file is written back as it was right after they joined, raid mark cleared (no death, no loot), held avatars
+## included; the cached profile then refuses every later save. Everyone is disconnected and the process quits 0.
+func void_raid() -> void:
+	if voided or server == null:
+		return
+	voided = true
+	_ended_runs.clear()
+	for p: NetServer.Peer in server.peers.values():
+		if p.profile == null or not p.in_raid or p.as_joined.is_empty():
+			continue
+		var back := Profile.from_dict(p.as_joined)
+		if back != null:
+			back.path = p.profile.path
+			back.volatile = p.profile.volatile
+			back.raid_in_progress = false
+		if back == null or not back.save():
+			push_warning("NET: could not restore the profile of %s" % p.player_id)
+		p.profile.read_only = true
+	for p: NetServer.Peer in server.peers.values():
+		p.remote = false # nothing more is sent to anyone
+	print("NET: raid voided; stopping")
+	_disconnect_and_quit(0)
 
 
 ## The login credential for the hello: `--dev-login <name>` (debug builds only) as [KIND_DEV, name bytes], else the Steam
@@ -1341,6 +1418,8 @@ func _net_event(ev: Variant) -> void:
 # --- tick ---------------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
+	if voided:
+		return
 	if server != null:
 		if events != null:
 			events.tick(delta) # before the step, so a surge's crawlers are recorded on the tick they appear
@@ -1639,9 +1718,16 @@ func _check_raid_over() -> void:
 
 
 func _end_process() -> void:
+	if voided:
+		return
+	var restart := OS.is_debug_build() and bool(config.get("restart_when_done", false))
+	_disconnect_and_quit(RESTART_EXIT if restart else 0)
+
+
+func _disconnect_and_quit(code: int) -> void:
 	for id: int in multiplayer.get_peers():
 		_mp().disconnect_peer(id)
-	get_tree().create_timer(REJECT_GRACE_SEC, true, false, true).timeout.connect(_quit.bind(0))
+	get_tree().create_timer(REJECT_GRACE_SEC, true, false, true).timeout.connect(_quit.bind(code))
 
 
 ## Client, debug builds only (#269): play this client with the autopilot (hunt, then the route file at `route_path`, or
@@ -1731,6 +1817,7 @@ func _spawn_avatar(id: int, role: Player.NetRole, profile: Profile = null) -> Pl
 
 
 func _quit(code: int) -> void:
+	requested_exit = code
 	if report != null:
 		report.flush()
 	if standalone:

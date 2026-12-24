@@ -114,6 +114,9 @@ class Peer:
 	var player_id := ""
 	var profile: Profile
 	var raid_inventory: Inventory
+	## #821: the profile as it was right after this join (before the avatar and any loaner kit), which a voided raid
+	## writes back (NetRaid.void_raid). Empty for a test avatar.
+	var as_joined := {}
 	## True from the moment the peer is accepted until a raid result ends the raid (the networked raid is the only state
 	## in this slice). While true every profile intent is rejected: trading is a between-raids action.
 	var in_raid := true
