@@ -1260,6 +1260,7 @@ func _server(rig: Rig, spec: Dictionary, extra := {}, min_left := 480.0) -> NetR
 	_n += 1
 	var s := H.branch("S%d" % _n)
 	s.profiles.dir = NetHarness.PROFILE_DIR
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(NetHarness.PROFILE_DIR))
 	s.spawn_mobs = false
 	s.capture_outbox = true
 	s.test_raid_duration = RAID_SEC

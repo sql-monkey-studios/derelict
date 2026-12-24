@@ -37,7 +37,7 @@ func _init(p_raid: NetRaid, port: int, config: Dictionary) -> void:
 	_id = int(config.instance_id)
 	_pool = str(config.instance_pool)
 	_min_left = float(config.instance_min_left)
-	var orphan := InstanceDirector.new(null, null).orphan_sec
+	var orphan := InstanceDirector.ORPHAN_SEC
 	if OS.is_debug_build() and float(config.get("orphan_sec", 0.0)) > 0.0:
 		orphan = float(config.orphan_sec)
 	link = InstanceLink.new(int(config.director_link), OS.get_environment(DirectorLink.SECRET_ENV), orphan)
@@ -250,6 +250,8 @@ func _end_orphaned() -> void:
 	print("NET: exiting with code 3")
 	raid.orphaned.emit()
 	if raid.standalone:
+		for p: NetServer.Peer in raid.server.peers.values():
+			p.remote = false # disconnected below with no signal: nothing more is sent to anyone
 		raid._disconnect_and_quit(3)
 	else:
 		raid._quit(3)
