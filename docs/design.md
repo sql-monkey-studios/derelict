@@ -798,13 +798,13 @@ slot (`ItemDef.attach_slot`). Every number lives in one table, `Attachments.DEFS
   nothing; raids start only by docking at a derelict, and Undock is the way out. The direct start stays for the guided
   first raid (tutorial pending, including Replay tutorial) and in debug builds (DebugGate.on()).
 - **Title screen (#817)**: starting the game opens `scenes/title_screen.tscn` (`TitleScreen`): the name, a wreck in
-  space drawn in code, and **Play**, **Settings** and **Quit**. Play goes back through `Boot`, which then does the game
+  space drawn in code, and **Play**, **Join online** (#821, "Join online" under Networking), **Settings** and **Quit**. Play goes back through `Boot`, which then does the game
   flow below unchanged, so a new player lands in the guided raid, a tutorial player on the stash screen, everyone else
   on the space map, and an abandoned raid shows its result screen first. Settings is the pause menu's Settings page
   alone (Back, Esc or B close it). One button always has the focus: arrows, d-pad or stick, then Enter or A; the mouse
   works too. The screen touches no profile. Every other boot also opens it ("Back to title" after a failed login,
   Continue after a networked raid). The launch flags `--server` / `--connect` skip it, and so do headless runs (tests
-  turn it on with `Boot.show_title_headless`). No new music and no "Play online" button yet. Tests:
+  turn it on with `Boot.show_title_headless`). No new music. Tests:
   `tests/test_title_screen.gd`; picture: `tests/capture_title_screen.gd`.
 - **Game flow (#40)**: the project main scene is `scenes/boot.tscn` (`Boot`). After the title screen's Play it loads
   the profile; a raid still marked `raid_in_progress` (set and saved when the raid scene starts, cleared in the same
@@ -1881,7 +1881,7 @@ management** (deciding what each peer may know).
   connected within that long of listening, or about 1 s after its last connected peer leaves; a disconnected player's
   held avatar does not count), `--net-token`, `--net-autopilot`, `--net-report`, `--net-raid-duration`,
   and #269's `--net-autopilot-route <file>`, `--net-autopilot-hunt`, `--net-mob-ignore-peers`; the last two take no
-  value) are read only when `OS.is_debug_build()`. A bad net flag (an unusable `--port`, `--seed`, `--bind` or `--connect`) logs
+  value, and #821's `--net-idle-exit <sec>`, `--net-restart-when-done` and `--net-stop-file <path>`, see "Join online") are read only when `OS.is_debug_build()`. A bad net flag (an unusable `--port`, `--seed`, `--bind` or `--connect`) logs
   `NET: bad launch flags: ...` and starts single-player instead, so a release player is never locked out of the game;
   with `--server` it still exits non-zero, so a misconfigured server is loud.
   **Dev launch path (#269).** Debug builds only: the stash screen's "Join dev server" button (beside Undock) and the
@@ -2667,8 +2667,9 @@ server derives the player id; a client never names one.
   against real Steam yet**: the server logic is tested with a stubbed validator and canned Web API replies, and the real
   call waits for the app id (a `needs-human` step on the ticket).
 - **Debug login.** `--dev-login <name>` on a client sends `KIND_DEV`; the server derives `dev_<name>` (name
-  `[A-Za-z0-9_-]{1,28}`, so the id is fixed per name). It works only when **both** the client and the server are debug
-  builds **and** the server was started with `--allow-dev-login`. A release build refuses either flag at launch (`NET: bad
+  `[A-Za-z0-9_-]{1,28}`, so the id is fixed per name). It works only when the server is a debug build started with
+  `--allow-dev-login`, and the client is a debug build or a playtest join (#821: "Join online", a `playtest` config set
+  in-game, never by a command line; one rule, `NetRaid.sends_debug_login`, covers the login and the token). A release build refuses either flag at launch (`NET: bad
   launch flags`, and a release `--server` exits non-zero) and never honours a dev credential even if one arrives; a debug
   server without `--allow-dev-login` refuses a dev login with `dev_disabled` and does not consult Steam. A dev name cannot
   pose as a Steam account: the ids live in different namespaces (`dev_steam_<id>` is not `steam_<id>`). All headless tests
@@ -2679,10 +2680,51 @@ server derives the player id; a client never names one.
   its death, #363) and disconnected 0.3 s later
   so the code arrives first. The client turns the code into a message (`NetAuth.message_for`), logs `NET: login failed:
   ...`, and a windowed client shows the `LoginFailed` screen with that message and a Back to title button (Boot, with the
-  net flags ignored for the rest of the run). A client with neither a dev login nor a Steam ticket reports `no_steam`
+  net flags ignored for the rest of the run). The screen has a title, never a bare "Login failed" (#821: "Could not join"
+  unless the session says otherwise). A client with neither a dev login nor a Steam ticket reports `no_steam`
   without connecting. A headless client just exits non-zero.
 - **Secrets.** No Steam app id, key or ticket is committed or logged. The server logs only `NET: login accepted for peer N
   (steam|debug)`, never the id, ticket or key.
+
+### Join online (#821)
+
+*(decided, tkneeland 2026-12-23)* The game starts in single player; **Join online** puts the player on the hosted
+playtest server, which is on only while somebody plays. One raid at a time today; the button is not tied to a raid and
+stays the way in as docking (#801) and the shared space map (#804) arrive. Plan: `docs/plans/821-join-online.md`.
+
+- **Where.** The title screen, and the Esc menu when not online (stash, space, raid). It is off during a live
+  single-player raid ("Finish your raid to join online": leaving a raid counts as a death). Leaving for online first does
+  what quitting does (the space map saves ship and fuel); after that nothing writes the single-player profile.
+- **The screen** (`PlaytestScreen`, `scripts/meta/playtest_screen.gd`). The first time it asks for a name (the dev-login
+  rule, `[A-Za-z0-9_-]{1,28}`) and the join code, and remembers both in `user://playtest.cfg` (`PlaytestJoin`, never
+  the profile); a refused code asks again. Then "Starting the server...": it POSTs `{"code": ...}` to
+  `https://derelict-raid.fly.dev/join` every 3 s (the right code starts the stopped machine) and, once that says
+  `started`, probes `derelict-raid.fly.dev:24600` over UDP (IPv4) until the server answers, then joins with a `playtest`
+  client config. It gives up after 90 s ("The server will not start. Try again in a minute."). Too many wrong codes (429):
+  "Too many wrong codes. Wait a minute."
+- **Versions.** The gate reports the server's release; when both sides have one and they differ, the screen says so
+  before connecting. The protocol check at the hello stays.
+- **In a playtest session** every failure lands on the failure screen (`LoginFailed`) with a title ("Wrong join code",
+  "Different versions", "Could not join", "Connection lost") and **Join again**; the client never quits, so a checkout
+  that differs from the server (map mismatch, malformed data) is told. A second run while the team is still in: "Your
+  team is still in the raid. Join again when it ends." The result screen offers **Join again** (J / pad X) beside
+  Continue (a connection lost while it is up stays on it); joining again waits 2 s before it probes. A player who
+  disconnected gets the same character back inside the reconnect window (#363). The online Esc menu has **Back to single
+  player**; the avatar stays in the raid.
+- **The server's flags** (debug builds; `tools/raidserver`). `--net-idle-exit <sec>` quits 0 after that long with no
+  logged-in player, from the start and after the last one leaves (a connection that never logs in does not count; the
+  playtest server uses 300). `--net-restart-when-done`: the end of a raid quits 75 instead of 0, and the machine's script
+  starts a fresh one. `--net-stop-file <path>` (looked for once a second): the raid is **voided**: every unsettled
+  player's profile is written back as it was right after they joined (held avatars included), everyone is disconnected
+  and the server quits 0.
+- **Hard limits.** One raid at most 1 hour; the machine at most 4 hours from boot, whatever happens. An update or a limit
+  voids the raid (no death, no loot, nobody loses gear). A crash counts as a death, as does an avatar left behind when
+  the server idles out.
+- **Identity, dev playtest only.** The name is the identity (`dev_<name>`): anyone with the join code can play as any
+  name, and the code and name travel unencrypted over UDP (the gate request is HTTPS). Steam logins (#83) replace this
+  for real players. No Fly token or join code is in the download or the repo.
+- Tests: `tests/test_playtest_join.gd`, `tests/test_net_playtest.gd`, `tests/test_join_online_menu.gd`,
+  `tests/test_net_server_flags.gd`.
 
 ## Overworld slice 2 (#160)
 
