@@ -41,6 +41,7 @@ func _initialize() -> void:
 	await test_exiting_net_raid_starts_nothing()
 	test_exiting_process_leaves_the_window_alone()
 	await test_exiting_process_logs_no_hitch()
+	test_exiting_process_cannot_write_the_profile()
 	test_autoload_is_first()
 	print("mac gpu fix tests: %d checks, %d failed" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -198,6 +199,14 @@ func test_exiting_process_logs_no_hitch() -> void:
 	logger.free()
 	FIX.relaunching = false
 	DirAccess.remove_absolute(HITCH_PATH)
+
+
+func test_exiting_process_cannot_write_the_profile() -> void:
+	var kept := Profile.current
+	FIX.block_profile_writes()
+	check(Profile.get_current().read_only and not Profile.get_current().save(),
+			"an exiting process gets a profile that never writes")
+	Profile.current = kept
 
 
 func test_autoload_is_first() -> void:

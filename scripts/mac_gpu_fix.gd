@@ -39,9 +39,17 @@ func _ready() -> void:
 	var log_file := ProjectSettings.globalize_path(LOG_PATH)
 	if OS.create_process(OS.get_executable_path(), relaunch_args(OS.get_cmdline_args(), args, log_file)) > 0:
 		relaunching = true
+		block_profile_writes()
 		get_tree().quit()
 	else:
 		push_warning("Mac AMD fix: could not relaunch; running without it (#819)")
+
+
+## The exiting process may still run a scene named on the command line: it gets a blank profile that never writes, so it
+## cannot race its replacement over the real one.
+static func block_profile_writes() -> void:
+	Profile.current = Profile.new()
+	Profile.current.read_only = true
 
 
 ## True only for a windowed game on an AMD Mac, on ANGLE, that does not have the feature yet. `custom_loop` is a
