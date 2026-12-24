@@ -541,6 +541,7 @@ func surge_origin() -> Vector2:
 
 func _on_mobs_child(n: Node) -> void:
 	if n is Mob:
+		(n as Mob).stir_enabled = true # L13: online raids only
 		server.add_mob(n as Mob)
 	elif n is Projectile and (n as Projectile).shooter is Mob:
 		server.add_mob_projectile(n as Projectile)

@@ -64,6 +64,11 @@ func fog_sample_points() -> PackedVector2Array:
 	return fog_points_at(global_position)
 
 
+## L13: on edge it is quicker to notice, but patrols no faster.
+func _stir_patrol_mult() -> float:
+	return 1.0
+
+
 func _enter_fight() -> void:
 	super()
 	_kite = Kite.HOLD

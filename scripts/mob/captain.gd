@@ -207,6 +207,11 @@ func _physics_process(delta: float) -> void:
 	_vents(delta)
 
 
+## L13: on edge it is quicker to notice, but patrols no faster.
+func _stir_patrol_mult() -> float:
+	return 1.0
+
+
 func _enter_fight() -> void:
 	super()
 	action = Action.IDLE
@@ -362,6 +367,7 @@ func _vents(delta: float) -> void:
 		c.target = target
 		if _target_alive():
 			c.hear(target.global_position)
+			c.stir() # L13: the captain's call puts it on edge
 		_vent_crawlers.append(c)
 	if n > 0:
 		_sound_at(&"eerie_hiss", vents[0])

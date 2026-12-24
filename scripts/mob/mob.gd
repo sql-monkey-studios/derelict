@@ -29,6 +29,9 @@ const HEARD_TIME := 4.0
 const BEAM_MARGIN_DEG := 10.0
 const BEAM_NOTICE_MULT := 2.0
 const DARK_NOTICE_MULT := 0.6
+## The stay-on-edge rule's effect (#802, plan 81 L13): notice range and (gunner and crawler only) patrol speed.
+const STIR_NOTICE_MULT := 1.25
+const STIR_PATROL_MULT := 1.5
 
 @export_group("Health")
 @export var max_hp := 60.0
@@ -80,6 +83,10 @@ var _shot_listened: Array[Player] = [] # candidates whose shot_fired is already 
 ## Seed for its body's loot (#5), set by whoever spawns it (level loot seed + index).
 var loot_seed := 0
 var state := State.PATROL
+## The stay-on-edge rule (L13), online raids only: NetRaid turns it on for server mobs. Off, stir() does nothing.
+var stir_enabled := false
+## On edge for the rest of the raid: quicker to notice by sight. Set by stir(), never cleared, never sent to clients.
+var stirred := false
 ## Collision box (feet at the origin) and eye, for the ledge/wall probes and sight. Subclasses set them in _init.
 var body_size := SIZE
 var eye_offset := EYE
@@ -174,6 +181,14 @@ func hear(at: Vector2) -> void:
 			facing = signf(at.x - global_position.x)
 
 
+## Puts a living mob on edge for the rest of the raid (L13). Called where something loud or violent happens to it (a
+## heard gunshot, a door a player used, a grenade, the captain's call, damage, a fight), never from hear(): footsteps and
+## melee noise reach hear() too.
+func stir() -> void:
+	if stir_enabled and state != State.DEAD:
+		stirred = true
+
+
 ## Footstep hearing (#131), shared by every mob: a patrolling mob within the player's current footstep radius
 ## (`Player.footstep_radius`: running 140 px, crouch-walking 40 px, perks tune it) hears it through `hear`.
 func _listen_footsteps() -> void:
@@ -212,6 +227,7 @@ func take_damage(amount: float, dir: Vector2 = Vector2.ZERO, at: Vector2 = Vecto
 	if shrugs(source):
 		_shrug()
 		return
+	stir()
 	last_damage_source = source
 	hp -= amount * (1.0 - (soak if _blast_soak_now < 0.0 else _blast_soak_now))
 	_flash = 0.07
@@ -287,10 +303,16 @@ func _patrol() -> void:
 			velocity.x = 0.0 # waits for the slide, then walks on
 			return
 		facing = -facing
-	velocity.x = 0.0 if is_on_floor() and _blocked(global_position.x, facing) else facing * patrol_speed
+	velocity.x = 0.0 if is_on_floor() and _blocked(global_position.x, facing) else facing * patrol_speed * _stir_patrol_mult()
+
+
+## Patrol speed factor (L13): only the gunner and the crawler (swarms included) hurry once on edge; other kinds return 1.0.
+func _stir_patrol_mult() -> float:
+	return STIR_PATROL_MULT if stirred else 1.0
 
 
 func _enter_fight() -> void:
+	stir()
 	_returning = false
 	_unreached = 0.0
 	state = State.FIGHT
@@ -478,6 +500,7 @@ func _listen_gunfire() -> void:
 func _on_candidate_shot(_dir: Vector2, p: Player) -> void:
 	if _live(p) and p.global_position.distance_to(global_position) <= _gunfire_range() * p.shot_noise_mult():
 		hear(p.global_position)
+		stir()
 
 
 ## Live = not freed, still in the tree and not dead. Freed or removed avatars have "left". Takes a Variant: a freed
@@ -546,14 +569,20 @@ static func notice_range_for(base: float, light_on: bool, light_dir: Vector2, to
 ## Notice range toward the current target, after its flashlight.
 func _notice_px() -> float:
 	if not _target_alive():
-		return notice_range
+		return notice_range * _stir_notice_mult()
 	return _notice_px_for(target)
 
 
 ## Notice range toward one candidate, after its flashlight.
 func _notice_px_for(p: Player) -> float:
 	var light_at := p.global_position + p.shoulder_local()
-	return notice_range_for(notice_range, p.flashlight_on, Vector2.from_angle(p.aim_angle), eye_global() - light_at)
+	return notice_range_for(notice_range, p.flashlight_on, Vector2.from_angle(p.aim_angle), eye_global() - light_at) \
+		* _stir_notice_mult()
+
+
+## L13: the on-edge notice bonus, on top of the flashlight rule; the exported notice_range is never edited.
+func _stir_notice_mult() -> float:
+	return STIR_NOTICE_MULT if stirred else 1.0
 
 
 func _sees_target(range_px: float) -> bool:

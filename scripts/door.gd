@@ -104,6 +104,8 @@ func break_open(by: Node = null) -> bool:
 		var m := n as Mob
 		if m != null and m != by and m.global_position.distance_to(at) <= HEAR_RADIUS:
 			m.hear(at)
+			if not (by is Mob):
+				m.stir() # L13: only a door a player used; patrolling mobs open doors all raid long
 	queue_redraw()
 	return true
 
@@ -119,6 +121,8 @@ func toggle(by: Node = null) -> void:
 		var m := n as Mob
 		if m != null and m != by and m.global_position.distance_to(at) <= HEAR_RADIUS:
 			m.hear(at)
+			if not (by is Mob):
+				m.stir() # L13: only a door a player used; patrolling mobs open doors all raid long
 
 
 ## Opens a door that is closed or closing; a no-op if it is already open or opening.
