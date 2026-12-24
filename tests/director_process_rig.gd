@@ -6,7 +6,10 @@ extends SceneTree
 ## the test's children. Every process runs with a private HOME, XDG_DATA_HOME and APPDATA (#512), so profiles, the
 ## director directory and every log stay under one directory, removed at the end. On every exit path, the watchdog
 ## included, the test kills its own children and then every instance named in a director log, proves each instance gone
-## by binding its game port, prints the logs (the link secret redacted) and removes the directory.
+## by binding its game port, prints the logs (the link secret redacted) and removes the directory. A test process that is
+## itself killed (Ctrl-C, run_all.sh's TERM) runs none of that: so every director and client is also given
+## --net-quit-after past the watchdog, and an instance ends by its orphan rule or raid clock. The children write to the
+## test's stdout too, as they run, so the redaction covers the printed logs only, not that live output.
 
 const POOL := "derelict_a"
 const HOST := "127.0.0.1"
@@ -14,6 +17,8 @@ const HOST := "127.0.0.1"
 const PORT_BLOCK := 8
 ## A Godot child's boot on a busy machine.
 const BOOT_TIMEOUT_SEC := 30.0
+## How long past the watchdog a director or client left behind quits by itself.
+const LEFT_BEHIND_SEC := 30.0
 
 var director_port := 0
 var instance_first := 0
@@ -86,21 +91,27 @@ func start_director(name: String, extra: Array, fresh := true) -> int:
 		var path := _home.path_join("%s%s.log" % [name, "_retry" if attempt > 0 else ""])
 		var args := ["--director", "--bind", HOST, "--allow-dev-login", "--director-dir", "user://" + director_dir_name,
 				"--port", str(director_port), "--instance-ports", "%d-%d" % [instance_first, instance_first + PORT_BLOCK - 1],
-				"--director-host-lock-port", str(lock_port)]
+				"--director-host-lock-port", str(lock_port), "--net-quit-after", _lifetime()]
 		args.append_array(extra)
 		var pid := _spawn_godot(path, args)
 		_director_logs.append(path)
-		if await wait_text(path, "NET: director listening on %s:%d" % [HOST, director_port], BOOT_TIMEOUT_SEC):
+		var line := "NET: director listening on %s:%d" % [HOST, director_port]
+		# A director that cannot bind exits at once: stop waiting, so the retry still has time to run.
+		await wait_until(func() -> bool: return read(path).contains(line) or not running(pid), BOOT_TIMEOUT_SEC)
+		if read(path).contains(line):
 			director_log = path
 			return pid
 		kill_child(pid)
+		if _done:
+			break
 	return -1
 
 
 ## A headless --online client that asks the director for POOL at boot, logged in as dev_`login`. Its pid.
 func start_client(name: String, login: String, extra: Array = []) -> int:
-	var args := ["--online", HOST, "--port", str(director_port), "--dev-login", login, "--net-dock", POOL]
-	args.append_array(extra)
+	var args := ["--online", HOST, "--port", str(director_port), "--dev-login", login, "--net-dock", POOL,
+			"--net-quit-after", _lifetime()]
+	args.append_array(extra) # a later --net-quit-after wins
 	return _spawn_godot(client_log(name), args)
 
 
@@ -119,14 +130,19 @@ func running(pid: int) -> bool:
 
 
 func kill_child(pid: int) -> void:
-	if running(pid):
-		OS.kill(pid)
+	if running(pid) and OS.kill(pid) == OK: # OS.kill waits for the child; a failed one stays "running"
 		_ended[pid] = true
+
+
+func _lifetime() -> String:
+	return str(_watchdog_sec() + LEFT_BEHIND_SEC)
 
 
 ## A headless Godot on this project with the private HOME. Children inherit this process's environment, so the variables
 ## are set just around OS.create_process and the previous values restored right after.
 func _spawn_godot(log_path: String, args: Array) -> int:
+	if _done: # the watchdog has cleaned up; a wait that expired in the same frame must not start anything
+		return -1
 	_logs.append(log_path)
 	var all := ["--headless", "--path", ProjectSettings.globalize_path("res://"), "--log-file", log_path]
 	all.append_array(args)
@@ -232,7 +248,9 @@ func _cleanup() -> void:
 		kill_child(pid)
 	var instances := launched()
 	for n: int in instances:
-		if not _gone.has(n) and not _exited(n):
+		# An instance that said it was exiting and freed its port is gone: its pid may be another process's by now.
+		var left := read(instance_log(n)).contains("NET: exiting with code") and port_free(instances[n].port)
+		if not _gone.has(n) and not _exited(n) and not left:
 			OS.kill(instances[n].pid)
 	for n: int in instances:
 		if _gone.has(n):
@@ -243,7 +261,8 @@ func _cleanup() -> void:
 		check(port_free(instances[n].port), "instance %d is gone: its game port %d binds" % [n, instances[n].port])
 	check(not _pids.any(running), "every director and client the test started has exited")
 	_print_logs()
-	_remove_tree(_home)
+	if not _home.is_empty():
+		_remove_tree(_home)
 
 
 func _exited(n: int) -> bool:

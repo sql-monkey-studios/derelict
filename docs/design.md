@@ -1376,7 +1376,7 @@ Source: grill Q68, Q69, Q73.
 ### Multiplayer and PvP
 
 - Online-only at launch (#1, rounds 11-12): a headless dedicated server runs each raid (see Networking). Single-player
-  stays for dev and offline tests. Sectors become shared once #36 lands.
+  stays for dev and offline tests. Shared sectors (the shared space map, #804) come later.
 - **Built so far** (#81 C1-C5): shared raids on the derelicts. Players join one live raid, late ones too, and can fight
   each other there; a raid director on the server's host places them and starts and reaps the raids ("Raids on planets";
   Networking).
@@ -2667,8 +2667,11 @@ started with it), **save gate** (what a director-mode instance asks before every
 - **Director process tests (#803, plan 81 C5).** Two tests run a real debug director, the instances it launches and
   headless `--online ... --net-dock derelict_a` clients. They share `tests/director_process_rig.gd`: a private `HOME`
   for every process (#512), random ports 20000-45000 (a director that does not start is retried once), every process
-  killed on every exit path (an instance by the pid its director logged, proven gone by binding its game port), and
-  every log printed after checking that it does not carry the link secret.
+  killed on every exit path the test script runs (an instance by the pid its director logged, proven gone by binding
+  its game port), and every log printed after checking that it does not carry the link secret. A test process that is
+  itself killed runs none of that, so every director and client is also given `--net-quit-after` past the watchdog (a
+  debug director honours it, #803), and an instance ends by its orphan rule or raid clock. The children also write
+  straight to the test's stdout, so check captured output for the 64-character secret before committing it.
   - `tests/test_net_instances_processes.gd` (two instances at most, 90 s raids): A joins instance 1; B joins it, quits
     mid-raid, returns to its avatar with the same login and quits again; once instance 1 is under the 37 s a seat needs,
     C is seated in a new instance 2. Both instances finish and exit 0. Watchdog 200 s; at most five Godot children.

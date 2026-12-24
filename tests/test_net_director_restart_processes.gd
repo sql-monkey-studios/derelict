@@ -7,6 +7,8 @@ extends "res://tests/director_process_rig.gd"
 ## login is refused in_raid. That director is killed too: after 10 s (--director-orphan-sec) instance 1 ends without
 ## saving. A third director drops it when its 20 s adoption window closes and seats A in instance 2, where the abandoned
 ## raid resolves as a death: the seeded loadout is gone. Peak: four Godot children.
+##
+## Before all that, the rig's safety net is checked: a director given --net-quit-after quits by itself.
 
 const WATCHDOG_SEC := 120.0
 const ORPHAN_SEC := 10
@@ -27,6 +29,11 @@ func _watchdog_sec() -> float:
 func _run() -> bool:
 	var profile_path := child_user_dir().path_join("server_profiles/%s.json" % PLAYER)
 	if not _seed_profile(profile_path):
+		return false
+	var spare := await start_director("director0", ["--net-quit-after", "2"])
+	if not check(spare > 0, "a director with --net-quit-after started"):
+		return false
+	if not check(await wait_until(func() -> bool: return not running(spare), 15.0), "it quit by itself"):
 		return false
 	var extra := ["--net-mob-ignore-peers", "--director-orphan-sec", str(ORPHAN_SEC)]
 	var first := await start_director("director1", extra)

@@ -6,7 +6,7 @@ extends "res://tests/director_process_rig.gd"
 ## 30 + 5 + 2 = 37 s are left) and headless --online clients. A joins: instance 1 is launched. B joins the same instance,
 ## quits mid-raid, and a second process with B's login goes back to its avatar, then quits too. Once instance 1 is under
 ## 37 s, C joins: instance 2 is launched. Both instances end by themselves and exit 0. Peak: five Godot children (the
-## director, two instances, A, C). Ends about 150 s in.
+## director, two instances, A, C). Ends about 165 s in.
 
 const WATCHDOG_SEC := 200.0
 const RAID_SEC := 90
