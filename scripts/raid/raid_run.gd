@@ -33,8 +33,8 @@ var stats := RaidStats.new()
 ## False on the dedicated server (#268): NetServer leaves the body itself (Q18: the hand released first, the pouch
 ## kept), so the run only records the death.
 var drops_body := true
-## True on the server for a disconnected avatar (#268, Q23): it makes no extract progress, so it stays in the raid
-## until killed or the clock ends. Always false offline.
+## True on the server for a disconnected avatar (#268, Q23) or one whose peer has sent no input for a while (#819): it
+## makes no extract progress. Always false offline.
 var progress_frozen := false
 
 var _raid: Raid

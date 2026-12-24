@@ -1,0 +1,45 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+ERROR: Couldn't open directory at path "user://test_net_harness_profiles_42963".
+   at: get_files_at (core/io/dir_access.cpp:572)
+   GDScript backtrace (most recent call first):
+       [0] known_last_rooms (res://scripts/net/profile_store.gd:65)
+       [1] start_server (res://scripts/net/net_raid.gd:278)
+       [2] start (res://tests/net_harness.gd:158)
+       [3] _initialize (res://tests/test_net_stall.gd:30)
+NET: server listening on 127.0.0.1:22177 seed 4242
+PASS: server binds 127.0.0.1 on a random port
+PASS: server_relay is off on the server
+PASS: clients start
+NET: login accepted for peer 495364924 (debug)
+NET: login accepted for peer 2145944695 (debug)
+NET: joined as peer 495364924 seed 4242
+NET: joined as peer 2145944695 seed 4242
+PASS: before any stall: the server applies its input again (90 frames)
+PASS: before any stall: its input moves its avatar (82 px)
+PASS: before any stall: it receives snapshots (87 ticks)
+PASS: the stalled client neither sends nor reads
+PASS: the server still has a client silent for 11000 ms
+PASS: after the stall both ends still have the connection
+PASS: a reliable message sent during the stall arrives
+PASS: after the client's stall: the server applies its input again (90 frames)
+PASS: after the client's stall: its input moves its avatar (82 px)
+PASS: after the client's stall: it receives snapshots (90 ticks)
+PASS: a client still has a server silent for 11000 ms
+PASS: after the server's stall both ends still have the connection
+PASS: after the server's stall snapshots arrive (90 ticks)
+PASS: the client about to vanish is connected
+NET: peer 2145944695 left mid-raid; its avatar stays in the raid
+PASS: a client that is gone is dropped, after 15180 ms and within 30000
+PASS: and its avatar is held as a disconnected one
+PASS: fixture: the stall outlasts the extract time
+PASS: fixture: the silent avatar still stands in the open zone
+PASS: a client silent in an open zone past the extract time is not extracted and makes no progress
+NET: raid result EXTRACTED, extract SERVICE HATCH, 0 item lines (0 cr), 50 XP, 0 kills
+NET: my result EXTRACTED, extract SERVICE HATCH, killer -
+PASS: once its input resumes it extracts
+NET: refused peer 424242 (no hello)
+PASS: a silent peer that never logged in frees its slot, after 10916 ms and under 15000
+PASS: the sentinel Profile.current is unchanged after the server ran
+net stall tests: 25 checks, 0 failed

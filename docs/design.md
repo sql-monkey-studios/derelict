@@ -205,7 +205,8 @@ ends and keep everything) or **die** (lose everything except the secure pouch) �
 - Three vertical layers: surface (open, sniper-friendly) → ruins (tight corridors, mobs) → deep vault (boss lair, best loot).
 - Final target: ~20×10 screens, max 8 players per raid (typical ~6; grill Q20, Q36), 8–15 min raids with a hard cap near 20, and boss raids of 25–35 min (see Overworld). The prototype raid timer is a 20 min hard cap (`Raid.NORMAL_DURATION`, 1200 s) and 30 min (`Raid.BOSS_DURATION`, 1800 s) on a boss derelict, i.e. a level with the captain's lair; the cap is set when the map is built and events and the HUD timer scale from it. First playable: ~10×6 screens, up to 8 players (grill Q20).
 - Prototype extracts: 3 fixed exits everyone knows plus 1 conditional (e.g. power the elevator). Standing in the zone
-  for ~8s extracts you; damage interrupts it. Timer runs out = MIA (counts as death).
+  for ~8s extracts you; damage interrupts it. Timer runs out = MIA (counts as death). Online, a disconnected or silent
+  player makes no extract progress (see "Disconnect" under Networking).
 - **Extract kinds** (#98): each extract dict has a `kind` and a `hidden` flag. Assembled maps have 3-4 extracts:
   - `open`: always open. The first one placed is always visible, so every raid has a known way out; any further
     open extract is hidden about half the time.
@@ -1647,6 +1648,13 @@ reservation), **unlinked server** (a `--server` started without `--director-link
     share of a peer's unreliable packets at the sender, so a burst of reliable events (a firefight) could starve the
     peer's snapshots. Snapshots are already small and budgeted (R4 in the #36 plan: at most 1200 bytes; see "Server
     mobs"), so nothing needs throttling. (#266)
+  - A silent peer is not dropped before 15 s, and on a settled connection a gone one is dropped by 30 s: both ends set
+    ENet's peer timeout (`NetRaid.PEER_TIMEOUT_*`), because ENet's default gives up from 5 s and a client whose render
+    froze that long lost its connection. The server sets it only once it accepts the peer's hello (a reattach too), so a
+    connection that never logs in keeps ENet's default. `tests/test_net_stall.gd` stalls each end for 11 s. (#819)
+  - A server that froze did not tick meanwhile and can lose the input sent during it. The input seq jump cap
+    (`NetServer.MAX_SEQ_JUMP`) therefore also accepts any seq the real time since the join or reattach explains (the
+    client numbers one frame a tick), or the client's controls would stay dead on a live connection. (#819)
   - No UDP packet carries more than 500 bytes (#818): the hosted server's network stopped delivering packets of 520
     bytes and up while 512 still arrived. ENet joins messages into packets of up to about 1400 bytes and Godot has no
     setting for it, so `SmallPackets` (`scripts/net/small_packets.gd`) sits between ENet and the network on both ends: a
@@ -2542,14 +2550,21 @@ reservation), **unlinked server** (a `--server` started without `--director-link
     login. The reattach opens no profile, resolves no abandoned raid and spawns nothing. The link state resets as for a
     fresh client (input seq, ack, viewer sets, open container and bag, queued intents; the N12 `roll_base`). A held
     avatar that died, extracted, was settled, or whose window lapsed is refused (`played`, not `in_use`: it is not
-    connected; its run is lost). Limits: a client that crashed may see `in_use` until ENet reports the dead link (no
-    timeout change here); a held avatar does not hold an ENet slot, so a full server (`MAX_PEERS`) can keep its owner
-    out (no slot reservation). A first join whose transport id equals a held avatar's entity id (ENet reissued it) is
-    refused `in_use`; a retry gets another id. Killed, S2's body rule applies (the body holds the loadout minus the
+    connected; its run is lost). Limits: a client that crashed and relaunches can be
+    refused as `in_use` until the server drops the old connection (15 to 30 s, longer right after a stall, #819); a held
+    avatar does not hold an ENet slot, so a full server (`MAX_PEERS`) can keep its owner out (no slot reservation). A
+    first join whose transport id equals a held avatar's entity id (ENet reissued it) is refused `in_use`; a retry gets
+    another id. Killed, S2's body rule applies (the body holds the loadout minus the
     pouch, a held stack released first, and others loot it); its result is KIA at its death, or KIA
     (`RaidRun.end_disconnected`, not MIA) when the clock reaches 0. Then the profile closes and the peer goes. A
     disconnect after the run ended, or with no raid, behaves as before (profile closed, peer removed). The immediate MIA
     on a mid-raid disconnect is gone.
+  - **Silent peer, no extract (#819, Q23).** A connected peer from which the server has accepted no input frame for
+    `NetServer.SILENT_EXTRACT_TICKS` (180 server ticks, 3 s) or more makes no extract progress: its progress resets, as
+    on a disconnect, and starts again from 0 once input resumes. ENet holds a silent peer for 15 s or more ("Networking"
+    N1), longer than the extract takes, so without this a frozen or crashed client in an open zone would be extracted.
+    Progress still counts during the first 3 s of silence. MIA and death rules are unchanged.
+    `tests/test_net_stall.gd`.
   - **One run per player per raid (#268 F2, T1, T4).** The server keeps every player id that has had a run in this
     raid (`NetRaid._had_run`, set at the join). A hello naming one is refused (`played`: "You already played this raid.
     Join the next one."), even after its result closed its peer: back in, it would get a fresh kit and walk to its own
