@@ -221,9 +221,10 @@ static func retry_after_seconds(headers: PackedStringArray) -> int:
 
 # --- Screen recording (#790) ------------------------------------------------------
 
-## False on a dedicated server and on any headless run: there is no picture there, and a server never records.
+## False on a dedicated server and on any headless run: there is no picture there, and a server or raid director never records.
 static func records_here(display: String, dedicated_build: bool, args: PackedStringArray) -> bool:
-	return display != "headless" and not dedicated_build and NetLaunch.parse(args).mode != NetLaunch.Mode.SERVER
+	return display != "headless" and not dedicated_build \
+			and NetLaunch.parse(args).mode not in [NetLaunch.Mode.SERVER, NetLaunch.Mode.DIRECTOR]
 
 
 ## The recorder, made on first use. Null without the addon, and where nothing records.

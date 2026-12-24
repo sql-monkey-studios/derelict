@@ -131,7 +131,7 @@ func _initialize() -> void:
 	physics_frame.connect(_step_clients)
 	for scenario: Callable in [test_flags, test_pools, test_forged, test_front_door_limits, test_login_checks,
 			test_abuse_limits, test_start_and_args, test_frame_order, test_cancel, test_space_dock, test_net_dock, test_join_path,
-			test_failures, test_summary_lost, test_screen_replies]:
+			test_failures, test_summary_lost, test_screen_replies, test_frozen_client, test_prompt_and_recording]:
 		var at := Time.get_ticks_msec()
 		await scenario.call()
 		_teardown()
@@ -994,7 +994,8 @@ func test_failures() -> void:
 	await _sleep(1.0)
 	var went := await _dock(&"derelict_a")
 	check(went == Boot.NET_SCENE and replies[0] == 3,
-			"C3.5b after a failed connect the next dock asks the director again (same login)")
+			"C3.5b after a failed connect the next dock asks the director again")
+	check(d.director._locks.keys() == ["dev_t_a"], "C3.5b and with the same login (%s)" % [d.director._locks.keys()])
 	check(not ShipState.raid_from_space and _json(path).scav_ready_at == 0,
 			"C3.5b none of it started an offline raid or boarded locally")
 	# Esc / pad B on the screen.
@@ -1094,3 +1095,48 @@ func test_screen_replies() -> void:
 	await _find()
 	check(_failure().slice(1) == [PlaytestJoin.TITLE_NO_JOIN, "Could not connect to the server."],
 			"an unreachable director says the server cannot be reached")
+
+
+# --- L3: a client whose game freezes ----------------------------------------------
+
+func test_frozen_client() -> void:
+	print("-- a frozen client")
+	var d := _director()
+	_launcher(d).hold = true
+	var a := _ask(d, "a")
+	await H.wait(func() -> bool: return d.director._locks.has("dev_t_a"), "a's request")
+	_askers.erase(a) # frozen: nothing steps its client
+	_launcher(d).release()
+	await _sleep(8.0)
+	check(a.result == "" and d.director._locks.has("dev_t_a"), "L3 fixture: it was answered while frozen")
+	_askers.append(a)
+	await H.wait(func() -> bool: return a.result != "", "the frozen client's answer", 3.0)
+	check(a.result == "assigned", "L3 a client frozen for 8 s still gets its answer (%s)" % a.result)
+
+
+# --- the screen's prompt, and what counts as a player's game ------------------------
+
+func test_prompt_and_recording() -> void:
+	print("-- prompt, recording, early failure")
+	NetLaunch.online = _online(randi_range(48001, 49000), "a")
+	_went = ""
+	var f := _screen()
+	var press := InputEventJoypadButton.new()
+	press.pressed = true
+	InputDevice.note(press)
+	var pad: String = f.cancel_hint.text
+	var key := InputEventKey.new()
+	key.pressed = true
+	InputDevice.note(key)
+	check(pad == "B: cancel" and f.cancel_hint.text == "Escape: cancel",
+			"the cancel prompt follows the active device (%s, %s)" % [pad, f.cancel_hint.text])
+	f.free()
+	check(not CallLink.records_here("Windows", false, PackedStringArray(["--director"])), "a windowed director records nothing")
+	var c := DirectorClient.new()
+	c.ticket_provider = func() -> PackedByteArray: return PackedByteArray()
+	c.start({"online_host": "127.0.0.1", "port": 1}, POOL)
+	c.step()
+	c.close()
+	var ref: WeakRef = weakref(c)
+	c = null
+	check(ref.get_ref() == null, "a client that failed early is freed")

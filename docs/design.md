@@ -2818,9 +2818,11 @@ amendment). **Built:** `scripts/net/director/director_server.gd`, `director_prot
   included: a wrong one is refused at the front door, with the raid server's limit of 10 wrong codes a minute per
   address, and the right one is passed to every instance, which the client then joins with it.
 - **Limits.** 64 connections; a connection silent for 5 s, a second request, or one over 4 KB is refused `bad_hello`; a
-  Steam check is waited for 12 s (`unavailable`). A finished connection's relay place is freed in about a second. The 60 s
-  request deadline counts from the request's arrival, the login check included; a client that leaves during the check
-  never becomes a request, and one that leaves while waiting cancels it.
+  Steam check is waited for 12 s (`unavailable`). A finished connection's relay place is freed in about a second. A client
+  that does not close after its answer is dropped 12 s later, and one that vanished after 12 to 15 s, so a game frozen
+  for less than 12 s still reads its answer. The 60 s request deadline counts from the request's arrival, the login
+  check included; a client that leaves during the check never becomes a request, and one that leaves while waiting
+  cancels it.
   At most 8 connections at once from one address (one more is dropped). Steam checks: at most 16 in flight, counted
   until the validator returns, and 10 per address per 60 s; the excess is `unavailable` without asking Steam. An empty
   or too long ticket is `invalid_ticket` and counts for neither.

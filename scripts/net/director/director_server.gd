@@ -11,11 +11,12 @@ extends Node
 const MAX_CONNECTIONS := 64
 const REQUEST_TIMEOUT_SEC := NetRaid.HELLO_TIMEOUT_SEC
 const VALIDATE_TIMEOUT_SEC := NetRaid.VALIDATE_TIMEOUT_SEC
-## A client closes as soon as it has its answer; one that does not is dropped after this.
-const REPLY_GRACE_SEC := 3.0
-## ENet's patience with a front-door connection: a client that vanished frees its place in seconds.
-const PEER_TIMEOUT_MIN_MSEC := 5000
-const PEER_TIMEOUT_MAX_MSEC := 10000
+## A client closes as soon as it has its answer; one that does not is dropped after this. Long, because a drop takes back
+## an answer the client has not read yet, and a game can freeze for longer than 5 s (#819).
+const REPLY_GRACE_SEC := 12.0
+## ENet's patience with a front-door connection, as long for the same reason; a client that vanished then frees its place.
+const PEER_TIMEOUT_MIN_MSEC := 12000
+const PEER_TIMEOUT_MAX_MSEC := 15000
 ## Connections at once from one remote address; one more is dropped.
 const MAX_PER_ADDRESS := 8
 ## Steam checks cost Web API quota: at most this many in flight, and this many per address in CHECK_WINDOW_SEC.

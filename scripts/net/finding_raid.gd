@@ -6,6 +6,7 @@ extends Control
 ## the connection closes and the space map opens again. It reads and writes no profile.
 
 const SCENE := "res://scenes/finding_raid.tscn"
+const CANCEL_HINT := "{ui_cancel}: cancel"
 const TITLE_REFUSED := "Could not join a raid"
 ## Refusals about the login itself keep the login screen's titles (PlaytestJoin.reject_title).
 const LOGIN_CODES: Array[String] = ["bad_hello", "version", "token", "timeout", "dev_disabled", "bad_name",
@@ -19,6 +20,7 @@ var scene_changer := Callable()
 var standalone := true
 var fail_screen_headless := false
 var client: DirectorClient
+var cancel_hint: Label
 
 
 func _ready() -> void:
@@ -31,16 +33,22 @@ func _ready() -> void:
 	box.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	box.grow_vertical = Control.GROW_DIRECTION_BOTH
 	add_child(box)
-	for line: String in ["Finding a raid", "Esc / B: cancel"]:
+	for line: String in ["Finding a raid", InputGlyphs.fill(CANCEL_HINT)]:
 		var label := Label.new()
 		label.text = line
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		box.add_child(label)
+		cancel_hint = label # the last line
+	InputDevice.hub.device_changed.connect(_on_device_changed)
 	client = DirectorClient.new()
 	client.assigned.connect(_on_assigned)
 	client.refused.connect(_on_refused)
 	client.failed.connect(_on_failed)
 	client.start(NetLaunch.online, derelict)
+
+
+func _on_device_changed(_device: int) -> void:
+	cancel_hint.text = InputGlyphs.fill(CANCEL_HINT)
 
 
 func _process(_delta: float) -> void:

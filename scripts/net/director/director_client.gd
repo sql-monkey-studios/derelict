@@ -50,8 +50,9 @@ func step() -> void:
 	if _done:
 		return
 	if _early.is_valid():
-		_done = true
-		_early.call()
+		var report := _early
+		close()
+		report.call()
 		return
 	if _peer == null:
 		return
@@ -78,6 +79,7 @@ func step() -> void:
 ## Close the connection; the director cancels a request that is still waiting. No signal follows.
 func close() -> void:
 	_done = true
+	_early = Callable() # it holds this object: kept, neither would be freed
 	if _peer != null:
 		_peer.close()
 		_peer = null
