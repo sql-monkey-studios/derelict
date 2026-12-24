@@ -75,7 +75,7 @@ var _next_pending := -1
 var _adopting := false
 var _adopt_broken := false
 var _adopt_until := 0.0
-var _exiting: Array[Array] = [] # [instance id, pid, kill at] of finished own children still to be reaped
+var _exiting: Array[Array] = [] # [instance id, pid, kill at, port] of finished own children still to be reaped
 var _lock_server: TCPServer
 
 
@@ -152,7 +152,9 @@ func request(conn: int, player_id: String, pool: String) -> void:
 		return
 	var lock: Dictionary = _locks.get(player_id, {})
 	if not lock.is_empty() and lock["state"] == "run":
-		var inst: Instance = _instances.get(lock["insts"][0])
+		# The instance that reported the hold: a breached lock names two (L4).
+		var holder: int = lock.get("held_by", lock["insts"][0])
+		var inst: Instance = _instances.get(holder) if lock["insts"].has(holder) else null
 		if inst != null and inst.pool == pool and inst.linked and lock["held_until"] > clock.call():
 			print("NET: returned %s to instance %d" % [player_id, inst.id])
 			reply.emit(conn, {"result": "assigned", "host": host, "port": inst.port})
@@ -231,6 +233,7 @@ func link_message(instance_id: int, msg: Dictionary) -> void:
 		"held":
 			if mine and lock["state"] == "run":
 				lock["held_until"] = clock.call() + float(msg.get("window_left", 0.0))
+				lock["held_by"] = instance_id
 		"reattached":
 			if mine:
 				lock["held_until"] = 0.0
@@ -257,7 +260,7 @@ func link_closed(instance_id: int) -> void:
 	if inst.finished:
 		# Counts as the instance's exit; an own child is still reaped by pid.
 		if inst.own:
-			_exiting.append([inst.id, inst.pid, clock.call() + _adopt_sec()])
+			_exiting.append([inst.id, inst.pid, clock.call() + _adopt_sec(), inst.port])
 		_remove(inst)
 	else:
 		inst.lost = true
@@ -407,6 +410,8 @@ func _refuse_full(conn: int) -> void:
 
 func _launch(inst: Instance) -> bool:
 	var used := _instances.values().map(func(i: Instance) -> int: return i.port)
+	# A finished child that has not exited may still hold its port.
+	used.append_array(_exiting.map(func(child: Array) -> int: return child[3]))
 	var port := launcher.free_port(used)
 	if port < 0:
 		return false
@@ -581,6 +586,8 @@ func _restore_locks(inst: Instance, hello: Dictionary) -> void:
 				_assign(lock["conn"], inst)
 			lock["state"] = state
 		lock["held_until"] = wanted[id][2]
+		if wanted[id][2] > 0.0:
+			lock["held_by"] = inst.id
 	inst.live = wanted.values().filter(func(w: Array) -> bool: return w[0] == "run").size()
 
 

@@ -184,6 +184,7 @@ func _initialize() -> void:
 	test_locks()
 	test_ungranted()
 	test_breach()
+	test_breach_reconnect()
 	test_lost_retire_and_hung_child()
 	test_link_loss()
 	test_restart()
@@ -916,6 +917,28 @@ func test_lost_retire_and_hung_child() -> void:
 	_check(w.fake.kills == [101], "then the hung child is killed")
 	w.advance(5.0)
 	_check(w.fake.kills.size() == 1, "once")
+	w.close()
+
+
+# L4: after a breach, a reconnect goes to the instance that reported the hold.
+func test_breach_reconnect() -> void:
+	var w := _breached(true)
+	w.msg(2, "held", "p", {"window_left": 60.0})
+	w.req(10, "p")
+	_check(w.answer(10) == "assigned" and w.port(10) == w.port_of(2), "reconnect goes to the holder")
+	w.close()
+
+	w = _world()
+	w.place(1, "x")
+	w.msg(1, "finished")
+	w.state.clear()
+	w.d.link_closed(1)
+	var old_port: int = w.fake.launches[0]["port"]
+	w.fake.first_port = old_port
+	w.fake.last_port = old_port + 1
+	w.fake._next_port = 0
+	w.req(2, "q")
+	_check(w.fake.launches[-1]["port"] != old_port, "a finished child that still runs keeps its port")
 	w.close()
 
 
