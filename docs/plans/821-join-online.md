@@ -34,13 +34,19 @@ RAM billing with it) when the script ends.
 
 - `user://` is on the volume (`XDG_DATA_HOME=/data`), so `server_profiles/` survives stops and deploys.
 - Server flags: `--server --bind fly-global-services --port 24600 --allow-dev-login --net-token $RAID_TOKEN
-  --net-idle-exit 300 --net-restart-when-done`. An empty `RAID_TOKEN` refuses to start.
-- `--net-idle-exit <s>` (new, debug only): quit with code 0 after `<s>` with nobody connected, at start and after the
-  last player leaves. It counts links, as `--net-exit-when-empty` does.
-- `--net-restart-when-done` (new, debug switch): with nobody connected, once somebody has played and every run of this
-  raid has ended (or the clock is out), quit with code 75 after 1 s. `raid.sh` starts a fresh raid on 75; any other exit
-  stops the machine. A held (disconnected) avatar still in the raid keeps the raid.
-- **Hard limits** (also in `docs/design.md`): one raid process at most 1 hour (`timeout`); the machine at most 4 hours
+  --net-idle-exit 300 --net-restart-when-done --net-stop-file <path>`. An empty `RAID_TOKEN` refuses to start.
+- `--net-idle-exit <s>` (new, debug only): quit with code 0 after `<s>` with no **logged-in** player, at start and after
+  the last one leaves. A connection that never passes the login does not count.
+- `--net-restart-when-done` (new, debug switch): the existing end of a raid (`_check_raid_over` / `_end_process`: every
+  run ended, wait 1 s, disconnect, quit) quits with code 75 instead of 0. `raid.sh` starts a fresh raid on 75; any
+  other exit stops the machine.
+- `--net-stop-file <path>` (new, debug only): when the file appears, the server **voids** the running raid: every
+  unsettled player's profile is written back as it was when they joined (no death, no loot, raid mark cleared), everyone
+  is disconnected, and it quits 0. `raid.sh` creates the file on SIGTERM (a deploy, `fly machine stop`) and when a limit
+  is reached, and kills Godot only if it has not exited 10 s later (`kill_timeout` 20 s). So an update or a limit never
+  costs a raider their gear. A crash still counts as a death, as today. A held avatar left behind when the machine idles
+  out also counts as a death, as today.
+- **Hard limits** (also in `docs/design.md` and a ticket comment): one raid at most 1 hour; the machine at most 4 hours
   from boot, whatever happens. A crash or a hang therefore stops it.
 
 ## Game
@@ -50,32 +56,50 @@ RAM billing with it) when the script ends.
   `token` code).
 - `scripts/meta/playtest_screen.gd` + `scenes/playtest_join.tscn` (new): asks name and code the first time (and again
   after a wrong code), then "Starting the server..." while it POSTs the gate every 3 s until `started` and probes UDP
-  until the server answers; then hands the config to the net scene through `NetLaunch.pending`. Gives up after 90 s:
+  until the server answers (it keeps asking the gate until the probe answers, so a machine that stopped in between is
+  started again); then hands the config to the net scene through `NetLaunch.pending`. Gives up after 90 s:
   "The server will not start." Back returns to single player. The gate requester and the probe are test seams.
 - `NetRaid` client: a release build sends the debug login and token **only** for a `playtest` config (set in-game, never
   by a command line in a release build). The server alone decides; a release server still refuses debug logins.
 - Versions: the gate reports the server's release version; when both the game and the server have one and they differ,
-  say so before connecting. The protocol check at the hello stays.
+  say so before connecting. The protocol check at the hello stays. In a playtest session every client `_refuse` (map
+  mismatch, malformed data) goes to the failure screen as "Different versions" or the refusal, never `quit`; that is
+  what covers a source checkout that differs from the server.
+- One predicate decides whether the debug login and token are sent (debug build, or a `playtest` config); both sends use
+  it.
 - Failures land on the login-failed screen with a titled reason ("Wrong join code", "Different versions", "Could not
   join", "Connection lost") and, for a playtest join, a **Join again** button. Never a bare "Login failed".
+- A player who already had a run while others are still in the raid is told "Your team is still in the raid. Join
+  again when it ends." The gate's 429 says "Too many wrong codes. Wait a minute."
 - Result screen (playtest): **Join again** beside Continue. The server may be starting a fresh raid, so the join flow
   waits 2 s before it probes.
 - Esc menu: **Join online** when not already online; disabled during a live single-player raid with the line "Finish your
   raid to join online" (leaving a raid counts as a death, which would change the single-player save). The title screen
   gets the same button, so a first launch (which starts in a raid) can join without playing first.
-- Online Esc menu: **Back to single player** (`leave_to_menu`).
-- Going online writes nothing to the single-player profile.
+- Online Esc menu: **Back to single player** (`leave_to_menu`), with a line that the avatar stays in the raid.
+- Leaving single player for online first does what quitting does (the space map saves ship and fuel); after that,
+  going online writes nothing to the single-player profile.
 
 ## Release
 
-`release.yml` gets a `server` job after the itch push: `flyctl deploy` of `tools/raidserver/` with the tag's version as
-a build argument, using the repo secret `FLY_API_TOKEN` (an app-scoped deploy token; job warns and passes when unset).
-`auto-release.yml` also releases on `tools/raidserver/**`. A deploy while people play restarts the raid.
+`release.yml` gets a `server` job after the itch push: `flyctl deploy . --config tools/raidserver/fly.toml --ha=false`
+(build context the whole repo, `tools/raidserver/Dockerfile` with its `.dockerignore`, the Godot import run at build),
+with the tag's version as a build argument and the repo secret `FLY_API_TOKEN` (an app-scoped deploy token). The job
+**fails** when the secret is missing or the deploy fails, since players would then see "Different versions"; recovery is
+re-running the job. A stopped raid machine stays stopped. A running one is stopped with the raid voided (above).
+`auto-release.yml` also releases on `tools/raidserver/**`.
 
 ## One-time setup (done by the builder, not by players)
 
 Volume `raid_data` 1 GB in `iad` (about $0.15 a month, under the approved $2); remove the stopped spare machines (no
 volume, no data); secrets `GATE_FLY_TOKEN` (Fly) and `FLY_API_TOKEN` (GitHub Actions). `RAID_TOKEN` stays as it is.
+
+## Costs and limits of the design
+
+- Gate: billed only while awake; scanned without pause it would cost at most about $2 a month. Volume $0.15 a month.
+- The name is the identity (`dev_<name>`): anyone with the join code can play as any name, and code and name travel
+  unencrypted over UDP. Acceptable for a dev playtest; Steam logins (#83) replace it. Recorded in `docs/design.md`.
+- PR #830 (open) edits `net_raid.gd` and `net_server.gd`: merge `main` and rerun the server tests if it merges first.
 
 ## Verification map
 
@@ -89,7 +113,10 @@ volume, no data); secrets `GATE_FLY_TOKEN` (Fly) and `FLY_API_TOKEN` (GitHub Act
 | V6 | Single-player save unchanged | headless test: profile file bytes before and after a playtest session |
 | V7 | Idle exit, restart when done | headless server tests |
 | V8 | Gate: wrong code never starts; right code starts; twice at once; API failure; rate limit | `tests/test_raid_gate.sh` (Python unittest, fake Machines API) |
-| V9 | Release client can log in; command line still cannot | headless test on the credential functions |
-| V10 | Live: join starts the stopped machine, a client gets in, progress survives a stop, machine stops after 5 idle minutes, wrong code and a scan leave it stopped | deploy from the branch; recorded in `test-results/821-live/` |
+| V9 | Release client can log in; command line still cannot | an exported **release** build (macOS here) joins a token-protected server; Windows is not tried |
+| V11 | raid.sh: fresh raid on 75, stops on crash and hang, both limits, stop file on SIGTERM | `tests/test_raid_sh.sh` (fake Godot, short limits) |
+| V12 | A voided raid costs nothing: stop file mid-raid, profile as at join | headless server test |
+| V13 | Every refusal in a playtest session lands on a screen (map mismatch) | headless test |
+| V10 | Live: join starts the stopped machine, a client gets in, progress survives a stop, machine stops after 5 idle minutes (Fly reports `stopped`, which is not billed for CPU or RAM), wrong code and a scan leave it stopped, two joins at once reach one server. The release job itself first runs after merge | deploy from the branch; recorded in `test-results/821-live/` |
 
 Invalidators: any change under `scripts/net/`, `tools/raidserver/`, the join scripts.
