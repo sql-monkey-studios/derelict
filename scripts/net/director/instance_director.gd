@@ -147,9 +147,14 @@ func frame(link_events: Array = [], requests: Array = []) -> void:
 
 # --- Front door ----------------------------------------------------------------------------------------------------
 
-## A validated login asks for a raid of `pool`. One answer follows on `reply`, now or later.
-func request(conn: int, player_id: String, pool: String) -> void:
+## A validated login asks for a raid of `pool`. One answer follows on `reply`, now or later. `arrived` is when the
+## request reached the front door, on `clock` (before its login check); the 60 s deadline counts from it.
+func request(conn: int, player_id: String, pool: String, arrived := -1.0) -> void:
 	if _requests.has(conn):
+		return
+	var deadline: float = (arrived if arrived >= 0.0 else clock.call()) + REQUEST_DEADLINE
+	if clock.call() >= deadline:
+		_refuse(conn, player_id, "busy")
 		return
 	if not pools.has(pool):
 		_refuse(conn, player_id, "unknown_derelict")
@@ -170,7 +175,7 @@ func request(conn: int, player_id: String, pool: String) -> void:
 		_refuse(conn, player_id, "try_again")
 		return
 	_locks[player_id] = _lock("requested", [], conn)
-	_requests[conn] = {"player_id": player_id, "pool": pool, "deadline": clock.call() + REQUEST_DEADLINE,
+	_requests[conn] = {"player_id": player_id, "pool": pool, "deadline": deadline,
 			"ack_due": 0.0, "tries": 0, "excluded": []}
 	_place(conn)
 

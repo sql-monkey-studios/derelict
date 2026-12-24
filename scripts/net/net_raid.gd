@@ -702,14 +702,19 @@ func _on_peer_packet(id: int, bytes: PackedByteArray) -> void:
 ## Server (#821): whether a hello's join code is taken. An address that sent WRONG_TOKEN_LIMIT wrong ones within the
 ## window is refused even with the right one, so the code cannot be guessed at packet speed.
 func _token_accepted(address: String, right: bool) -> bool:
+	return token_gate(_wrong_tokens, address, right)
+
+
+## The same limit for any front end (the raid director's too, #801). `wrong` is the caller's address -> times record.
+static func token_gate(wrong: Dictionary, address: String, right: bool) -> bool:
 	var now := Time.get_ticks_msec()
-	var recent: Array = _wrong_tokens.get(address, []).filter(func(t: int) -> bool: return now - t < WRONG_TOKEN_WINDOW_MSEC)
+	var recent: Array = wrong.get(address, []).filter(func(t: int) -> bool: return now - t < WRONG_TOKEN_WINDOW_MSEC)
 	if recent.size() >= WRONG_TOKEN_LIMIT:
-		_wrong_tokens[address] = recent
+		wrong[address] = recent
 		return false
 	if not right:
 		recent.append(now)
-		_wrong_tokens[address] = recent
+		wrong[address] = recent
 		if recent.size() == WRONG_TOKEN_LIMIT:
 			print("NET: too many wrong join codes from %s; refusing it for a minute" % address)
 	return right

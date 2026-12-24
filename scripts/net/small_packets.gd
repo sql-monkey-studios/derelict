@@ -30,6 +30,8 @@ const MAX_LINKS := 64
 const LINK_MSEC := 60000
 const LINK_IDLE_MSEC := 35000
 const EVICT_MSEC := 10
+## A link its owner is done with (release) stays this long, so ENet's last packets still go through.
+const RELEASE_MSEC := 1000
 ## Packets read from one socket before the others get a turn.
 const BURST := 256
 const LOOPBACK := "127.0.0.1"
@@ -49,6 +51,17 @@ static func remote_ip(peer: ENetMultiplayerPeer, loopback_port: int) -> String:
 	var ip: String = me._pump.remotes.get(loopback_port, "")
 	me._pump.mutex.unlock()
 	return ip
+
+
+## Server (#801): the remote ENet sees on `loopback_port` is finished with, so its place is freed after RELEASE_MSEC
+## instead of LINK_MSEC. A new connection from the same address takes the release back. `peer` is a host()'s.
+static func release(peer: ENetMultiplayerPeer, loopback_port: int) -> void:
+	var me: SmallPackets = peer.get_meta(META, null)
+	if me == null:
+		return
+	me._pump.mutex.lock()
+	me._pump.released[loopback_port] = Time.get_ticks_msec() + RELEASE_MSEC
+	me._pump.mutex.unlock()
 
 
 ## A server's ENet peer whose public port is `port` on `bind`. Returns [peer (null on failure), Error].
@@ -189,6 +202,7 @@ class Pump:
 	var client: Link # a client's one link; null on a server
 	var links := {} # server: "ip:port" -> Link
 	var remotes := {} # server: the loopback port a link reaches ENet from -> its remote's ip; read under `mutex`
+	var released := {} # server: loopback port -> when (msec) its link goes; under `mutex`
 	var mutex := Mutex.new()
 	var enet_port := 0 # ENet's own loopback port
 	var stopping := false
@@ -262,9 +276,21 @@ class Pump:
 				outer.set_dest_address(link.ip, link.port)
 				for piece in link.pieces(link.inner.get_packet()):
 					outer.put_packet(piece)
-			if now - link.heard > LINK_MSEC:
+			if now - link.heard > LINK_MSEC or _released(link, now):
 				links.erase(key)
 		return moved
+
+	func _released(link: Link, now: int) -> bool:
+		if released.is_empty(): # read without the lock: a release added right now is seen next turn
+			return false
+		mutex.lock()
+		var port := link.inner.get_local_port()
+		var due: bool = released.has(port) and now >= int(released[port])
+		if due:
+			released.erase(port)
+			remotes.erase(port)
+		mutex.unlock()
+		return due
 
 	## The link of the remote that sent `packet`: only ENet's first packet of a connection makes a new one, so stray and
 	## forged packets cost nothing. null = drop it.
@@ -283,6 +309,10 @@ class Pump:
 			links[key] = link
 			mutex.lock()
 			remotes[link.inner.get_local_port()] = ip
+			mutex.unlock()
+		elif first and not released.is_empty():
+			mutex.lock()
+			released.erase(link.inner.get_local_port())
 			mutex.unlock()
 		link.heard = now
 		link.known = link.known or not first

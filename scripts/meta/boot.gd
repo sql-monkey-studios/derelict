@@ -71,6 +71,9 @@ func _ready() -> void:
 	if decision == "net":
 		get_tree().change_scene_to_file.call_deferred(NET_SCENE)
 		return
+	if decision == "director":
+		_run_director(net)
+		return
 	MouseCapture.release() # non-raid screen: show the OS cursor; the raid HUD recaptures (#55)
 	if take_title_due(DisplayServer.get_name()):
 		get_tree().change_scene_to_file.call_deferred(TITLE_SCENE)
@@ -84,6 +87,17 @@ func _ready() -> void:
 		_show_abandoned_summary(RaidStats.for_abandoned(profile.abandoned_loss), existed)
 		return
 	_go(existed)
+
+
+## --director (#801): no profile, no screens; the director runs under this node until the process ends.
+func _run_director(config: Dictionary) -> void:
+	Engine.max_fps = NetRaid.HEADLESS_MAX_FPS
+	var director := DirectorServer.new()
+	add_child(director)
+	var error := director.start(config)
+	if error != "":
+		print("NET: the director cannot start: %s" % error)
+		get_tree().quit(1)
 
 
 func _go(existed: bool) -> void:
