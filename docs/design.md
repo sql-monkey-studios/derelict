@@ -2704,7 +2704,7 @@ server derives the player id; a client never names one.
 - **Failure.** A refused peer is sent one reliable reject packet (magic `0x52` plus a short code: `bad_hello`, `version`,
   `token`, `timeout`, `dev_disabled`, `bad_name`, `invalid_ticket`, `unavailable`, `in_use`; since #268 F2 `played` and
   `raid_over`: "One run per player per raid"; `played` is also a held avatar's refusal past its reconnect window or after
-  its death, #363) and disconnected 0.3 s later
+  its death, #363; since #800 `no_seat` and `full`, from a director-mode server) and disconnected 0.3 s later
   so the code arrives first. The client turns the code into a message (`NetAuth.message_for`), logs `NET: login failed:
   ...`, and a windowed client shows the `LoginFailed` screen with that message and a Back to title button (Boot, with the
   net flags ignored for the rest of the run). The screen has a title, never a bare "Login failed" (#821: "Could not join"
