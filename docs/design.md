@@ -1056,6 +1056,20 @@ it without asking the owner. Tone: gritty, scary raids and scrappy, funny towns.
 - **Live instances:** at most 8 players, typically about 6, busiest filled first. You join one with room and at least 8 min left, otherwise a new one starts.
   Late joiners land in a picked-over map with stirred-up mobs. Needs the server (#36). Decided, D16; "Raid instance
   director" under Networking.
+- **Online raids as built** (#81 C1-C5; only in an online session, `--online <host>`, with a raid director to reach; how
+  it works is under Networking):
+  - Docking at a derelict puts you in a raid of that derelict. Each derelict has its own raids, and the server picks one.
+  - A raid you have had a run in is not offered to you again: after an extract or a death, docking there again joins or
+    starts another.
+  - One raid at a time per player. If your connection drops, dock at the same derelict within 2 minutes to get your body
+    back. After that you can start no online raid until that body is killed or its raid's clock ends.
+  - A server runs at most 4 raids at once *(default)*; past that you are told the raid servers are busy.
+  - An online raid lasts 30 minutes today (every generated map has the captain's lair), so it takes new players for
+    about its first 21 minutes.
+  - There is no online stash screen yet (#72): what you bring out is saved on the server, and the local stash screen does
+    not show it.
+
+  Without `--online`, docking starts an offline raid as before. The HG2 late-join playtest has not been run.
 - **Extract kinds:** always-open, conditional, paid smuggler, and a shared one-shot. Some stay hidden until found.
 - **Bosses:** phases, telegraphed attacks, unique drops. Each spawns only a few times per day.
 - **Events:** rotating per-planet modifiers (solar storm, power surge, infestation), shown on the planet card. Not every
@@ -1363,6 +1377,13 @@ Source: grill Q68, Q69, Q73.
 
 - Online-only at launch (#1, rounds 11-12): a headless dedicated server runs each raid (see Networking). Single-player
   stays for dev and offline tests. Sectors become shared once #36 lands.
+- **Built so far** (#81 C1-C5): shared raids on the derelicts. Players join one live raid, late ones too, and can fight
+  each other there; a raid director on the server's host places them and starts and reaps the raids ("Raids on planets";
+  Networking).
+- **Not built:** the shared space map (#804; each player's space map is still their own), the rented US East server for
+  the director (plan 81 F1; "Join online", #821, is a separate one-raid playtest server) and Steam logins for release
+  builds (#83). Neither human check of plan 81 has been run: the HG2 late-join playtest, or HG3 (a client on a second
+  machine). Every automated check so far runs on one machine.
 - Safe zones. Attacking a player in a town or space safe zone flags you Wanted: a bounty, and friendly towns refuse
   docking. Raid kills are not crimes (grill Q14; see Player bounties and Wanted).
 - There is a player-pirate career.
@@ -2643,6 +2664,22 @@ started with it), **save gate** (what a director-mode instance asks before every
     logs both results and `NET: raid finished` and exits 0 by itself (`OS.get_process_exit_code`), and no child log has
     `SCRIPT ERROR` or `Parse Error`. Watchdog 180 s; every child is killed on every exit path; the logs and the two dev
     profiles are deleted. A debug client prints `NET: my result ...` on its own `RESULT` so the test reads it.
+- **Director process tests (#803, plan 81 C5).** Two tests run a real debug director, the instances it launches and
+  headless `--online ... --net-dock derelict_a` clients. They share `tests/director_process_rig.gd`: a private `HOME`
+  for every process (#512), random ports 20000-45000 (a director that does not start is retried once), every process
+  killed on every exit path (an instance by the pid its director logged, proven gone by binding its game port), and
+  every log printed after checking that it does not carry the link secret.
+  - `tests/test_net_instances_processes.gd` (two instances at most, 90 s raids): A joins instance 1; B joins it, quits
+    mid-raid, returns to its avatar with the same login and quits again; once instance 1 is under the 37 s a seat needs,
+    C is seated in a new instance 2. Both instances finish and exit 0. Watchdog 200 s; at most five Godot children.
+  - `tests/test_net_director_restart_processes.gd`: A joins with a seeded server profile; the director is killed and a
+    new one on the same directory and ports adopts the instance and refuses a second login of A `in_raid`; with that
+    director killed too, the instance ends itself without saving (`--director-orphan-sec 10`); a third director drops
+    it after its adoption window and seats A in instance 2, where the seeded loadout is lost as in a death. Watchdog
+    120 s; at most four Godot children.
+
+  Their timings are real, so they need a machine that is not heavily loaded. They have run on macOS only; Linux is
+  still to be checked before a server is rented (plan 81 R9).
 
 ### Server-owned profile (#155)
 
