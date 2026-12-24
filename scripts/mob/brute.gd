@@ -114,6 +114,11 @@ func _physics_process(delta: float) -> void:
 		_step = STEP_INTERVAL
 
 
+## L13: on edge it is quicker to notice, but patrols no faster.
+func _stir_patrol_mult() -> float:
+	return 1.0
+
+
 func _enter_fight() -> void:
 	super()
 	action = Action.IDLE

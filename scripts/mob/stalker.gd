@@ -171,6 +171,15 @@ func hear(at: Vector2) -> void:
 	_enter(Mode.HUNT)
 
 
+## The stalker is outside the stay-on-edge rule (L13): it hunts by sound, never spots by sight and never calms down.
+func stir() -> void:
+	pass
+
+
+func _stir_patrol_mult() -> float:
+	return 1.0
+
+
 ## Unkillable: a hit only staggers it (knockback away from the shot and a flinch). Its HP never changes.
 func take_damage(_amount: float, dir: Vector2 = Vector2.ZERO, _at: Vector2 = Vector2.ZERO, _source: Node = null) -> void:
 	if mode == Mode.VENT:

@@ -141,6 +141,11 @@ func _enter_fight() -> void:
 	wake()
 
 
+## L13: on edge it is quicker to notice, but patrols no faster.
+func _stir_patrol_mult() -> float:
+	return 1.0
+
+
 func _enter_retreat() -> void:
 	pass # no retreat
 
@@ -218,6 +223,7 @@ func _aim_now() -> Vector2:
 
 ## Starts a swoop at `point` now from wherever it hangs. Public so a test can force an exact arc.
 func begin_swoop(point: Vector2) -> void:
+	stir() # L13: its fight is the swoop, whatever woke it
 	phase = Phase.SWOOP
 	state = State.FIGHT
 	aim_point = point

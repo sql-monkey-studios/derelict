@@ -352,6 +352,21 @@ ends and keep everything) or **die** (lose everything except the secure pouch) â
   there is none), then fight again. 60 HP; at 0 they emit `died(at)` and the body stays down as a marker (for looting,
   #5); bullets pass through it. All tunables are exports. A raid spawns 6 mobs, spread round-robin over every floor of
   the assembled derelict (#35), and none respawn; the old target dummy is kept only for tests and the fog captures.
+- **Stay on edge** (#802, plan 81 L13; decided #764, D17). **Online raids only**: an enemy, once set off, stays on edge.
+  `Mob.stir_enabled` is off by default and `NetRaid` turns it on for every mob that enters the server's mobs (the captain's
+  vent crawlers and a surge's crawlers too). Offline raids never turn it on, so single-player is unchanged.
+  - **What marks it** (`Mob.stir`, a living mob, for the rest of the raid): a gunshot it hears (the kinds that hear
+    gunfire), a door a player opens or closes within earshot, a grenade within earshot, the captain's call (its
+    vent crawlers), any damage it takes, or a fight (the vent moth: its swoop). **Footsteps and melee noise never count**,
+    nor does a door another mob used: patrolling mobs open doors all raid long, so mobs near doors would be on edge before
+    anyone arrived. `stir` is called where those happen, never from `hear`, which footsteps reach too.
+  - **Effect:** 1.25x notice range (`STIR_NOTICE_MULT`) for every kind that spots by sight, applied where the range is
+    read, so it multiplies with the flashlight rule; 1.5x patrol speed (`STIR_PATROL_MULT`) for the gunner and the
+    crawler (swarms included) only. A marked mob still calms from ALERT to PATROL after 4 s (`HEARD_TIME`): it is quicker
+    to notice, not permanently alert. Nothing is sent to clients; positions already show it.
+  - **The stalker is outside the rule:** it hunts by sound, never spots by sight and never calms down.
+  - Both numbers are constants, to tune after the late-join playtest. `tests/test_mob_stirred.gd` (the rule),
+    `tests/test_net_late_join.gd` (what a late joiner finds).
 - **Mob targets** (#263, N14): a mob keeps a candidate set (`Mob.targets`, filled with `add_target`; `target` is the avatar it is engaged with). It notices every live candidate by its existing sight and flashlight rule and engages the nearest one it notices (a hit from a registered avatar engages that avatar; captain vent crawlers inherit the captain's candidates); once engaged it keeps that target and re-picks (the nearest other noticed candidate) only when the target dies, leaves, or is lost for the mob's existing memory time. Footsteps and gunfire are heard from every live candidate, and the stalker strikes the nearest avatar in reach and treats any avatar's view as "seen". With one player nothing changes.
 - **Ladder camping** (#775): a ladder is not a safe spot. A melee mob has a vertical reach (brute and captain: their
   height; crawler and swarm: height + 8 px; gunner, scavenger, spitter: none, they shoot; vent moth and stalker are
@@ -829,7 +844,8 @@ slot (`ItemDef.attach_slot`). Every number lives in one table, `Attachments.DEFS
   takes an optional 4th `source` (a projectile passes its `shooter`, a grenade itself, a crawler lunge or captain
   swipe/dash `self`); the Player keeps `last_damage_source` and the killer label comes from it. The debug damage key
   reads "Unknown". **Raid time** is `raid_duration - time_left` when the raid ends, shown in whole seconds, so MIA reads
-  exactly the full duration. **MIA** uses the KIA layout, titled MISSING IN ACTION, cause "the raid timer".
+  exactly the full duration (a networked run counts from
+  its join instead, "Late joiners" under Networking). **MIA** uses the KIA layout, titled MISSING IN ACTION, cause "the raid timer".
   **Quit mid-raid**: no screen can show at quit time, so `Boot` shows the KIA summary at the next launch (cause "You
   quit mid-raid (counts as death, #40)", the lost loadout's value, raid time and kills "unknown";
   `Profile.abandoned_loss` is captured before the death wipes it). Headless boots skip that screen (the raid is still
@@ -2730,7 +2746,7 @@ server derives the player id; a client never names one.
 
 Decided with `docs/plans/81-live-raid-instances.md` (L1-L5, L7). **Built:** the director's logic only
 (`scripts/net/director/`, `tests/test_director.gd`), since C2 the instance link and director-mode admission, and
-since C3 the `--director` front door and the online dock (both below). **Planned:** late-joiner mobs (C4).
+since C3 the `--director` front door and the online dock (both below), and, with C4, late joiners ("Late joiners" below).
 
 - **Process model.** One raid per process (N8). The director launches `--server` children on its own host through
   `InstanceLauncher` (`LocalProcessLauncher` today; one server for now, D20). Ports 24601-24640, at most 4 instances
@@ -2863,6 +2879,21 @@ amendment). **Built:** `scripts/net/director/director_server.gd`, `director_prot
   `--director-orphan-sec` (to instances), `--director-min-left`, `--director-seat-ttl`, `--director-dir`,
   `--director-host-lock-port`, `--net-token`. Client: `--net-dock <derelict id>` (with `--online`) goes straight to the
   screen without loading the local profile. No hook seats, moves or settles a player.
+
+### Late joiners (#802, plan 81 C4)
+
+Decided with `docs/plans/81-live-raid-instances.md` (L8, L13). **Built:** `Mob.stir` and its triggers, the join clock in
+`Raid.add_run`, and `tests/test_net_late_join.gd`.
+
+- **The world as it is** (L8). A late joiner joins the live world: nothing is reset or refilled for them. Looted
+  containers stay looted, the dead stay bodies, doors stay as they were left, and joining changes none of it. Its clock
+  is the server's, and it is sent nothing it cannot see (N7a).
+- **Same entrance** (D19). It spawns at `level.player_spawn` like everyone. Players can fight each other, so an ambush
+  there is possible: accepted until playtests show it.
+- **Stirred-up mobs** follow the stay-on-edge rule (see "Stay on edge" under Movement and combat).
+- **Result.** A late joiner's raid time counts from its join: `Raid.add_run`, the server's path, keeps the clock at the
+  join (`RaidRun.joined_time_left`). It is not taken at `RaidRun.setup`: offline that runs before the generated map
+  raises the clock to 30 min. Offline raid times are unchanged.
 
 ### Join online (#821)
 

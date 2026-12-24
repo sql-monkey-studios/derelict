@@ -100,6 +100,7 @@ static func explode(world_node: Node, at: Vector2, camera: GameCamera = null, so
 	for n in world_node.get_tree().get_nodes_in_group(GROUP):
 		if n is Mob and (n as Mob).global_position.distance_to(at) <= ALERT_RADIUS:
 			(n as Mob).hear(at) # sound ignores cover
+			(n as Mob).stir() # L13
 	for n in world_node.get_tree().get_nodes_in_group(GROUP):
 		var t := n as Node2D
 		if t == null or not t.is_inside_tree() or t.get_world_2d() != world_node.get_world_2d():

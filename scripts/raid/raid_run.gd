@@ -36,6 +36,10 @@ var drops_body := true
 ## True on the server for a disconnected avatar (#268, Q23) or one whose peer has sent no input for a while (#819): it
 ## makes no extract progress. Always false offline.
 var progress_frozen := false
+## The raid clock when a server avatar's run joined (#802, plan 81 L8 and C4.6): its elapsed time counts from there. Set
+## by Raid.add_run alone, never by setup: offline, setup runs before the generated map raises the clock to BOSS_DURATION.
+## Negative: the run counts from the raid's start.
+var joined_time_left := -1.0
 
 var _raid: Raid
 var _level: Level
@@ -104,7 +108,8 @@ func end(o: Raid.Outcome) -> void:
 	stats.boarding = _raid.boarding
 	HitchLog.note("raid end %d" % o)
 	_settle_xp()
-	stats.elapsed = _raid.raid_duration - _raid.time_left # exact (MIA is the full duration); the debug short timer shortens it
+	var from := _raid.raid_duration if joined_time_left < 0.0 else joined_time_left # a late joiner's run: from its join
+	stats.elapsed = from - _raid.time_left # exact (MIA is all of it); the debug short timer shortens it
 	if o == Raid.Outcome.EXTRACTED:
 		stats.record_items(_bag_stacks())
 		stats.record_exit(extracted_at, extracted_kind, _raid.time_left)

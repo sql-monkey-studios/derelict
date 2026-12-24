@@ -18,7 +18,7 @@ var outcome: Raid.Outcome
 var abandoned := false
 ## True for a boarding (#161): the title and exit line are the boarding's own. Set by the run from its raid.
 var boarding := false
-## Seconds the raid ran (Raid sets it when the raid ends).
+## Seconds the run lasted (set when it ends): from the raid's start, or on a server from the player's join (#802).
 var elapsed := 0.0
 ## Kills by mob label ("Gunner" -> 2).
 var kills_by_type := {}
