@@ -8,12 +8,14 @@ extends RefCounted
 ## A packet that fits passes unchanged, so an older game, or DevServer's probe, still gets an answer. A larger one goes
 ## out as pieces, joined at the other end; a lost piece loses that one packet, and ENet handles it like any other loss.
 ## host() and join() return the ENet peer to use. It owns this object: freeing the peer sends what ENet still had queued
-## (its goodbye), stops the thread and frees the ports.
+## (its goodbye), stops the thread and frees the ports. A server also limits what one machine can take (#836):
+## MAX_LINKS_PER_ADDRESS places per address, one ENet connection per place, and MAX_BYTES_BEFORE_LOGIN until the login
+## is accepted.
 
 ## 512 bytes got through where 520 did not; the 12 to spare are for whatever a tunnel on the way adds.
 const MAX_PACKET := 500
 ## A piece: MAGIC (2 bytes), the packet's number (2), the piece's index (1), how many pieces (1), then its share. The
-## magic reads as ENet peer 0xDE1, far over MAX_PEERS, so an end without this file drops a piece as a stranger's.
+## magic reads as ENet peer 0xDE1, far over MAX_LINKS, so an end without this file drops a piece as a stranger's.
 const MAGIC_0 := 0x0D
 const MAGIC_1 := 0xE1
 const HEADER := 6
@@ -30,6 +32,15 @@ const MAX_LINKS := 64
 const LINK_MSEC := 60000
 const LINK_IDLE_MSEC := 35000
 const EVICT_MSEC := 10
+## Server (#836): places one address may hold, so one machine cannot take them all. A "Join online" join takes two
+## (PlaytestScreen's DevServer.answers probe holds one for LINK_MSEC, then the join), so 8 players behind one address
+## hold 16, and 8 are left for rejoins and retries. At the cap a new remote of that address is refused: ending one of
+## its own links would leave that one's ENet slot taken.
+const MAX_LINKS_PER_ADDRESS := 24
+## Server (#836): what ENet is given of a remote before its owner accepts its login: every datagram it sends, pieces
+## counted as they came. Past it nothing more goes through, so ENet cannot be made to put a huge message together for a
+## stranger. A hello, and the director's one request, are a few KB at most.
+const MAX_BYTES_BEFORE_LOGIN := 32768
 ## A link its owner is done with (release) stays this long, so ENet's last packets still go through.
 const RELEASE_MSEC := 1000
 ## Packets read from one socket before the others get a turn.
@@ -54,7 +65,7 @@ static func remote_ip(peer: ENetMultiplayerPeer, loopback_port: int) -> String:
 
 
 ## Server (#801): the remote ENet sees on `loopback_port` is finished with, so its place is freed after RELEASE_MSEC
-## instead of LINK_MSEC. A new connection from the same address takes the release back. `peer` is a host()'s.
+## instead of LINK_MSEC. A new connection from the same address and port takes the release back. `peer` is a host()'s.
 static func release(peer: ENetMultiplayerPeer, loopback_port: int) -> void:
 	var me: SmallPackets = peer.get_meta(META, null)
 	if me == null:
@@ -62,6 +73,24 @@ static func release(peer: ENetMultiplayerPeer, loopback_port: int) -> void:
 	me._pump.mutex.lock()
 	me._pump.released[loopback_port] = Time.get_ticks_msec() + RELEASE_MSEC
 	me._pump.mutex.unlock()
+
+
+## Server (#836): the remote on `loopback_port` has logged in, so MAX_BYTES_BEFORE_LOGIN no longer holds it. `peer` is
+## a host()'s.
+static func accept(peer: ENetMultiplayerPeer, loopback_port: int) -> void:
+	var me: SmallPackets = peer.get_meta(META, null)
+	if me == null:
+		return
+	me._pump.mutex.lock()
+	me._pump.accepted[loopback_port] = true
+	me._pump.mutex.unlock()
+
+
+## Server, tests only (#836): MAX_LINKS_PER_ADDRESS for this server, for a test that needs more from one machine.
+static func set_per_address(peer: ENetMultiplayerPeer, n: int) -> void:
+	var me: SmallPackets = peer.get_meta(META, null)
+	if me != null:
+		me._pump.per_address = n
 
 
 ## A server's ENet peer whose public port is `port` on `bind`. Returns [peer (null on failure), Error].
@@ -137,6 +166,11 @@ static func is_piece(bytes: PackedByteArray) -> bool:
 	return bytes.size() >= 2 and bytes[0] == MAGIC_0 and bytes[1] == MAGIC_1
 
 
+## What MAX_LINKS_PER_ADDRESS counts (#836): an IPv4 address, or an IPv6 one's /64 (Godot writes all eight groups).
+static func _address_key(ip: String) -> String:
+	return ":".join(ip.split(":").slice(0, 4))
+
+
 ## ENet's first packet of a connection: it has no peer number yet (0xFFF; the top 4 bits are flags).
 static func is_connect(bytes: PackedByteArray) -> bool:
 	return bytes.size() >= 2 and (bytes[0] & 0x0F) == 0x0F and bytes[1] == 0xFF
@@ -186,8 +220,15 @@ class Link:
 	var joiner := Joiner.new()
 	var ip := ""
 	var port := 0
+	var address := "" # what MAX_LINKS_PER_ADDRESS counts (#836)
 	var heard := 0 # msec
 	var known := false # it has sent more than a first packet
+	# #836: the connect id of the one ENet connection this link carries; what it has sent while not logged in; and
+	# whether that went past MAX_BYTES_BEFORE_LOGIN, after which nothing of it reaches ENet.
+	var connect_id := PackedByteArray()
+	var bytes := 0
+	var logged_in := false
+	var dead := false
 	var _number := 0
 
 	func pieces(packet: PackedByteArray) -> Array[PackedByteArray]:
@@ -196,15 +237,18 @@ class Link:
 		return SmallPackets.split(packet, _number)
 
 
-## What the thread runs. Once started, only the thread touches it, but for `stopping`.
+## What the thread runs. Once started, only the thread touches it, but for `stopping`, `per_address` (set_per_address,
+## tests only) and what `mutex` guards.
 class Pump:
 	var outer := PacketPeerUDP.new()
 	var client: Link # a client's one link; null on a server
 	var links := {} # server: "ip:port" -> Link
 	var remotes := {} # server: the loopback port a link reaches ENet from -> its remote's ip; read under `mutex`
 	var released := {} # server: loopback port -> when (msec) its link goes; under `mutex`
+	var accepted := {} # server (#836): loopback port -> true: its remote logged in; under `mutex`
 	var mutex := Mutex.new()
 	var enet_port := 0 # ENet's own loopback port
+	var per_address := MAX_LINKS_PER_ADDRESS
 	var stopping := false
 	var _evict_at := 0 # msec; see EVICT_MSEC
 
@@ -261,9 +305,39 @@ class Pump:
 				continue
 			if SmallPackets.is_piece(packet):
 				packet = link.joiner.add(packet, now)
-			if not packet.is_empty():
+			if SmallPackets.is_connect(packet) and not _takes_connect(link, packet, now):
+				continue
+			if not packet.is_empty() and not link.dead:
 				link.inner.put_packet(packet)
 		return moved
+
+	## #836: each ENet connection takes one of ENet's slots, so a link carries one: a first packet goes through only
+	## with the link's first connect id, or with the one new id a released link takes, which starts the link afresh.
+	## True = forward it. (The id is the 37th to 40th byte of the command, after a header of 2 bytes, or 4 with the sent
+	## time.)
+	func _takes_connect(link: Link, packet: PackedByteArray, now: int) -> bool:
+		var at := (4 if packet[0] & 0x80 else 2) + 40
+		if packet.size() < at + 4:
+			return false
+		var id := packet.slice(at, at + 4)
+		if link.connect_id.is_empty():
+			link.connect_id = id
+		if link.connect_id == id:
+			return true
+		var port := link.inner.get_local_port()
+		mutex.lock()
+		var freed: bool = released.erase(port)
+		if freed:
+			accepted.erase(port)
+		mutex.unlock()
+		if not freed:
+			return false
+		link.connect_id = id
+		link.bytes = 0
+		link.logged_in = false
+		link.dead = false
+		link.heard = now
+		return true
 
 	func _server_out(now: int) -> bool:
 		var moved := false
@@ -299,25 +373,47 @@ class Pump:
 		var link: Link = links.get(key)
 		var first := SmallPackets.is_connect(packet)
 		if link == null:
-			if not first or not _make_room(now):
+			var address := SmallPackets._address_key(ip)
+			if not first or _held_by(address) >= per_address or not _make_room(now):
 				return null
 			link = Link.new()
 			if link.inner.connect_to_host(LOOPBACK, enet_port) != OK:
 				return null
 			link.ip = ip
 			link.port = port
+			link.address = address
 			links[key] = link
 			mutex.lock()
 			remotes[link.inner.get_local_port()] = ip
 			released.erase(link.inner.get_local_port()) # left by an earlier link that went before its release was due
+			accepted.erase(link.inner.get_local_port()) # and nobody's login is this one's (#836)
 			mutex.unlock()
-		elif first and not released.is_empty():
-			mutex.lock()
-			released.erase(link.inner.get_local_port())
-			mutex.unlock()
-		link.heard = now
-		link.known = link.known or not first
+			link.heard = now
+		_count(link, packet.size())
+		if not link.dead: # a dead one goes LINK_MSEC after its last forwarded packet, and gives up its place first
+			link.heard = now
+			link.known = link.known or not first
 		return link
+
+	## #836: before its login is accepted, a remote has MAX_BYTES_BEFORE_LOGIN.
+	func _count(link: Link, size: int) -> void:
+		if link.logged_in or link.dead:
+			return
+		link.bytes += size
+		if link.bytes <= MAX_BYTES_BEFORE_LOGIN:
+			return
+		mutex.lock()
+		link.logged_in = accepted.erase(link.inner.get_local_port())
+		mutex.unlock()
+		if not link.logged_in:
+			link.dead = true
+			link.known = false
+
+	func _held_by(address: String) -> int:
+		var n := 0
+		for link: Link in links.values():
+			n += int(link.address == address)
+		return n
 
 	## True when there is a place for a new remote. With all taken, the longest silent one goes: first one that never got
 	## past its first packet, else one silent for LINK_IDLE_MSEC. A flood can keep newcomers out, but not push a player out.
