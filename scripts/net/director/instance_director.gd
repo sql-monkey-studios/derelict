@@ -67,7 +67,8 @@ var host_lock_port := 24589
 
 var _instances := {} # id -> Instance, oldest first; a pending launch has a negative id
 ## player id -> {state, insts: Array, conn, expires, held_until, seat_only}. `seat_only` (a breached lock only, L4):
-## instance id -> [until, kick_on_join] for each named instance that holds nothing but an unused seat.
+## instance id -> [until, kick_on_join] for each named instance that holds nothing but an unused seat. A held run also
+## has `held_by`, the instance that reported it.
 var _locks := {}
 var _requests := {} # conn -> {player_id, pool, deadline, ack_due, tries, excluded}
 var _next_id := 1

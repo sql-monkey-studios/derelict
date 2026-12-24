@@ -1196,7 +1196,7 @@ class ReusingLauncher:
 		return reuse if reuse > 0 else super(args)
 
 
-# C1.6
+# C1 scope: ports and the instance command line
 func test_launcher_ports_and_args() -> void:
 	var launcher := LocalProcessLauncher.new()
 	launcher.first_port = 24601
@@ -1209,6 +1209,7 @@ func test_launcher_ports_and_args() -> void:
 	OS.unset_environment("DERELICT_LINK_SECRET")
 
 
+# C1.6
 func test_real_processes() -> void:
 	var launcher := QuitLauncher.new()
 	var quitting := launcher.launch({})

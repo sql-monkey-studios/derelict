@@ -1036,9 +1036,9 @@ it without asking the owner. Tone: gritty, scary raids and scrappy, funny towns.
   from a raid started by docking at a derelict adds 1; death, MIA, the guided first raid and debug direct-starts do
   not. The time is the design's 8-15 min for every derelict (a placeholder until per-planet values, #1). Danger,
   faction, ships in orbit, contracts and notes are not built yet.
-- **Live instances:** about 6 players each. You join one with room and at least 8 min left, otherwise a new one starts.
-  Late joiners land in a picked-over map with stirred-up mobs. Needs the server (#36). The server holds 8 per
-  instance and fills the busiest first (decided, D16; "Raid instance director" under Networking).
+- **Live instances:** at most 8 players, typically about 6, busiest filled first. You join one with room and at least 8 min left, otherwise a new one starts.
+  Late joiners land in a picked-over map with stirred-up mobs. Needs the server (#36). Decided, D16; "Raid instance
+  director" under Networking.
 - **Extract kinds:** always-open, conditional, paid smuggler, and a shared one-shot. Some stay hidden until found.
 - **Bosses:** phases, telegraphed attacks, unique drops. Each spawns only a few times per day.
 - **Events:** rotating per-planet modifiers (solar storm, power surge, infestation), shown on the planet card. Not every
@@ -2713,8 +2713,10 @@ the instance link and director-mode admission (C2), the `--director` front door 
   `retire` takes requests again.
 - **Waiting.** Requests for a starting instance reserve slots, so many at once cause one launch. No `ready` in 20 s:
   `busy`, and the child is killed. A child that exits before `ready` is tried once more. A request ends after 60 s.
-- **Session lock.** Taken as soon as the login yields a player id, so one id never gets two seats; released only when
-  the instance reports `released` (never on `settled` alone) or the director forgets the instance. A locked id is
+- **Session lock.** Taken as soon as the login yields a player id, so one id never gets two seats. Before a seat is
+  sent, a refusal, the deadline or a cancel frees it; a sent seat also frees it on `unseated`, `seat_refused` or the
+  seat's expiry; once joined, only the instance's `released` (never `settled` alone) or the director forgetting the
+  instance does. A locked id is
   refused `in_raid` (a run) or `try_again`, except a reconnect: the same derelict, while the run is held, returns the
   player to that instance. A join the director did not grant locks the id or is kicked. An id that two instances name
   (that join, or a re-link hello naming an id locked elsewhere) is a run locked to both until each has released it or
