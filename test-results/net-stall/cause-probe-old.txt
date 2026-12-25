@@ -1,0 +1,150 @@
+===== run 1 (same probe, old check) =====
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+ERROR: Couldn't open directory at path "user://test_net_harness_profiles_10012".
+   at: get_files_at (core/io/dir_access.cpp:572)
+   GDScript backtrace (most recent call first):
+       [0] known_last_rooms (res://scripts/net/profile_store.gd:83)
+       [1] start_server (res://scripts/net/net_raid.gd:333)
+       [2] start (res://tests/net_harness.gd:159)
+       [3] _initialize (res://tests/test_net_stall.gd:33)
+NET: server listening on 127.0.0.1:26888 seed 4242
+PASS: server binds 127.0.0.1 on a random port
+PASS: server_relay is off on the server
+PASS: clients start
+NET: login accepted for peer 729550147 (debug)
+NET: login accepted for peer 227121676 (debug)
+NET: joined as peer 729550147 seed 4242
+NET: joined as peer 227121676 seed 4242
+PASS: before any stall: the server applies its input again (90 frames)
+PASS: before any stall: its input moves its avatar (84 px)
+PASS: before any stall: it receives snapshots (90 ticks)
+PASS: the stalled client neither sends nor reads
+PASS: the server still has a client silent for 11000 ms
+PROBE: dropped 241 datagrams bound for A's ENet port 59399
+PROBE: the note arrived 43 ticks (714 ms) after resume
+PASS: after the stall both ends still have the connection
+PASS: a reliable message sent during the stall arrives
+PASS: after the client's stall: the server applies its input again (90 frames)
+PASS: after the client's stall: its input moves its avatar (87 px)
+PASS: after the client's stall: it receives snapshots (90 ticks)
+PASS: a client still has a server silent for 11000 ms
+PASS: after the server's stall both ends still have the connection
+PASS: after the server's stall snapshots arrive (90 ticks)
+PASS: after the server's stall, with most of its frames lost: the server applies its input again (90 frames)
+PASS: after the server's stall, with most of its frames lost: its input moves its avatar (85 px)
+PASS: after the server's stall, with most of its frames lost: it receives snapshots (90 ticks)
+PASS: the client about to vanish is connected
+NET: peer 227121676 left mid-raid; its avatar stays in the raid
+PASS: a client that is gone is dropped, after 25783 ms and within 30000
+PASS: and its avatar is held as a disconnected one
+PASS: fixture: the stall outlasts the extract time
+PASS: fixture: the silent avatar still stands in the open zone
+PASS: a client silent in an open zone past the extract time is not extracted and makes no progress
+NET: raid result EXTRACTED, extract SERVICE HATCH, 0 item lines (0 cr), 50 XP, 0 kills
+NET: my result EXTRACTED, extract SERVICE HATCH, killer -
+PASS: once its input resumes it extracts
+NET: refused peer 424242 (no hello)
+PASS: a silent peer that never logged in frees its slot, after 7397 ms and under 15000
+PASS: the sentinel Profile.current is unchanged after the server ran
+net stall tests: 28 checks, 0 failed
+exit code 0
+
+===== repeat run 2 (same probe, old check) =====
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+ERROR: Couldn't open directory at path "user://test_net_harness_profiles_13020".
+   at: get_files_at (core/io/dir_access.cpp:572)
+   GDScript backtrace (most recent call first):
+       [0] known_last_rooms (res://scripts/net/profile_store.gd:83)
+       [1] start_server (res://scripts/net/net_raid.gd:333)
+       [2] start (res://tests/net_harness.gd:159)
+       [3] _initialize (res://tests/test_net_stall.gd:33)
+NET: server listening on 127.0.0.1:29271 seed 4242
+PASS: server binds 127.0.0.1 on a random port
+PASS: server_relay is off on the server
+PASS: clients start
+NET: login accepted for peer 885275863 (debug)
+NET: login accepted for peer 1958678955 (debug)
+NET: joined as peer 885275863 seed 4242
+NET: joined as peer 1958678955 seed 4242
+PASS: before any stall: the server applies its input again (89 frames)
+PASS: before any stall: its input moves its avatar (87 px)
+PASS: before any stall: it receives snapshots (90 ticks)
+PASS: the stalled client neither sends nor reads
+PASS: the server still has a client silent for 11000 ms
+PROBE: dropped 247 datagrams bound for A's ENet port 64770
+PASS: after the stall both ends still have the connection
+FAIL: a reliable message sent during the stall arrives
+PASS: after the client's stall: the server applies its input again (89 frames)
+PASS: after the client's stall: its input moves its avatar (84 px)
+PASS: after the client's stall: it receives snapshots (90 ticks)
+PASS: a client still has a server silent for 11000 ms
+NET: peer 1958678955 left mid-raid; its avatar stays in the raid
+PASS: after the server's stall both ends still have the connection
+PASS: after the server's stall snapshots arrive (90 ticks)
+FAIL: after the server's stall, with most of its frames lost: the server applies its input again (0 frames)
+FAIL: after the server's stall, with most of its frames lost: its input moves its avatar (0 px)
+FAIL: after the server's stall, with most of its frames lost: it receives snapshots (0 ticks)
+NET: disconnected
+PASS: the client about to vanish is connected
+NET: peer 885275863 left mid-raid; its avatar stays in the raid
+PASS: a client that is gone is dropped, after 16910 ms and within 30000
+PASS: and its avatar is held as a disconnected one
+FAIL: fixture: A is connected and the raid has an open extract zone
+NET: refused peer 424242 (no hello)
+PASS: a silent peer that never logged in frees its slot, after 8287 ms and under 15000
+PASS: the sentinel Profile.current is unchanged after the server ran
+net stall tests: 25 checks, 5 failed
+exit code 1
+
+===== repeat run 3 (same probe, old check) =====
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+ERROR: Couldn't open directory at path "user://test_net_harness_profiles_2104".
+   at: get_files_at (core/io/dir_access.cpp:572)
+   GDScript backtrace (most recent call first):
+       [0] known_last_rooms (res://scripts/net/profile_store.gd:83)
+       [1] start_server (res://scripts/net/net_raid.gd:333)
+       [2] start (res://tests/net_harness.gd:159)
+       [3] _initialize (res://tests/test_net_stall.gd:33)
+NET: server listening on 127.0.0.1:38810 seed 4242
+PASS: server binds 127.0.0.1 on a random port
+PASS: server_relay is off on the server
+PASS: clients start
+NET: login accepted for peer 1295667127 (debug)
+NET: login accepted for peer 1687497932 (debug)
+NET: joined as peer 1295667127 seed 4242
+NET: joined as peer 1687497932 seed 4242
+PASS: before any stall: the server applies its input again (90 frames)
+PASS: before any stall: its input moves its avatar (87 px)
+PASS: before any stall: it receives snapshots (90 ticks)
+PASS: the stalled client neither sends nor reads
+PASS: the server still has a client silent for 11000 ms
+PROBE: dropped 244 datagrams bound for A's ENet port 60098
+PASS: after the stall both ends still have the connection
+FAIL: a reliable message sent during the stall arrives
+PASS: after the client's stall: the server applies its input again (89 frames)
+PASS: after the client's stall: its input moves its avatar (84 px)
+PASS: after the client's stall: it receives snapshots (90 ticks)
+PASS: a client still has a server silent for 11000 ms
+NET: peer 1687497932 left mid-raid; its avatar stays in the raid
+PASS: after the server's stall both ends still have the connection
+PASS: after the server's stall snapshots arrive (90 ticks)
+FAIL: after the server's stall, with most of its frames lost: the server applies its input again (0 frames)
+FAIL: after the server's stall, with most of its frames lost: its input moves its avatar (0 px)
+FAIL: after the server's stall, with most of its frames lost: it receives snapshots (0 ticks)
+NET: disconnected
+PASS: the client about to vanish is connected
+NET: peer 1295667127 left mid-raid; its avatar stays in the raid
+PASS: a client that is gone is dropped, after 29144 ms and within 30000
+PASS: and its avatar is held as a disconnected one
+FAIL: fixture: A is connected and the raid has an open extract zone
+NET: refused peer 424242 (no hello)
+PASS: a silent peer that never logged in frees its slot, after 8549 ms and under 15000
+PASS: the sentinel Profile.current is unchanged after the server ran
+net stall tests: 25 checks, 5 failed
+exit code 1

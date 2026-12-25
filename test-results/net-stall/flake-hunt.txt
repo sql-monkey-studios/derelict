@@ -1,0 +1,3 @@
+$ bash tests/flake_hunt.sh net_stall 20 5
+net_stall: 0/20 failed
+exit code 0

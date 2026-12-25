@@ -1,5 +1,0 @@
-import: godot --headless --path . --import --quit (exit 0, no SCRIPT ERROR / Parse Error)
-smoke: godot --headless --path . --quit-after 300 (exit 0, no SCRIPT ERROR / Parse Error)
-suite: bash tests/run_all.sh -j 4 (exit 0)
-ALL PASSED (218 test files)
-boss tests: 133 checks, 0 failed

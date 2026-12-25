@@ -1,0 +1,8 @@
+$ bash tests/run_all.sh test_boss.gd test_net_stall   (after merging main, which changed tests/test_boss.gd)
+PASS import (6s)
+PASS tests/test_boss.gd (11s)
+PASS tests/test_net_stall.gd (103s)
+ALL PASSED (2 test files)
+boss tests: 133 checks, 0 failed
+net stall tests: 28 checks, 0 failed
+exit 0
