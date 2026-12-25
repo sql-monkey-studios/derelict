@@ -1046,12 +1046,8 @@ func test_summary_lost() -> void:
 		if not await H.wait(func() -> bool: return c.summary != null and c.summary.reconciling(), who + "'s step"):
 			return
 		var head := c.summary.reconcile_head.text
-		if online:
-			check(head.begins_with("STASH FULL") and head.contains("3 minutes"),
-					"C3.4c the online step's heading names the 3-minute limit (%s)" % head)
-		else:
-			check(head.begins_with("STASH FULL") and not head.contains("minutes"),
-					"C3.4c without an online raid the heading is as before (%s)" % head)
+		check(head.begins_with("STASH FULL") and head.contains("3 minutes"), # both: every server has the limit (#810)
+				"C3.4c the step's heading names the 3-minute limit, online %s (%s)" % [online, head])
 		s.multiplayer.multiplayer_peer.disconnect_peer(c.my_id)
 		if not await H.wait(func() -> bool: return not c.summary.reconciling(), "the step to close", 4.0):
 			return
