@@ -1,0 +1,55 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+ERROR: Couldn't open directory at path "user://test_net_harness_profiles_89510".
+   at: get_files_at (core/io/dir_access.cpp:572)
+   GDScript backtrace (most recent call first):
+       [0] known_last_rooms (res://scripts/net/profile_store.gd:83)
+       [1] start_server (res://scripts/net/net_raid.gd:322)
+       [2] start (res://tests/net_harness.gd:159)
+       [3] _initialize (res://tests/test_net_crosshair.gd:28)
+NET: server listening on 127.0.0.1:28102 seed 4242
+PASS: server binds 127.0.0.1 on a random port
+PASS: server_relay is off on the server
+PASS: clients start
+NET: login accepted for peer 936765551 (debug)
+NET: login accepted for peer 695061050 (debug)
+NET: joined as peer 936765551 seed 4242
+NET: joined as peer 695061050 seed 4242
+-- start
+PASS: a networked raid starts with the game holding the mouse (system cursor hidden)
+PASS: and the crosshair is shown
+PASS: the crosshair is redrawn as the mouse moves
+-- inventory
+PASS: the crosshair is shown over the open inventory
+PASS: and drawn above the loot panel
+PASS: above the rest of the HUD and below the pause menu
+PASS: and it takes no clicks from the panel
+-- release
+PASS: Esc releases the mouse (and opens the menu)
+PASS: and hides the crosshair
+PASS: Esc again closes the menu: the crosshair is back
+PASS: focus loss releases the mouse and hides the crosshair
+PASS: a click back takes the mouse again (system cursor hidden)
+PASS: and the crosshair is still there
+-- wheel
+PASS: fixture: the Heal wheel opens over A's mirrored bag
+PASS: the crosshair is hidden with the quick-use wheel open
+PASS: and back when it closes
+-- pad aim
+PASS: with the right stick aiming, the crosshair sits on the stick's aim point ((264.0, 396.0), want (264.0, 396.0))
+PASS: otherwise on the mouse
+-- result
+NET: raid result KILLED IN ACTION, extract -, 2 item lines (140 cr), 0 XP, 0 kills
+NET: my result KILLED IN ACTION, extract -, killer Unknown
+PASS: the result screen releases the mouse and hides the crosshair
+FAIL: a left click on it leaves the mouse released, the crosshair hidden
+FAIL: and so does a pad button
+-- next raid, result under the Esc menu
+PASS: the next raid starts with the game holding the mouse
+PASS: and can take it back once released
+NET: raid result KILLED IN ACTION, extract -, 3 item lines (110 cr), 0 XP, 0 kills
+NET: raid finished (2 runs)
+NET: my result KILLED IN ACTION, extract -, killer Unknown
+FAIL: Resume in a menu left open under the result screen leaves the mouse released
+net crosshair tests: 27 checks, 3 failed

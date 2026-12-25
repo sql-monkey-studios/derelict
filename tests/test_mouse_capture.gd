@@ -174,6 +174,8 @@ func test_released_after_raid_end() -> void:
 		check(MouseCapture.captured, "%s: cursor captured during the raid" % case[0])
 		w.raid._end(case[1])
 		check(visible_cursor(), "%s: OS cursor visible on the result screen" % case[0])
+		MouseCapture.recapture() # Resume in an Esc menu left open when the raid ended (#827)
+		check(visible_cursor(), "%s: and nothing takes it back there" % case[0])
 		teardown(w)
 		paused = false
 		await frames(1)

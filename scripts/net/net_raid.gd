@@ -1275,7 +1275,7 @@ func _on_result_received(stats: RaidStats) -> void:
 		return
 	if summary != null:
 		return
-	MouseCapture.release()
+	MouseCapture.end_raid()
 	summary = RaidSummary.new()
 	summary.online = true # every server limits the stash-full step (#801, #810)
 	add_child(summary)
