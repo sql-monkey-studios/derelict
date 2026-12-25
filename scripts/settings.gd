@@ -7,6 +7,7 @@ extends Node
 ## state the - / = keys step. The Ambience slider drives Ambience.volume; Ambience owns the bus.
 
 const MASTER_BUS := &"Master"
+const MacGpuFixScript := preload("res://scripts/mac_gpu_fix.gd")
 
 var path := "user://settings.cfg"
 var master := 1.0
@@ -74,10 +75,15 @@ func apply() -> void:
 	if tree != null and tree.root != null:
 		tree.root.content_scale_stretch = Window.CONTENT_SCALE_STRETCH_INTEGER if integer_scale \
 				else Window.CONTENT_SCALE_STRETCH_FRACTIONAL
-		if DisplayServer.get_name() != "headless":
+		if sets_window_mode(DisplayServer.get_name()):
 			tree.root.mode = Window.MODE_FULLSCREEN if fullscreen else Window.MODE_WINDOWED
 	CombatFeedback.shake_scale = shake_intensity
 	CombatFeedback.damage_numbers = damage_numbers
+
+
+## Not headless, and not in a process that is exiting for a relaunch (#819): a fullscreen player sees one transition.
+static func sets_window_mode(display: String) -> bool:
+	return display != "headless" and not MacGpuFixScript.relaunching
 
 
 ## The SFX slider (0..1) as dB: 0 is Sfx.MIN_VOLUME_DB (-30 dB), 1 is 0 dB, linear in dB over that range.

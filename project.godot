@@ -258,6 +258,7 @@ renderer/rendering_method.mobile="gl_compatibility"
 
 [autoload]
 
+MacGpuFix="*res://scripts/mac_gpu_fix.gd"
 Debug="*res://scripts/debug.gd"
 HitchWatch="*res://scripts/debug/hitch_logger.gd"
 Settings="*res://scripts/settings.gd"
