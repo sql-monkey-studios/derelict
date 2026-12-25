@@ -1,0 +1,11 @@
+--- a/tests/test_net_stall.gd
++++ b/tests/test_net_stall.gd
+@@ -133,7 +133,7 @@
+ 	var tick := H.A.client.newest_tick
+ 	await _wait_msec(STALL_MSEC - 500) # sent late: by now a server with ENet's default timeout has dropped the client
+ 	if H.S.multiplayer.get_peers().has(H.a_id):
+-		(H.S.multiplayer as SceneMultiplayer).send_bytes(note, H.a_id, MultiplayerPeer.TRANSFER_MODE_RELIABLE)
++		pass # MUTATION #845: (H.S.multiplayer as SceneMultiplayer).send_bytes(note, H.a_id, MultiplayerPeer.TRANSFER_MODE_RELIABLE)
+ 	await _wait_msec(500)
+ 	H.check(p.highest_received == heard and H.A.client.newest_tick == tick, "the stalled client neither sends nor reads")
+ 	H.check(H.S.multiplayer.get_peers().has(H.a_id), "the server still has a client silent for %d ms" % STALL_MSEC)

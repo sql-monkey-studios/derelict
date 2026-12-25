@@ -140,7 +140,11 @@ func _client_stalls() -> void:
 	_resume(H.A)
 	await H.ticks(60)
 	H.check(_connected(H.A, H.a_id), "after the stall both ends still have the connection")
-	H.check(got[0], "a reliable message sent during the stall arrives")
+	# ENet doubles its resend wait after each miss, so a resend can come about as long after the resume as the stall
+	# lasted, and an older unacknowledged command can hold the note up until then.
+	var arrived: bool = await H.wait(func() -> bool: return got[0],
+		"the reliable message sent during the stall", STALL_MSEC / 1000.0)
+	H.check(arrived, "a reliable message sent during the stall arrives")
 	await _carries_on("after the client's stall")
 
 

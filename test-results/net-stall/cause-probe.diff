@@ -1,0 +1,56 @@
+diff --git a/scripts/net/small_packets.gd b/scripts/net/small_packets.gd
+index 8109571..24fe559 100644
+--- a/scripts/net/small_packets.gd
++++ b/scripts/net/small_packets.gd
+@@ -48,6 +48,10 @@ const BURST := 256
+ const LOOPBACK := "127.0.0.1"
+ const META := &"small_packets"
+ 
++# PROBE #845 (temporary, never committed): a client pump drops every datagram bound for the ENet on this port.
++static var probe_drop_port := 0
++static var probe_dropped := 0
++
+ var _pump: Pump
+ var _thread := Thread.new()
+ 
+@@ -286,6 +290,9 @@ class Pump:
+ 				break
+ 			moved = true
+ 			var packet := outer.get_packet()
++			if enet_port != 0 and enet_port == SmallPackets.probe_drop_port: # PROBE #845
++				SmallPackets.probe_dropped += 1
++				continue
+ 			if SmallPackets.is_piece(packet):
+ 				packet = client.joiner.add(packet, Time.get_ticks_msec())
+ 			if not packet.is_empty() and enet_port != 0:
+diff --git a/tests/test_net_stall.gd b/tests/test_net_stall.gd
+index 56b50dd..2629bfb 100644
+--- a/tests/test_net_stall.gd
++++ b/tests/test_net_stall.gd
+@@ -123,11 +123,14 @@ func _client_stalls() -> void:
+ 	await _carries_on("before any stall")
+ 	var note := PackedByteArray([0x77, 8, 1, 9])
+ 	var got := [false]
++	var resumed := [0, 0] # PROBE #845: physics frame and msec of the resume
+ 	(H.A.multiplayer as SceneMultiplayer).peer_packet.connect(func(_id: int, b: PackedByteArray) -> void:
+ 		if b == note:
+-			got[0] = true)
++			got[0] = true
++			print("PROBE: the note arrived %d ticks (%d ms) after resume" % [Engine.get_physics_frames() - resumed[0], Time.get_ticks_msec() - resumed[1]]))
+ 	var p: NetServer.Peer = H.S.server.peers[H.a_id]
+ 	_stall(H.A)
++	SmallPackets.probe_drop_port = (H.A.multiplayer.multiplayer_peer as ENetMultiplayerPeer).host.get_local_port() # PROBE #845
+ 	await H.ticks(10) # what it had already sent gets there
+ 	var heard := p.highest_received
+ 	var tick := H.A.client.newest_tick
+@@ -137,6 +140,10 @@ func _client_stalls() -> void:
+ 	await _wait_msec(500)
+ 	H.check(p.highest_received == heard and H.A.client.newest_tick == tick, "the stalled client neither sends nor reads")
+ 	H.check(H.S.multiplayer.get_peers().has(H.a_id), "the server still has a client silent for %d ms" % STALL_MSEC)
++	print("PROBE: dropped %d datagrams bound for A's ENet port %d" % [SmallPackets.probe_dropped, SmallPackets.probe_drop_port]) # PROBE #845
++	SmallPackets.probe_drop_port = 0 # PROBE #845
++	resumed[0] = Engine.get_physics_frames() # PROBE #845
++	resumed[1] = Time.get_ticks_msec() # PROBE #845
+ 	_resume(H.A)
+ 	await H.ticks(60)
+ 	H.check(_connected(H.A, H.a_id), "after the stall both ends still have the connection")
