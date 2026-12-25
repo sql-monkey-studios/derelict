@@ -2622,8 +2622,10 @@ started with it), **save gate** (what a director-mode instance asks before every
     at once. Both are per process; the next raid starts with no one played.
   - **Raid end and process exit.** When every run has ended (or the clock ran out with no run) and every result is
     settled, the server prints `NET: raid finished` and emits `NetRaid.raid_finished`, once. A real `--server`
-    process (`standalone`) then waits `RESULT_GRACE_SEC` (1 s) so each `RESULT` arrives first, disconnects its peers,
-    and quits with exit 0 0.3 s later: one raid per process. The in-process harness (`standalone` false) neither
+    process (`standalone`) then waits while a connected player with a full stash is still choosing what to keep (#810:
+    at most 3 minutes from the raid's end, `NetInstance.RECONCILE_MAX_SEC`, the same limit as a director-mode instance;
+    *decided, sam-mule-schantz 2026-12-24*), and `RESULT_GRACE_SEC` (1 s) more so each `RESULT` arrives first,
+    disconnects its peers, and quits with exit 0 0.3 s later: one raid per process. The in-process harness (`standalone` false) neither
     disconnects nor quits. A director-mode instance ends differently (#800, "Director-mode admission" below).
   - **Debug hook.** `--net-raid-duration <s>` (`NetLaunch`, read only in a debug build) sets the raid's length instead
     of `Raid.duration_for`; the real clock still runs and still ends the raid. A test sets the same through
@@ -2912,8 +2914,8 @@ amendment). **Built:** `scripts/net/director/director_server.gd`, `director_prot
   the usual login titles for one that is, "Could not connect to the server." when the director or the instance cannot be
   reached. No "Join again". Continue (there and on the result screen) goes to the title; the session stays online, so
   the next dock asks the director again. A headless client exits instead.
-- **Stash full online.** The result screen's heading adds "Choose within 3 minutes" (the instance's limit, above) for a
-  raid joined through the director. A lost connection closes the step as in any networked raid (#787).
+- **Stash full online.** The result screen's heading adds "Choose within 3 minutes" (the instance's limit, above), as in
+  every networked raid (#810). A lost connection closes the step as in any networked raid (#787).
 - **Debug hooks** (debug builds only; a release build ignores them). Director: `--allow-dev-login`,
   `--net-mob-ignore-peers`, `--director-raid-duration` (to instances as `--net-raid-duration`),
   `--director-orphan-sec` (to instances), `--director-min-left`, `--director-seat-ttl`, `--director-dir`,
@@ -2957,8 +2959,9 @@ stays the way in as docking (#801) and the shared space map (#804) arrive. Plan:
   "Different versions", "Could not join", "Connection lost") and **Join again**; the client never quits, so a checkout
   that differs from the server (map mismatch, malformed data) is told. A second run while the team is still in: "Your
   team is still in the raid. Join again when it ends." The result screen offers **Join again** (J / pad X) beside
-  Continue (a connection lost while it is up stays on it); joining again waits 2 s before it probes. A player who
-  disconnected gets the same character back while the raid is still running. The online Esc menu has **Back to single
+  Continue (a connection lost while it is up stays on it); joining again waits 2 s before it probes. While a teammate
+  with a full stash is still choosing what to keep (3 minutes at most, #810) the next raid has not started, so joining
+  again shows "Your team is still in the raid" too. A player who disconnected gets the same character back while the raid is still running. The online Esc menu has **Back to single
   player**; the avatar stays in the raid.
 - **The server's flags** (debug builds; `tools/raidserver`). `--net-idle-exit <sec>` quits 0 after that long with no
   logged-in player, from the start and after the last one leaves (a connection that never logs in does not count; the
