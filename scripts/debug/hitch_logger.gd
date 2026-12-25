@@ -30,6 +30,7 @@ extends Node
 ## The events are the last HitchLog notes.
 
 const THRESHOLD_MS := 100.0
+const MacGpuFixScript := preload("res://scripts/mac_gpu_fix.gd")
 enum Phase { PROCESS, RENDER, OS, PHYSICS }
 const PHASE_NAMES: Array[String] = ["process", "render", "os", "physics"]
 ## Where `godot -s` runs (tests, perf harnesses) log by default (#175): they share user:// with the game, and their
@@ -55,7 +56,7 @@ var _to_os := _enter.bind(Phase.OS)
 
 
 func _ready() -> void:
-	if not OS.is_debug_build():
+	if not OS.is_debug_build() or MacGpuFixScript.relaunching: # an exiting process's slow start is no hitch (#819)
 		set_process(false)
 		return
 	process_mode = Node.PROCESS_MODE_ALWAYS # paused result screens still count

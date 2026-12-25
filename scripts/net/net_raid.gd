@@ -42,6 +42,7 @@ const PROTOCOL_VERSION := 23 # v23 (#814): the combat own-state carries whether 
 ## The server spawns nothing for a peer until a valid hello arrives, and disconnects one that sends a bad hello or none,
 ## after a one-packet reject (NetAuth.encode_reject) saying why.
 const HELLO_MAGIC := 0x48
+const MacGpuFixScript := preload("res://scripts/mac_gpu_fix.gd")
 const MAX_HELLO_BYTES := 8 + NetAuth.MAX_TICKET_BYTES + 64
 ## A connected peer that has not said hello within this is disconnected.
 const HELLO_TIMEOUT_SEC := 5.0
@@ -262,6 +263,9 @@ var _had_run := {}
 
 func _ready() -> void:
 	name = "NetRaid"
+	if MacGpuFixScript.relaunching: # this process is quitting: start no server or connection, run no frame (#819)
+		process_mode = Node.PROCESS_MODE_DISABLED
+		return
 	if config.is_empty():
 		config = NetLaunch.current()
 	mode = config.mode
@@ -1271,7 +1275,7 @@ func _on_result_received(stats: RaidStats) -> void:
 		return
 	if summary != null:
 		return
-	MouseCapture.release()
+	MouseCapture.end_raid()
 	summary = RaidSummary.new()
 	summary.online = true # every server limits the stash-full step (#801, #810)
 	add_child(summary)

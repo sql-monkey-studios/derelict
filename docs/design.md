@@ -17,7 +17,15 @@ ends and keep everything) or **die** (lose everything except the secure pouch) â
 - Business model: buy-to-play with cosmetic-only purchases. Nothing that gives an in-raid edge.
 - Engine: Godot 4.6, GL Compatibility renderer. On macOS it runs through ANGLE (Metal-backed,
   `rendering/gl_compatibility/driver.macos="opengl3_angle"`): native OpenGL froze the game on a secondary, non-native
-  display (#19).
+  display (#19). On a Mac with an AMD GPU, ANGLE stalls for 5-6 s waiting on the GPU mid-draw, so the game sets
+  `ANGLE_FEATURE_OVERRIDES_ENABLED=useShadowBuffersWhenAppropriate` and relaunches itself once, as the variable must be
+  set before ANGLE starts (#819, `scripts/mac_gpu_fix.gd`). Game flags, user args and a scene path carry over to the
+  relaunch; engine flags (such as `--resolution` or `--position`) do not. A run with `--log-file`, `--write-movie`,
+  `--main-pack`, `--quit` or `--quit-after` is not relaunched, as losing one of those would break it. The relaunched
+  process is given `--log-file` for the usual `user://logs/godot.log`, so the logs rotate once a launch. The process the caller started exits at once: its exit code and Ctrl+C no longer follow the game. Opt out
+  with `--no-mac-gpu-fix` (`godot --path . -- --no-mac-gpu-fix`, or the exported binary with `++ --no-mac-gpu-fix`).
+  Runs under the editor debugger, `-s` script runs, opted-out runs and runs with the flags above are not relaunched,
+  so they can still freeze.
 
 ## World
 
@@ -1533,7 +1541,7 @@ loop is fun. Movement and shooting feel come first.
 
 - Pause and settings menu (#108): Esc opens a menu (Resume, Join online, Settings, Controls, Dev call, Quit to desktop; online, Back to single player instead of Join online, see "Join online (#821)") in a raid, on the stash screen and in space (#777; no mouse recapture there). Raids are live, so the menu does not pause them: the simulation keeps running under it and the menu says "raid continues"; opening it releases the mouse and closing it recaptures it. Esc in a loot panel or bag closes that first. A debug build adds a "Freeze game" toggle that truly pauses. Settings: master, SFX and Ambience volume sliders (the Ambience bus is created in code if missing), fullscreen, integer-scale lock, screen-shake intensity 0-100%, show damage numbers. They are saved to `user://settings.cfg` (the `Settings` autoload) and applied on boot; the SFX slider is the same state as the - / = keys, and F8/F9 still work. The Controls page is a read-only list of the active device's bindings (Heal, Throw and Use item are listed as "hold: pick", #182).
 - Discoverable quit (#186): the title screen has Quit (#817), and the stash screen has a **Quit** button at the bottom right and a small dim "Esc: menu" hint above it. Quit saves the profile and then runs the Esc menu's `quit_to_desktop` (the stash screen holds its PauseMenu as `pause_menu`, which tests swap for a spy). The raid HUD shows the same "Esc: menu" hint under the controls hints, gated like them (debug build with the debug gate on). No confirmation dialog.
-- Controls: Esc releases the mouse cursor (shows it, hides the crosshair, no firing; the game does not pause); a left click in the window recaptures it and that click does not fire. Focus loss also releases it. The mouse is also released (OS cursor visible) when a raid ends (extract, death or MIA result screen) and on the boot and stash screens; entering a raid captures it again. While the game holds the mouse the crosshair stands in for the hidden cursor, in an offline and a networked raid alike, drawn over the open inventory and loot panel; an open quick-use wheel hides it.
+- Controls: Esc releases the mouse cursor (shows it, hides the crosshair, no firing; the game does not pause); a left click in the window recaptures it and that click does not fire. Focus loss also releases it. The mouse is also released (OS cursor visible) when a raid ends (extract, death or MIA result screen) and on the boot and stash screens; on the result screen no click, pad button or menu Resume takes it back (#827); entering a raid captures it again. While the game holds the mouse the crosshair stands in for the hidden cursor, in an offline and a networked raid alike, drawn over the open inventory and loot panel; an open quick-use wheel hides it.
 
 ## Item icons and tooltips (#115)
 

@@ -437,7 +437,7 @@ func _on_run_ended(r: RaidRun) -> void:
 	if r.local:
 		Sfx.play(&"extract_success" if r.outcome == Outcome.EXTRACTED else &"sting")
 		get_tree().paused = true
-		MouseCapture.release() # result screen is not gameplay: show the OS cursor (#55)
+		MouseCapture.end_raid() # result screen is not gameplay: show the OS cursor (#55)
 		_show_result()
 		ended.emit(r.outcome)
 		if summary != null:

@@ -2,14 +2,18 @@ class_name MouseCapture
 extends RefCounted
 ## Whether the game owns the mouse. Esc / focus-out release it (OS cursor visible, no firing);
 ## a left click recaptures it and that click does not fire. Pad buttons (#102) never release it (B / Start are
-## ui_cancel for menus); a pad button press recaptures it.
+## ui_cancel for menus); a pad button press recaptures it. Once the raid is over (end_raid) nothing takes it back until
+## the next raid's reset.
 
 static var captured := true
 static var _swallow_fire := false
 static var _click_taken := false
+static var _raid_over := false
 
 
+## A raid starts: the game takes the mouse.
 static func reset() -> void:
+	_raid_over = false
 	captured = true
 	_swallow_fire = false
 	_click_taken = false
@@ -21,7 +25,16 @@ static func release() -> void:
 	_apply()
 
 
+## The raid's result screen is up: releases the mouse for good (#827). A networked raid goes on under that screen, so
+## the avatar still hears its clicks.
+static func end_raid() -> void:
+	_raid_over = true
+	release()
+
+
 static func recapture() -> void:
+	if _raid_over:
+		return
 	captured = true
 	_swallow_fire = true # the click that recaptured must not fire, even while held
 	_apply()
