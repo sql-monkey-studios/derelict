@@ -10,6 +10,8 @@ extends SceneTree
 ##     click brings it back
 ##   wheel: hidden while a quick-use wheel is open
 ##   pad aim: it sits on the right stick's aim point, not on the mouse
+##   result (#827): on the result screen the mouse stays released after a left click, a pad button and the Esc menu's
+##     Resume, with the crosshair hidden; the next raid takes the mouse again
 
 const NetHarness := preload("res://tests/net_harness.gd")
 
@@ -30,6 +32,8 @@ func _initialize() -> void:
 		await scenario_release()
 		await scenario_wheel()
 		scenario_pad_aim()
+		await scenario_result()
+		await scenario_result_under_menu()
 	H.cleanup()
 	MouseCapture.reset()
 	print("net crosshair tests: %d checks, %d failed" % [H.checks, H.failures])
@@ -105,12 +109,21 @@ func _esc() -> void:
 	await _frames()
 
 
-func _left_click() -> void:
+func _left_click(at := Vector2(320, 180)) -> void:
 	for down in [true, false]:
 		var ev := InputEventMouseButton.new()
 		ev.button_index = MOUSE_BUTTON_LEFT
 		ev.pressed = down
-		ev.position = Vector2(320, 180)
+		ev.position = at
+		A.get_viewport().push_input(ev)
+	await _frames()
+
+
+func _pad_press(button: JoyButton) -> void:
+	for down in [true, false]:
+		var ev := InputEventJoypadButton.new()
+		ev.button_index = button
+		ev.pressed = down
 		A.get_viewport().push_input(ev)
 	await _frames()
 
@@ -153,3 +166,43 @@ func scenario_pad_aim() -> void:
 	av.pad_aiming = false
 	var mouse: Vector2 = A.raid_hud.HudScript.crosshair_point(_crosshair(), av)
 	check(mouse == _crosshair().get_local_mouse_position().round(), "otherwise on the mouse")
+
+
+## Kills `c`'s avatar on the server and waits for its result screen.
+func _die(c: NetRaid, id: int, who: String) -> bool:
+	c.show_summary = true
+	H.avatar(id).take_damage(10000.0)
+	var up: bool = await H.wait(func() -> bool: return c.summary != null, who + "'s result screen")
+	await _frames()
+	return up
+
+
+func scenario_result() -> void:
+	print("-- result")
+	if not await _die(A, H.a_id, "A"):
+		return
+	check(not MouseCapture.captured and not _shown(), "the result screen releases the mouse and hides the crosshair")
+	await _left_click(Vector2(4, 4)) # a corner: on none of the screen's buttons
+	check(not MouseCapture.captured and not _shown(), "a left click on it leaves the mouse released, the crosshair hidden")
+	MouseCapture.release() # so the pad button is checked on its own
+	await _pad_press(JOY_BUTTON_X)
+	check(not MouseCapture.captured and not _shown(), "and so does a pad button")
+
+
+## B enters a raid after A's result (the same process, so the same mouse) and dies with its Esc menu open.
+func scenario_result_under_menu() -> void:
+	print("-- next raid, result under the Esc menu")
+	H.B.build_hud()
+	H.B.build_loot_ui()
+	H.B.build_presentation()
+	await _frames()
+	check(MouseCapture.captured, "the next raid starts with the game holding the mouse")
+	MouseCapture.release()
+	MouseCapture.recapture()
+	check(MouseCapture.captured, "and can take it back once released")
+	H.B.pause_menu.open()
+	if not await _die(H.B, H.b_id, "B"):
+		return
+	H.B.pause_menu.close() # Resume
+	await _frames()
+	check(not MouseCapture.captured, "Resume in a menu left open under the result screen leaves the mouse released")

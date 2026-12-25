@@ -1263,7 +1263,7 @@ func _on_result_received(stats: RaidStats) -> void:
 		return
 	if summary != null:
 		return
-	MouseCapture.release()
+	MouseCapture.end_raid()
 	summary = RaidSummary.new()
 	summary.online = bool(config.get("online", false)) # #801: this raid's config, not the process's --online
 	add_child(summary)
