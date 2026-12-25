@@ -228,3 +228,7 @@ slowest 5:
 After merging main (f4da1cd) into the branch (dbe7864):
 suite: bash tests/run_all.sh -j 4 (exit 0)
 ALL PASSED (219 test files)
+
+After merging main again (86687ac, with #841 and #843) into the branch (7e4620b):
+suite: bash tests/run_all.sh -j 4 (exit 0)
+ALL PASSED (220 test files)
