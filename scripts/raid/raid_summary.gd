@@ -37,7 +37,7 @@ var on_discard := Callable() # (inv: String, cell: Vector2i)
 var on_leave_all := Callable()
 var lost_label: Label ## why the step closed or never opened (#787), else null
 var _link_lost := false
-## #801: the raid was joined through the director, whose instance waits NetInstance.RECONCILE_MAX_SEC for the choices.
+## The result of a networked raid: its server waits NetInstance.RECONCILE_MAX_SEC for the choices (#801, #810).
 var online := false
 var _unanswered := 0 # reconcile choices asked and not yet answered by a sync
 var _keep_total := -1 # overflow count total when a keep was asked: unchanged on the next sync means it did not fit

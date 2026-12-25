@@ -79,8 +79,8 @@ const VALIDATE_TIMEOUT_SEC := 12.0
 const HEADLESS_MAX_FPS := 120
 ## #772: a server with --net-exit-when-empty exits this long after its last connected peer leaves.
 const EMPTY_EXIT_GRACE_SEC := 1.0
-## #268: once the raid has finished, a real server waits this long (so every RESULT arrives first), disconnects its
-## peers, and exits REJECT_GRACE_SEC later.
+## #268: once the raid has finished and nobody is choosing what to keep (#810), a real server waits this long (so every
+## RESULT arrives first), disconnects its peers, and exits REJECT_GRACE_SEC later.
 const RESULT_GRACE_SEC := 1.0
 ## #821: the exit code that tells tools/raidserver/raid.sh to start a fresh raid (--net-restart-when-done).
 const RESTART_EXIT := 75
@@ -243,6 +243,13 @@ var test_mob_ignore_peers := false
 var pilot: NetAutopilot
 ## Server (#268): raid_finished has gone out.
 var raid_over := false
+## Server (#810): the longest a finished raid waits for players still choosing what to keep. Tests shorten it.
+var reconcile_max_sec := NetInstance.RECONCILE_MAX_SEC
+## Tests (standalone false) set this so the raid's end runs _end_process, as a real server's does.
+var test_ends := false
+## Server (#810): seconds left of that wait (-1 = the raid is not ending), and of RESULT_GRACE_SEC with nobody choosing.
+var _end_left := -1.0
+var _end_grace := 0.0
 ## Server (#268): runs that ended and whose results are not settled yet (settled at the next tick).
 var _ended_runs: Array[RaidRun] = []
 ## Server (#268): extracted avatars, out of the tree (freed with this node).
@@ -1048,6 +1055,7 @@ func _process(delta: float) -> void:
 		if _empty_left > 0.0:
 			_count_empty(delta)
 		_count_idle(delta)
+		_count_end(delta)
 		_poll_stop_file(delta)
 		return
 	if mode != NetLaunch.Mode.CLIENT or client != null or _awaiting_dev_server or multiplayer.multiplayer_peer == null:
@@ -1265,7 +1273,7 @@ func _on_result_received(stats: RaidStats) -> void:
 		return
 	MouseCapture.release()
 	summary = RaidSummary.new()
-	summary.online = bool(config.get("online", false)) # #801: this raid's config, not the process's --online
+	summary.online = true # every server limits the stash-full step (#801, #810)
 	add_child(summary)
 	summary.setup(stats)
 	summary.continued.connect(leave_to_menu)
@@ -1924,8 +1932,8 @@ func _leave_world(p: NetServer.Peer) -> void:
 
 
 ## Server (#268): once every run has ended (or the clock ran out with no run) and every result is settled, emit
-## raid_finished, once. A real server (standalone) then disconnects its peers after RESULT_GRACE_SEC, so each RESULT
-## arrives first, and exits 0; the in-process harness (standalone false) does neither.
+## raid_finished, once. A real server (standalone) then ends once nobody is choosing what to keep (_count_end); the
+## in-process harness (standalone false) does not.
 func _check_raid_over() -> void:
 	if raid_over or rules == null:
 		return
@@ -1937,8 +1945,27 @@ func _check_raid_over() -> void:
 	raid_over = true
 	print("NET: raid finished (%d runs)" % rules.runs.size())
 	raid_finished.emit()
-	if standalone:
-		get_tree().create_timer(RESULT_GRACE_SEC, true, false, true).timeout.connect(_end_process)
+	if standalone or test_ends:
+		_end_left = reconcile_max_sec
+		_end_grace = RESULT_GRACE_SEC
+
+
+## Server (#810): a finished raid ends RESULT_GRACE_SEC after the last connected player with a full stash has chosen what
+## to keep (at once when nobody has to), and at the latest reconcile_max_sec after it finished. What is still unchosen
+## then is left behind when that profile is next opened (Profile.resolve_abandoned_raid).
+func _count_end(delta: float) -> void:
+	if _end_left < 0.0 or voided:
+		return
+	_end_left -= delta
+	_end_grace = RESULT_GRACE_SEC if _anyone_choosing() else _end_grace - delta
+	if _end_left <= 0.0 or _end_grace <= 0.0:
+		_end_left = -1.0
+		_end_process()
+
+
+func _anyone_choosing() -> bool:
+	return server.peers.values().any(func(p: NetServer.Peer) -> bool:
+		return not p.disconnected and p.profile != null and p.profile.overflow_pending)
 
 
 func _end_process() -> void:
