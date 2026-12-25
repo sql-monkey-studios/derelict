@@ -1,4 +1,4 @@
-Changed test: godot --headless --path . -s tests/test_boss.gd (fresh HOME whose last_rooms.txt holds the rooms above). Exit 0.
+Changed test: godot --headless --path . -s tests/test_boss.gd (fresh HOME whose last_rooms.txt holds the room list in old-check-fails.txt). Exit 0.
 PASS: the captain starts out of the player's sight
 PASS: an unseen captain's fight sound is still positional and muffled through the fog
 boss tests: 133 checks, 0 failed
