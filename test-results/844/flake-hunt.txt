@@ -1,0 +1,2 @@
+bash tests/flake_hunt.sh boss 30 4 (exit 0)
+boss: 0/30 failed

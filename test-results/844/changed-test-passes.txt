@@ -1,0 +1,11 @@
+Changed test: godot --headless --path . -s tests/test_boss.gd (fresh HOME whose last_rooms.txt holds the rooms above). Exit 0.
+PASS: the captain starts out of the player's sight
+PASS: an unseen captain's fight sound is still positional and muffled through the fog
+boss tests: 133 checks, 0 failed
+
+Map each main.tscn test builds, muffled test alone first and again after the other two (throwaway probe):
+MAP after muffled: layout_seed 1052997797 avoid [] rooms hash 3438405171
+MAP after spawns: layout_seed 1052997797 avoid [] rooms hash 3438405171
+MAP after lights: layout_seed 1052997797 avoid [] rooms hash 3438405171
+MAP after muffled: layout_seed 1052997797 avoid [] rooms hash 3438405171
+probe: 14 checks, 0 failed
