@@ -224,3 +224,7 @@ slowest 5:
   115s tests/test_net_stall.gd
   105s tests/test_director_link.gd
   98s tests/test_net_raid_rules.gd
+
+After merging main (f4da1cd) into the branch (dbe7864):
+suite: bash tests/run_all.sh -j 4 (exit 0)
+ALL PASSED (219 test files)
