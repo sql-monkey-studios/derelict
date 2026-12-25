@@ -1,0 +1,77 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+-- the last player out chooses
+PASS: fixture: a has a full stash
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: server listening on 127.0.0.1:27420 seed 4242
+NET: login accepted for peer 1063268603 (debug)
+NET: joined as peer 1063268603 seed 4242
+NET: login accepted for peer 469543774 (debug)
+NET: joined as peer 469543774 seed 4242
+NET: raid result EXTRACTED, extract -, 0 item lines (0 cr), 50 XP, 0 kills
+NET: raid result EXTRACTED, extract -, 1 item lines (32 cr), 58 XP, 0 kills
+NET: raid finished (2 runs)
+NET: my result EXTRACTED, extract -, killer -
+NET: my result EXTRACTED, extract -, killer -
+PASS: the raid is finished
+PASS: the step tells the player the limit (STASH FULL: 2 items did not fit. Choose within 3 minutes)
+PASS: past the old limit the server is up, both are connected and A can still choose
+PASS: one stack is still unchosen: the server still waits
+NET: disconnected
+NET: disconnected
+PASS: it ends 1.3 s after the last choice
+PASS: and asks for the next raid
+PASS: A saw its choice answered, not a lost connection
+PASS: the kept stack is in A's saved stash, and nothing is left pending
+-- the limit
+PASS: the limit is 3 minutes, as in a raid joined by docking
+PASS: fixture: a has a full stash
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: server listening on 127.0.0.1:38688 seed 4242
+NET: login accepted for peer 1932011569 (debug)
+NET: joined as peer 1932011569 seed 4242
+NET: raid result EXTRACTED, extract -, 1 item lines (32 cr), 58 XP, 0 kills
+NET: raid finished (1 runs)
+NET: my result EXTRACTED, extract -, killer -
+NET: disconnected
+PASS: with nothing chosen it ends at the limit (4.3 s, limit 4)
+PASS: A's step closes and Continue works
+PASS: its file still says the choice is pending
+PASS: and its next open leaves the overflow behind
+-- nobody has to choose
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+ERROR: Couldn't open directory at path "user://test_net_harness_profiles_58364".
+   at: get_files_at (core/io/dir_access.cpp:572)
+   GDScript backtrace (most recent call first):
+       [0] known_last_rooms (res://scripts/net/profile_store.gd:83)
+       [1] start_server (res://scripts/net/net_raid.gd:329)
+       [2] _server (res://tests/test_net_raid_end_choice.gd:62)
+       [3] scenario_nothing_to_choose (res://tests/test_net_raid_end_choice.gd:158)
+       [4] _initialize (res://tests/test_net_raid_end_choice.gd:23)
+       [5] scenario_limit (res://tests/test_net_raid_end_choice.gd:153)
+       [6] wait (res://tests/net_harness.gd:130)
+NET: server listening on 127.0.0.1:20295 seed 4242
+NET: login accepted for peer 2138753379 (debug)
+NET: joined as peer 2138753379 seed 4242
+NET: raid result EXTRACTED, extract -, 0 item lines (0 cr), 50 XP, 0 kills
+NET: raid finished (1 runs)
+NET: my result EXTRACTED, extract -, killer -
+NET: disconnected
+PASS: the raid ends as fast as before (1.3 s)
+-- the choosing player leaves
+PASS: fixture: a has a full stash
+NET: steam login is not configured (set DERELICT_STEAM_APP_ID and DERELICT_STEAM_WEB_KEY); every Steam ticket is refused
+NET: server listening on 127.0.0.1:36828 seed 4242
+NET: login accepted for peer 1870292918 (debug)
+NET: joined as peer 1870292918 seed 4242
+NET: login accepted for peer 584036981 (debug)
+NET: joined as peer 584036981 seed 4242
+NET: raid result EXTRACTED, extract -, 0 item lines (0 cr), 50 XP, 0 kills
+NET: raid result EXTRACTED, extract -, 1 item lines (32 cr), 58 XP, 0 kills
+NET: raid finished (2 runs)
+NET: my result EXTRACTED, extract -, killer -
+NET: my result EXTRACTED, extract -, killer -
+PASS: the server waits for A
+NET: disconnected
+PASS: A is gone, so it ends, and B's next raid is asked for
+net raid end choice tests: 19 checks, 0 failed
