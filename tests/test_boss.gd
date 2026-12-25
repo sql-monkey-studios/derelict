@@ -10,6 +10,7 @@ const MOB_SCENE := preload("res://scenes/mob.tscn")
 const TILE := 16
 const GROUND := 66 # fixed layout's ground storey floor row (feet y = 1056); open floor from column 72 to 115
 const SEEDS := 20
+const MAIN_SEED := 844 # RNG seed for open_main(); on the map it gives, the captain starts out of the player's sight
 
 var _failures := 0
 var _checks := 0
@@ -389,6 +390,20 @@ func test_no_vent_crawlers_in_phase_1() -> void:
 	await teardown(w)
 
 
+## scenes/main.tscn on the same map every run, whatever ran before (#844). Main draws its layout seed from the global
+## RNG and avoids last raid's rooms, which it reads from user://: seed the one and point the other at a missing file.
+func open_main() -> Node:
+	var history := RoomHistory.path
+	RoomHistory.path = "user://test_boss_last_rooms.txt"
+	DirAccess.remove_absolute(RoomHistory.path)
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	seed(MAIN_SEED)
+	root.add_child(main) # Main builds the map and remembers its rooms in here
+	DirAccess.remove_absolute(RoomHistory.path)
+	RoomHistory.path = history
+	return main
+
+
 # --- sound --------------------------------------------------------------------------
 
 func test_fight_sounds_are_not_range_culled() -> void:
@@ -433,8 +448,7 @@ func test_stalking_steps_and_growls_are_heard_map_wide() -> void:
 
 
 func test_main_fight_sounds_are_muffled_through_the_fog() -> void:
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	root.add_child(main)
+	var main := open_main()
 	await frames(10)
 	var c := _captain_in(main)
 	var sink := record()
@@ -505,8 +519,7 @@ func _captain_in(main: Node) -> Captain:
 
 
 func test_main_spawns_one_captain_in_the_lair() -> void:
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	root.add_child(main)
+	var main := open_main()
 	await frames(30)
 	var lv: Level = main.get_node("Level")
 	var captains := main.get_children().filter(func(n: Node) -> bool: return n is Captain)
@@ -522,8 +535,7 @@ func test_main_spawns_one_captain_in_the_lair() -> void:
 
 
 func test_lair_lights_die_in_phase_3() -> void:
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	root.add_child(main)
+	var main := open_main()
 	# About 1 raid in 8 (by layout seed) also spawns a stalker, and StalkerDread dims any emergency light within its
 	# flicker radius as it roams: a light the stalker passes is not "untouched" by the captain's lights (#235). This
 	# check is about the captain alone, so take the stalker out before any frame runs (nothing has dimmed yet).
