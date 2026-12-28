@@ -1384,7 +1384,8 @@ Source: grill Q68, Q69, Q73.
 ### Multiplayer and PvP
 
 - Online-only at launch (#1, rounds 11-12): a headless dedicated server runs each raid (see Networking). Single-player
-  stays for dev and offline tests. Shared sectors (the shared space map, #804) come later.
+  stays for dev and offline tests. Shared sectors (the shared space map, #804) come later;
+  their plan, `docs/plans/804-shared-space-map.md`, awaits a member's approval.
 - **Built so far** (#81 C1-C5): shared raids on the derelicts. Players join one live raid, late ones too, and can fight
   each other there; a raid director on the server's host places them and starts and reaps the raids ("Raids on planets";
   Networking).
