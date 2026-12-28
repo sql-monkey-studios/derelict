@@ -1,6 +1,6 @@
 # Technical plan: #804 Shared space map (#81 C6)
 
-Status: **DRAFT rev 3, not approved.** Written for #848. No build ticket is filed until a member approves it (HG1, §9).
+Status: **DRAFT rev 4, not approved.** Written for #848. No build ticket is filed until a member approves it (HG1, §9).
 
 Work package: `sql-monkey-studios/derelict#804` (epic; `high`, `needs-plan`; part of #81, exit criterion X6 of
 `docs/plans/81-live-raid-instances.md`, called "plan 81" here). Planning base: `main` @ 39da073, Godot 4.6.2. Depends on
@@ -45,7 +45,7 @@ Owner decisions it builds on (`docs/grill-decisions.md`, `docs/design.md`); none
 - **E7 Unchanged paths.** Offline single player, `--server`/`--connect` and the debug dev join behave as today; going
   online writes nothing to the single-player profile; the full suite passes; design.md records every decision.
 
-**Not in the epic:** NPC pirates and boarding online (H1, §5); player-versus-player damage in space, Wanted and
+**Not in the epic:** NPC pirates and boarding online (Q35; §5 H1); player-versus-player damage in space, Wanted and
 interdiction (Q35 puts them last; #70, #75); more sectors, towns and more derelicts (#69, #73); ship purchase and
 modules (#71); the rest of the home station (#72: workbench, repairs, attachments, trading); parties; chat; Steam
 logins (#83); the rented Amazon server (#805).
@@ -87,8 +87,8 @@ note in a profile's `ship` that the ship is docked at a named derelict; it admit
 
 - **S1 One sector, one process.** A new mode of the same binary, `--sector-server`, runs the one sector that exists
   (`Sector`). It is separate from the director (which loads no profile and must stay responsive) and from raids. Q38 rules
-  out a second copy of the sector, so a full one is a machine limit, not a game rule: `SECTOR_MAX_SHIPS` = 200
-  *(default)*, past which the answer is `busy`. S6 says how it is measured. More sectors later mean more such processes.
+  out a second copy of the sector and a player cap, so the sector has no ship limit and never answers `busy` for being
+  full. What a crowd costs is speed: S6 measures 100 and 200 ships. More sectors later mean more such processes.
 - **S2 Simulation.** `SectorWorld` (no network, no drawing) holds one `ShipState` per player and steps it 60 times a
   second with `step_jets` (or `step` for a rotate-thrust hull), one input frame per ship per tick, so a faster client
   gains nothing. An empty buffer repeats the held controls and then goes neutral, as `NetServer.next_frame` does.
@@ -101,7 +101,9 @@ note in a profile's `ship` that the ship is docked at a named derelict; it admit
   ignored by `ShipState.from_dict`.
   - *An abandoned raid first.* The sector is now usually the first to open a profile after a raid, so on every open it
     calls `Profile.resolve_abandoned_raid()` and saves **before** the ship appears or any intent is accepted; if that save
-    fails the player is refused `try_again`. A crashed raid is then a death, as at a raid join today. Without this, a
+    fails the player is refused `try_again`. A crashed raid is then a death, as at a raid join today (pouch, hold and
+    stash kept). A profile left at `overflow_pending` (an extract's stash step never finished) loses what did not fit,
+    which is the loadout and the pouch (`settle_overflow`, #689); hold and stash are kept. Without this, a
     mid-raid pouch save (which writes the raid bag too) could be banked at the hub beside its copy.
   - *The waypoint* stays on the client and lasts for the session; the server neither takes nor stores one online.
 - **S4 What a client is told.** Snapshots 20 times a second: its own ship exactly (acked input, position, velocity, fuel,
@@ -136,7 +138,10 @@ note in a profile's `ship` that the ship is docked at a named derelict; it admit
     free lock means nobody has the profile open.
   - The reply gains `place` (`sector` or `raid`); `DirectorProtocol.VERSION` becomes 2.
 - **S6 Transport and size.** Raw packets over ENet behind `SmallPackets`, as the director does, with a versioned codec
-  and strict decoding. `SmallPackets.host` takes a link limit (default 64 as now; the sector passes 256). Input at 30
+  and strict decoding. `SmallPackets.host` takes a link limit (default 64 as now; the sector
+  passes 4095, ENet's own peer maximum, so no limit of ours turns a player away). The 24 places per address (#836) stay,
+  as a flood guard. The sector follows design.md "Networking" N1 as `NetRaid` does: ENet's packet throttle off for every
+  client (#266), and a silent peer not dropped before 15 s, gone by 30 s on a settled connection (#819). Input at 30
   packets a second, each repeating the last frames so that one lost packet costs nothing. Unlike the director, the sector
   keeps its connections, so it calls `SmallPackets.accept` after the login (else a client goes silent after 32 KB) and
   `release` when a player leaves. Interest uses a grid of 700 px
@@ -145,7 +150,7 @@ note in a profile's `ship` that the ship is docked at a named derelict; it admit
 - **S7 Leaving and coming back.** At the hub a disconnect saves, closes and releases at
   once. In flight the ship drifts for 120 s with its jets off, assist included, then is placed at its last dock, saved
   and released. Quitting the game or "Back to single player" in flight is the same, and the Esc menu says so. The client
-  calls the sector lost after 5 s without a snapshot, or at once on a closed connection. It then asks to enter again by
+  calls the sector lost after 15 s without a snapshot, the transport's patience (S6), or at once on a closed connection. It then asks to enter again by
   itself, once; the director may hold that request for up to 60 s. A refusal shows the failure screen with Join again.
   - *A failed save* on leaving keeps the profile open and the lock held, and is retried, as `NetInstance.holds` does.
 - **S8 Hub.** Docking at the hub keeps the connection. The server buys fuel, unloads the hold, repairs, saves, hides the
@@ -203,22 +208,12 @@ note in a profile's `ship` that the ship is docked at a named derelict; it admit
 
 ## 5. Open questions for a person
 
-The plan is written with the recommended answers to H1 and H2. Each block is its own decision ticket under #804. H3 changes a grill rule (Q23), so without an answer the
-rule stays as it is. #848 files these tickets; no build ticket does.
+The plan is written with the recommended answer to H2. Each block is its own decision ticket under #804. H3 changes a
+grill rule (Q23), so without an answer the rule stays as it is. #848 files these tickets; no build ticket does.
 
-**H1 Pirates**
-
-<!-- hive-decision -->
-**Question:** Should the first version of the shared space map leave out pirates?
-**Context:**
-In single player, pirates roam the map, shoot at you and can board your ship, which opens a side-view fight. Online, that fight needs its own small server for each boarding, and pirates have to choose between several players.
-The order was settled earlier: travel first, then pirates, then fights between players. Ship combat work is parked until a member unparks it.
-Without pirates the online map is calmer than single player for a while: loot in your hold is safe on the way home.
-**Options:**
-- Leave them out, then plan online pirates and boarding as the next step
-- Include pirates that shoot, but no boarding yet
-- Include pirates and boarding before anyone plays the shared map
-**Recommended:** Leave them out, then plan online pirates and boarding as the next step. People can fly and raid together sooner.
+**H1 Pirates: already answered, not asked.** The build order is online raids, travel, NPC pirates, then PvP and boarding
+(Q35), and ship combat (#70) is parked. So the first shared map has no pirates (#850, closed). A member who wants it
+otherwise says so on the approval.
 
 **H2 Online stash**
 
@@ -238,6 +233,7 @@ Repairs, crafting and gun attachments would stay out until the home station is b
 <!-- hive-decision -->
 **Question:** If someone drops out of an online raid and does not return in time, should their body die right then?
 **Context:**
+You chose this rule earlier: a dropped player has 2 minutes to reconnect, otherwise is dead at raid end. This would change it.
 Today a dropped player has 2 minutes to come back. After that they can never return to that raid, but their body stands there until somebody kills it or the raid ends, up to 30 minutes later.
 Until then the game cannot let them into the shared map, because their gear is still in that raid. They would be locked out of everything online for that time.
 If the body dies when the time is up, others can still loot it and the player loses the same gear. They can play again at once.
@@ -267,10 +263,11 @@ Rules you might not expect:
 - Loot that does not fit the ship's hold stays in your bag. The free gun is only for an empty bag, so the game warns you before you dock for a raid without a gun.
 - When we update the dev server during a raid, everyone still inside gets their gear back. An item someone already carried out can then exist twice, as today.
 - In a crowd you see the 32 ships nearest to you.
-- There is no player limit by design, but one server can only carry so many: the plan stops at 200 ships and then says "busy".
+- There is no player limit: nobody is turned away from space. If very many fly at once, the one server gets slower for everyone. It is tested with 100 ships, and 200 are measured.
 - If the server crashes you can lose up to a minute of flying, never an item from your ship or stash. A raid that was running can count as a death, as today.
 
-Pirates, the online stash, and what happens to someone who drops out of a raid are asked separately. Without an answer, pirates are left out, the simple stash is built, and the drop-out rule stays as it is.
+The first version has no pirates: your build order puts travel before pirates.
+The online stash, and what happens to someone who drops out of a raid, are asked separately. Without an answer, the simple stash is built and the drop-out rule stays as it is.
 **Options:**
 - Approve the plan
 - Change something (say what)
@@ -301,6 +298,8 @@ needs both; then M6 → M7 → M8. Every child also meets the Definition of Done
 - M2.1 Two in-process clients over real ENet on 127.0.0.1 log in by dev login, fly, and see each other within 600 px; the
   server's outbox holds nothing about a ship beyond 700 px, and no player id, fuel or credits of another player.
 - M2.1b A client that has sent more than 32 KB still flies.
+- M2.1c Both ends have the packet throttle off and the raid's peer timeout; a server or client stalled for 11 s keeps the
+  connection and the ship, as `tests/test_net_stall.gd` does for a raid.
 - M2.2 Malformed, oversized, replayed and non-finite packets, an unknown version, a wrong join code and a dev login on a
   release server are refused by the raid server's rules and move nothing.
 - M2.3 Prediction: at 100 ms delay and 5% loss (a test shim) the client's ship ends within 1 px of the server's once the
@@ -315,8 +314,9 @@ needs both; then M6 → M7 → M8. Every child also meets the Definition of Done
   and the profile closed before the answer.
 - M2.8 Saves: on dock, tow, end of drift and every 60 s in flight; a fresh server start puts the ship where the
   file says. A failed save on leaving keeps the profile open until a retry succeeds.
-- M2.9 A profile with `raid_in_progress` or `overflow_pending` is resolved and saved before its ship appears: loadout
-  gone, pouch, hold and stash kept.
+- M2.9 A profile with `raid_in_progress` or `overflow_pending` is resolved and saved before its ship appears, by the
+  shipped rule: after `raid_in_progress` the loadout and armor are gone and pouch, hold and stash kept; after
+  `overflow_pending` the loadout and pouch are gone and hold and stash kept.
 
 ### M3 The online map screen
 **Files:** new `scripts/overworld/online_space_map.gd`, `scenes/online_space_map.tscn`, `tests/test_online_space_map.gd`,
@@ -336,7 +336,7 @@ needs both; then M6 → M7 → M8. Every child also meets the Definition of Done
 `net_instance.gd` (use the pass, ship runs), `net_auth.gd` (`not_docked`), `net_launch.gd`.
 - M4.1 `--with-sector`: one sector at start, not counted in `--max-instances`, never retired; launched again on the next
   request after it exits; adopted after a director restart.
-- M4.2 Each request rule of S5, including the return to a held raid run and `busy` at the ship limit. With the real
+- M4.2 Each request rule of S5, including the return to a held raid run. With the real
   timeouts on a fake clock: an unused raid seat is unseated and the player reaches the sector; a run not yet reported
   `held` is waited for, then returned to; the deadline, a cancel, a second request, a request during adoption
   and a drift that ends just before the client arrives behave as S5 says.
@@ -416,7 +416,8 @@ Run surface: local only, except M8.3 to M8.5 (the Fly app the hive already runs;
 dependencies: Godot 4.6.2, real ENet and TCP, real child processes, Fly for M8. Steam is not exercised: its validator
 stays stubbed. Fixtures: dev logins `dev_t_*`; per-test profile and director directories; process tests use a private
 `HOME`, random ports with one retry, a watchdog, and kill every child on every exit path (plan 81 C5's rules). On Fly:
-two throwaway names, their profile files deleted afterwards; the join code is never printed, logged or committed.
+two throwaway accounts, `dev_v10_a` and `dev_v10_b` (`--dev-login v10_a`, `v10_b`), their profile
+files deleted afterwards; the join code is never printed, logged or committed.
 
 Commands: `docs/agents/testing.md` (build, smoke, one file, suite, flake hunt). "One file" below is
 `godot --headless --path . -s tests/<file>.gd`.
@@ -497,11 +498,11 @@ first proves two UDP ports from one machine.
 
 **Review.** `docs/agents/planning.md` requires a red team here (epic, networking, saves). §10 records it.
 
-**Publication.** #848's PR adds this file and points design.md's "Shared sectors" line at it. #848 then files HG1 and H1
-to H3, one `ready-for-human` sub-issue of #804 each. After approval only: Status line to APPROVED, an `[EXECUTION PLAN]` comment on #804, and
+**Publication.** #848's PR adds this file and points design.md's "Shared sectors" line at it. #848 then files HG1, H2 and
+H3, one `ready-for-human` sub-issue of #804 each (#850, filed for H1, is closed as answered). After approval only: Status line to APPROVED, an `[EXECUTION PLAN]` comment on #804, and
 children M1 to M8 as sub-issues of #804 (`high`, `ready-for-agent`, no assignee) with blocked-by edges M2←M1, M3←M2,
-M4←M2, M5←M3 and M4, M6←M5, M7←M6, M8←M7. If H1 is answered as recommended, one more ticket asks for the plan of online
-pirates and boarding; it needs a member to unpark #70.
+M4←M2, M5←M3 and M4, M6←M5, M7←M6, M8←M7. One more ticket asks for the plan of online pirates and boarding; it needs a
+member to unpark #70.
 
 ## 10. Red-team record
 
@@ -531,3 +532,7 @@ below are rev 3 and have not been reviewed again.
 | W3 leftover loot can mean a raid with no gun | S10 warning, HG1; M3.1 |
 | W4 voiding a raid can copy an item | named in R1 and HG1 |
 | m1 to m5 | S10 open screens, S5 `no_seat`, S7 failed save, M2 and M8 files, §6 |
+
+**After the hive review of #849 (2026-12-27), rev 4.** M2.9 and S3 state what `overflow_pending` loses; the 200-ship
+`busy` is gone (Q38); S6 and M2.1c carry N1's transport rules and S7's 5 s is now 15 s; H1 is not asked (Q35); H3 names
+Q23; V10's accounts are named. Where the rows above say otherwise, this is current.
