@@ -1,0 +1,19 @@
+Hosted soak: PASS
+Server: derelict-raid.fly.dev (37.16.13.247) port 24600, gate https://derelict-raid.fly.dev/join, version 0.1.27
+Start (UTC): 2026-12-28T00:42:09Z
+End (UTC): 2026-12-28T01:27:18Z
+Time asked: 2700 s from the first join, 3 clients
+Client sessions: 6
+Joins: 6
+Distinct raids (by layout seed): 2
+  seed 1372227710: 3 joins
+  seed 23931580: 3 joins
+Results:
+  MISSING IN ACTION: 3
+Drops: 0
+Failed joins (retried): 0
+In a raid:
+  client 1: 2692 s (99%)
+  client 2: 2691 s (99%)
+  client 3: 2691 s (99%)
+Logs: <log dir>

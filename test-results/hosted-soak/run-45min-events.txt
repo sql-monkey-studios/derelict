@@ -1,0 +1,12 @@
+2026-12-28T00:42:09Z soak: 3 clients on derelict-raid.fly.dev (37.16.13.247) port 24600 for 2700 s; logs in <log dir>
+2026-12-28T00:42:11Z gate: starting
+2026-12-28T00:42:14Z gate: started
+2026-12-28T00:42:18Z client 1 (s1798418529282-1-1): joined, raid seed 1372227710
+2026-12-28T00:42:19Z client 2 (s1798418529282-2-1): joined, raid seed 1372227710
+2026-12-28T00:42:19Z client 3 (s1798418529282-3-1): joined, raid seed 1372227710
+2026-12-28T01:12:14Z client 1 (s1798418529282-1-1): result MISSING IN ACTION
+2026-12-28T01:12:14Z client 2 (s1798418529282-2-1): result MISSING IN ACTION
+2026-12-28T01:12:14Z client 3 (s1798418529282-3-1): result MISSING IN ACTION
+2026-12-28T01:12:23Z client 2 (s1798418529282-2-2): joined, raid seed 23931580
+2026-12-28T01:12:23Z client 3 (s1798418529282-3-2): joined, raid seed 23931580
+2026-12-28T01:12:24Z client 1 (s1798418529282-1-2): joined, raid seed 23931580

@@ -1,0 +1,31 @@
+ok: a port outside 1-65535 is a usage error
+ok: the usage text says the server needs --net-mob-ignore-peers
+ok: a disconnect after a KIA, the raid still going, is a drop
+ok: snapshots stopping after a KIA, the raid still going, is a drop
+ok: the time after a client's own result is not counted as connected
+ok: an extracted client gets no snapshots and is not stalled
+ok: a number with a leading zero is read as base 10
+ok: a raid ending and the server restarting is not a drop
+ok: a connection that ends before the map arrives fails the run
+ok: a client still waiting for the map at the end fails the run
+ok: a refused join is retried, not counted as a missing map
+ok: the longest snapshot gap is reported per client
+ok: each client is told to quit on its own past the deadline
+ok: the join grace starts after the import
+ok: a failed import fails the run with no client started
+ok: no join code is a usage error
+ok: a bad option is a usage error
+ok: a clean run passes
+ok: two raids told apart, their results counted, no drop
+ok: the gate is asked until it says started
+ok: a client log that held the code has it blanked
+ok: a client says it connected, before the map
+ok: the clients ran without script errors
+ok: a code the gate refuses fails at once, with no client started
+ok: a code the server refuses fails without retrying
+ok: killing the server mid-raid is reported as drops and exits 1
+ok: a disconnect with no result first is a drop
+ok: nobody joining fails the run
+ok: SIGTERM stops every client and fails the run
+ok: the join code is in no output or log
+hosted_soak.sh: all checks passed
