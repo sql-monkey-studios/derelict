@@ -2988,11 +2988,16 @@ stays the way in as docking (#801) and the shared space map (#804) arrive. Plan:
   the server idles out.
 - **The hosted check (#818).** `RAID_TOKEN=<join code> bash tools/raidserver/hosted_soak.sh`, from a checkout that
   matches the server's release, keeps 3 headless debug clients on the hosted server for 45 minutes: it asks the gate to
-  start the machine, connects over IPv4, and puts a fresh dev name in when a raid ends. A drop is a joined client that
-  is disconnected, exits or gets no snapshot for 20 s before its own result. It passes (exit 0) with no drop, at least 2
-  raids (told apart by their layout seed), no join failing for 120 s after an earlier one worked, and every client in a
-  raid at least 90% of the time. The summary and the client logs go to a log directory, the join code blanked. A deploy
-  during the run voids the raid and shows as drops. Each client leaves a `dev_s...` profile on the server.
+  start the machine, connects over IPv4, and puts a fresh dev name in when a raid ends. The server must be started with
+  `--net-mob-ignore-peers` for the run (idle bots die within seconds without it) and restored afterwards. A drop is a
+  joined client that is disconnected, exits or gets no snapshot for 20 s. A client's own result ends the time counted as
+  in a raid; after it, a disconnect or exit is a drop while another client of that raid has no result, and so is a 20 s
+  snapshot gap after a KIA (an extracted client is sent none; MIA ends the raid). It passes (exit 0) with no drop, at
+  least 2 raids (told apart by their layout seed), no join that connected and never got the map, no join failing for
+  120 s after an earlier one worked, and every client in a raid at least 90% of the time. The summary (with each client's
+  longest snapshot gap) and the client logs go to a log directory, the join code blanked. A deploy during the run voids
+  the raid and shows as drops. Each client leaves a `dev_s...` profile on the server. A client left behind by a killed
+  script quits by itself after the deadline (`--net-quit-after`).
   `tests/test_hosted_soak.sh` runs it against a local server.
 - **Identity, dev playtest only.** The name is the identity (`dev_<name>`): anyone with the join code can play as any
   name, and the code and name travel unencrypted over UDP (the gate request is HTTPS). Steam logins (#83) replace this

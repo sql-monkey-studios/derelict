@@ -10,8 +10,11 @@
 #
 # One client is one raid: it stays connected until the server ends the raid (or drops it), then a fresh one with a new
 # dev name takes its place. A drop is a joined client that loses the server, exits, or gets no snapshot for --stall
-# seconds, without having had its own result. Raids are told apart by the layout seed the server sends on joining (a
-# new server process rolls a new one; a server started with --seed would count as one raid).
+# seconds. After its own result a client is no longer counted as connected, and it is a drop only while the raid goes on
+# (another client of the same raid has no result): a KIA client still gets snapshots; an extracted one gets none, so
+# only its disconnect or exit counts; MIA ends the raid for all. A client that connects and never gets the map (raid
+# info) fails the run. Raids are told apart by the layout seed the server sends on joining (a new server process rolls a
+# new one; a server started with --seed would count as one raid).
 # Exit: 0 PASS, 1 FAIL, 2 usage.
 set +x # the join code must not reach a trace
 set -u
@@ -31,6 +34,8 @@ Usage: RAID_TOKEN=<join code> bash tools/raidserver/hosted_soak.sh [options]
   --stall S           no snapshot for this long is a drop (SOAK_STALL_SEC, 20)
   --join-grace S      joins failing this long fail the run (SOAK_JOIN_GRACE, 120)
 GODOT names the Godot executable (godot); it must be a debug build.
+The server must be started with --net-mob-ignore-peers for the run (idle clients die in seconds without it, and the
+run fails on their time in a raid), and restored afterwards.
 EOF
 }
 bad_usage() {
@@ -53,6 +58,7 @@ join_grace=${SOAK_JOIN_GRACE:-120}
 godot=${GODOT:-godot}
 JOIN_WAIT_SEC=45  # a client that has neither joined nor exited by then is killed
 SETTLE_SEC=5      # at the end, a client silent this long is watched until it speaks or counts as stalled
+ORPHAN_SEC=120    # past the deadline and the stall wait, a client whose script was killed quits by itself
 
 while [ $# -gt 0 ]; do
 	case $1 in
@@ -80,8 +86,10 @@ while [ $# -gt 0 ]; do
 	esac
 done
 for v in port clients seconds min_raids min_connected stall join_grace; do
-	case ${!v} in '' | *[!0-9]*) bad_usage "--$(echo "$v" | tr _ -) needs a whole number" ;; esac
+	case ${!v} in '' | *[!0-9]* | ??????????*) bad_usage "--$(echo "$v" | tr _ -) needs a whole number" ;; esac
+	printf -v "$v" '%d' "$((10#${!v}))" # base 10: a leading zero would make it octal in the arithmetic below
 done
+[ "$port" -ge 1 ] && [ "$port" -le 65535 ] || bad_usage "--port needs a number 1-65535"
 [ "$clients" -ge 1 ] && [ "$seconds" -ge 1 ] && [ "$stall" -ge 1 ] || bad_usage "--clients, --seconds and --stall start at 1"
 [ -n "${RAID_TOKEN:-}" ] || bad_usage "RAID_TOKEN is not set (the join code comes only from the environment)"
 export RAID_TOKEN
@@ -145,6 +153,11 @@ while [ "$i" -le "$clients" ]; do
 	launched[i]=0
 	next_launch[i]=0
 	joined[i]=""   # $SECONDS at the join, "" while not in a raid
+	connected_at[i]="" # $SECONDS when the transport connected, "" before
+	seed_of[i]=""
+	dropped_at[i]="" # $SECONDS of its last drop with no result, in the raid dropped_seed
+	dropped_seed[i]=""
+	max_gap[i]=0
 	result[i]=""
 	rep_size[i]=0  # the client's --net-report file: one line per snapshot reconciled, so its heartbeat
 	rep_at[i]=0
@@ -188,6 +201,7 @@ drop_lines=""
 failed=0
 failed_reasons=""
 outages=0
+no_maps=0
 seeds=""
 results=""
 win_start=""
@@ -231,6 +245,13 @@ poke_gate() {
 	[ "$state" = started ]
 }
 
+# Adds slot $1's time in a raid, up to now or the deadline.
+credit() {
+	local i=$1 to=$SECONDS
+	[ "$to" -gt "$deadline" ] && to=$deadline
+	[ "$to" -gt "${joined[i]}" ] && connected[i]=$((connected[i] + to - joined[i]))
+}
+
 launch() {
 	local i=$1
 	count[i]=$((count[i] + 1))
@@ -239,12 +260,21 @@ launch() {
 	out[i]=$raw/client$i-${count[i]}.log
 	rm -f "$raw/report$i"
 	"$godot" --headless --path "$repo" -- --connect "$ip" --port "$port" --dev-login "${name[i]}" \
-		--net-token "$RAID_TOKEN" --net-report "$raw/report$i" </dev/null >"${out[i]}" 2>&1 &
+		--net-token "$RAID_TOKEN" --net-report "$raw/report$i" --net-quit-after "$(quit_after)" \
+		</dev/null >"${out[i]}" 2>&1 &
 	pid[i]=$!
 	launched[i]=$SECONDS
 	next_launch[i]=$((SECONDS + 2))
 	joined[i]=""
+	connected_at[i]=""
 	result[i]=""
+}
+
+# --net-quit-after for a client launched now: past the deadline (before the first join, past the latest it can be).
+quit_after() {
+	local left=$((seconds + join_grace))
+	[ -n "$win_start" ] && left=$((deadline - SECONDS))
+	echo $((left + stall + ORPHAN_SEC))
 }
 
 archive() {
@@ -256,10 +286,9 @@ archive() {
 
 # The session's process is gone or must go: stop it, keep its scrubbed log.
 close_session() {
-	local i=$1 to=$SECONDS
+	local i=$1
 	if [ -n "${joined[i]}" ]; then
-		[ "$to" -gt "$deadline" ] && to=$deadline
-		[ "$to" -gt "${joined[i]}" ] && connected[i]=$((connected[i] + to - joined[i]))
+		[ -z "${result[i]}" ] && credit "$i" # with a result it was counted up to there
 		lost_at[i]=$SECONDS
 		joined[i]=""
 	fi
@@ -271,7 +300,39 @@ close_session() {
 
 last_line() { grep -E 'NET:|ERROR' "${out[$1]}" | tail -n 1 | sed 's/^NET: //'; }
 
+# True while the raid client $1 joined goes on: another client of it has no result yet, or was just dropped without one.
+raid_goes_on() {
+	local j
+	for j in $slots; do
+		[ "$j" -ne "$1" ] || continue
+		if [ -n "${joined[j]}" ] && [ "${seed_of[j]}" = "${seed_of[$1]}" ] && ! grep -q '^NET: my result ' "${out[j]}"; then
+			return 0
+		fi
+		if [ "${dropped_seed[j]}" = "${seed_of[$1]}" ] && [ $((SECONDS - dropped_at[j])) -le "$stall" ]; then
+			return 0
+		fi
+	done
+	return 1
+}
+
+# True when the server should be sending client $1 snapshots: in a raid with no result, or killed in one that goes on.
+expects_snapshots() {
+	[ -n "${joined[$1]}" ] || return 1
+	case ${result[$1]} in
+	'') return 0 ;;
+	'KILLED IN ACTION') raid_goes_on "$1" ;;
+	*) return 1 ;; # extracted: the server sends none; MIA: the clock is out for everyone
+	esac
+}
+
+# True when the client connected, was not refused and has no map.
+no_map() { [ -n "${connected_at[$1]}" ] && [ -z "${joined[$1]}" ] && ! grep -q '^NET: login failed' "${out[$1]}"; }
+
 drop() {
+	if [ -z "${result[$1]}" ]; then
+		dropped_at[$1]=$SECONDS
+		dropped_seed[$1]=${seed_of[$1]}
+	fi
 	drops=$((drops + 1))
 	drop_lines="$drop_lines  $(utc) client $1 (${name[$1]}): $2
 "
@@ -280,6 +341,10 @@ drop() {
 
 failed_join() {
 	local why=${2:-no output}
+	if no_map "$1"; then
+		no_maps=$((no_maps + 1))
+		why="connected, no map: $why"
+	fi
 	failed=$((failed + 1))
 	failed_reasons="$failed_reasons$why
 "
@@ -287,11 +352,14 @@ failed_join() {
 }
 
 watch_slot() {
-	local i=$1 alive=1 rc seed kind size
+	local i=$1 alive=1 rc seed kind size gap expected
 	kill -0 "${pid[i]}" 2>/dev/null || alive=0 # read first: a process that has exited has written all it will
 	if grep -qE '^NET: (token mismatch|login failed: The server refused the connection token)' "${out[i]}"; then
 		abort="the server refused the join code"
 		return
+	fi
+	if [ -z "${connected_at[i]}" ] && grep -q '^NET: connected to the server' "${out[i]}"; then
+		connected_at[i]=$SECONDS
 	fi
 	if [ -z "${joined[i]}" ]; then
 		seed=$(sed -n 's/^NET: joined as peer [0-9]* seed \([0-9][0-9]*\).*/\1/p' "${out[i]}" | head -n 1)
@@ -304,6 +372,7 @@ watch_slot() {
 			seeds="$seeds$seed
 "
 			joined[i]=$SECONDS
+			seed_of[i]=$seed
 			rep_size[i]=0
 			rep_at[i]=$SECONDS
 			outage[i]=0
@@ -314,6 +383,7 @@ watch_slot() {
 		kind=$(sed -n 's/^NET: my result \([^,]*\), extract.*/\1/p' "${out[i]}" | head -n 1)
 		if [ -n "$kind" ]; then
 			result[i]=$kind
+			credit "$i"
 			results="$results$kind
 "
 			say "client $i (${name[i]}): result $kind"
@@ -330,17 +400,29 @@ watch_slot() {
 			else
 				drop "$i" "client exited $rc without a result: $(last_line "$i")"
 			fi
+		elif [ "${result[i]}" != 'MISSING IN ACTION' ] && raid_goes_on "$i"; then
+			if grep -q '^NET: disconnected' "${out[i]}"; then
+				drop "$i" "disconnected after its result (${result[i]})"
+			else
+				drop "$i" "client exited $rc after its result (${result[i]}): $(last_line "$i")"
+			fi
 		fi
 		close_session "$i"
 	elif [ -n "${joined[i]}" ]; then
-		[ -n "${result[i]}" ] && return # waiting for the server to end the raid
+		# Extracted is sent no snapshot, and after MIA the raid is over. A KIA client's report is followed even while its raid
+		# does not go on, so that such a pause is never measured as a gap later.
+		case ${result[i]} in '' | 'KILLED IN ACTION') ;; *) return ;; esac
+		expected=0
+		expects_snapshots "$i" && expected=1
+		gap=$((SECONDS - rep_at[i]))
+		[ "$expected" -eq 1 ] && [ "$gap" -gt "${max_gap[i]}" ] && max_gap[i]=$gap
 		size=0
 		[ -f "$raw/report$i" ] && size=$(($(wc -c <"$raw/report$i")))
 		if [ "$size" -ne "${rep_size[i]}" ]; then
 			rep_size[i]=$size
 			rep_at[i]=$SECONDS
-		elif [ $((SECONDS - rep_at[i])) -ge "$stall" ]; then
-			drop "$i" "stalled: no snapshot for $stall s"
+		elif [ "$expected" -eq 1 ] && [ "$gap" -ge "$stall" ]; then
+			drop "$i" "stalled: no snapshot for $stall s${result[i]:+ after its result (${result[i]})}"
 			close_session "$i"
 		fi
 	elif [ $((SECONDS - launched[i])) -ge "$JOIN_WAIT_SEC" ]; then
@@ -350,12 +432,15 @@ watch_slot() {
 }
 
 start_utc=$(utc)
-start=$SECONDS
 say "soak: $clients clients on $host ($ip) port $port for $seconds s; logs in $log_dir"
 if [ ! -d "$repo/.godot" ]; then
 	say "importing the project"
-	"$godot" --headless --path "$repo" --import --quit </dev/null >"$log_dir/import.log" 2>&1
+	"$godot" --headless --path "$repo" --import --quit </dev/null >"$raw/import.log" 2>&1
+	rc=$?
+	scrub <"$raw/import.log" >"$log_dir/import.log"
+	[ "$rc" -eq 0 ] || abort="the project import failed (exit $rc, see import.log)"
 fi
+start=$SECONDS # the join grace counts from here, not from before an import
 
 while [ -z "$interrupted" ] && [ -z "$abort" ]; do
 	for i in $slots; do
@@ -369,7 +454,7 @@ while [ -z "$interrupted" ] && [ -z "$abort" ]; do
 	if [ -n "$win_start" ] && [ "$SECONDS" -ge "$deadline" ]; then
 		unsettled=0
 		for i in $slots; do
-			[ -n "${joined[i]}" ] && [ -z "${result[i]}" ] && [ $((SECONDS - rep_at[i])) -ge "$SETTLE_SEC" ] && unsettled=1
+			[ $((SECONDS - rep_at[i])) -ge "$SETTLE_SEC" ] && expects_snapshots "$i" && unsettled=1
 		done
 		[ "$unsettled" -eq 0 ] && break
 	else
@@ -396,7 +481,12 @@ for i in $slots; do
 	[ -n "${pid[i]}" ] && kill -TERM "${pid[i]}" 2>/dev/null
 done
 for i in $slots; do
-	[ -n "${pid[i]}" ] && close_session "$i"
+	[ -n "${pid[i]}" ] || continue
+	# Still waiting for the map at the end: long enough to count, not one that only just connected.
+	if no_map "$i" && [ $((SECONDS - connected_at[i])) -ge "$SETTLE_SEC" ]; then
+		failed_join "$i" "still waiting at the end"
+	fi
+	close_session "$i"
 done
 
 raids=$(printf '%s' "$seeds" | sort -u | grep -c .)
@@ -407,11 +497,12 @@ why() { reasons="$reasons  $1
 [ -n "$abort" ] && why "$abort"
 [ "$drops" -gt 0 ] && why "$drops drop(s)"
 [ "$raids" -lt "$min_raids" ] && why "$raids distinct raid(s), $min_raids needed"
+[ "$no_maps" -gt 0 ] && why "$no_maps join(s) connected but never got the map"
 [ "$outages" -gt 0 ] && why "$outages time(s) a client could not join again for $join_grace s"
 coverage=""
 for i in $slots; do
 	pct=$((connected[i] * 100 / seconds))
-	coverage="$coverage  client $i: ${connected[i]} s ($pct%)
+	coverage="$coverage  client $i: ${connected[i]} s ($pct%), longest snapshot gap ${max_gap[i]} s
 "
 	if [ -z "$interrupted$abort" ] && [ "$pct" -lt "$min_connected" ]; then
 		why "client $i was in a raid $pct% of the time, $min_connected% needed"
