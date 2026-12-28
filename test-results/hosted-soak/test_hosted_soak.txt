@@ -10,6 +10,7 @@ ok: a connection that ends before the map arrives fails the run
 ok: a client still waiting for the map at the end fails the run
 ok: a refused join is retried, not counted as a missing map
 ok: the longest snapshot gap is reported per client
+ok: time the script spent waiting on the gate is not reported as a snapshot gap
 ok: each client is told to quit on its own past the deadline
 ok: the join grace starts after the import
 ok: a failed import fails the run with no client started

@@ -35,7 +35,7 @@ Usage: RAID_TOKEN=<join code> bash tools/raidserver/hosted_soak.sh [options]
   --join-grace S      joins failing this long fail the run (SOAK_JOIN_GRACE, 120)
 GODOT names the Godot executable (godot); it must be a debug build.
 The server must be started with --net-mob-ignore-peers for the run (idle clients die in seconds without it, and the
-run fails on their time in a raid), and restored afterwards.
+run fails on their time in a raid), and restored afterwards: docs/design.md, "Join online", has both commands.
 EOF
 }
 bad_usage() {
@@ -415,15 +415,19 @@ watch_slot() {
 		expected=0
 		expects_snapshots "$i" && expected=1
 		gap=$((SECONDS - rep_at[i]))
-		[ "$expected" -eq 1 ] && [ "$gap" -gt "${max_gap[i]}" ] && max_gap[i]=$gap
 		size=0
 		[ -f "$raw/report$i" ] && size=$(($(wc -c <"$raw/report$i")))
 		if [ "$size" -ne "${rep_size[i]}" ]; then
 			rep_size[i]=$size
 			rep_at[i]=$SECONDS
-		elif [ "$expected" -eq 1 ] && [ "$gap" -ge "$stall" ]; then
-			drop "$i" "stalled: no snapshot for $stall s${result[i]:+ after its result (${result[i]})}"
-			close_session "$i"
+		elif [ "$expected" -eq 1 ]; then
+			# Measured only while the report stands still: a slow gate request holds this loop up, and a report that grew
+			# meanwhile had no gap.
+			[ "$gap" -gt "${max_gap[i]}" ] && max_gap[i]=$gap
+			if [ "$gap" -ge "$stall" ]; then
+				drop "$i" "stalled: no snapshot for $stall s${result[i]:+ after its result (${result[i]})}"
+				close_session "$i"
+			fi
 		fi
 	elif [ $((SECONDS - launched[i])) -ge "$JOIN_WAIT_SEC" ]; then
 		failed_join "$i" "no join within $JOIN_WAIT_SEC s"

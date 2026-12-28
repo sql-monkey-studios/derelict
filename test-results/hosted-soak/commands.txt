@@ -1,0 +1,8 @@
+How the runs in this directory were made (the join code came from RAID_TOKEN and was never printed):
+
+run-45min-*       bash tools/raidserver/hosted_soak.sh --log-dir <log dir>
+                  (defaults: 3 clients, 2700 s, at least 2 raids), script at commit a9ea837
+run-final-script-* bash tools/raidserver/hosted_soak.sh --seconds 240 --min-raids 1 --log-dir <log dir>
+                  script at commit ba1ca1d; 4 minutes cannot reach a second raid, so one was asked
+
+Both with the raid machine's start command set as docs/design.md "Join online" says, and restored after.

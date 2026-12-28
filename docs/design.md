@@ -2999,6 +2999,14 @@ stays the way in as docking (#801) and the shared space map (#804) arrive. Plan:
   the raid and shows as drops. Each client leaves a `dev_s...` profile on the server. A client left behind by a killed
   script quits by itself after the deadline (`--net-quit-after`).
   `tests/test_hosted_soak.sh` runs it against a local server.
+
+  The raid machine's start command takes the flag like this (`fly machines list -a derelict-raid` gives the machine id;
+  nobody should be playing), and the second command restores it, as does any release:
+
+  ```sh
+  fly machine update <id> -a derelict-raid --skip-start -y --command "bash -c 'sed s/--net-restart-when-done/\"--net-restart-when-done --net-mob-ignore-peers\"/ /game/tools/raidserver/raid.sh >/tmp/soak.sh && exec bash /tmp/soak.sh'"
+  fly machine update <id> -a derelict-raid --skip-start -y --command "bash /game/tools/raidserver/raid.sh"
+  ```
 - **Identity, dev playtest only.** The name is the identity (`dev_<name>`): anyone with the join code can play as any
   name, and the code and name travel unencrypted over UDP (the gate request is HTTPS). Steam logins (#83) replace this
   for real players. No Fly token or join code is in the download or the repo.

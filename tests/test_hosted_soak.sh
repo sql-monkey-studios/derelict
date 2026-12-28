@@ -158,10 +158,20 @@ nomap:1:1) connect; lose ;;
 nomaphang:1:*) connect; exec sleep 60 ;;
 refused:1:1) connect; echo "NET: login failed: The raid is over."; exit 0 ;;
 gap:1:1) join 7; beat 1; sleep 6; beat 60 ;;
+slowgate:1:1) join 7; beat 3; result "MISSING IN ACTION"; lose ;;
 *) healthy ;;
 esac
 FAKE
 chmod +x "$tmp/fake"
+# A gate that answers "started" only after 6 s: the script's one loop is blocked that long at each poke.
+mkdir -p "$tmp/slowbin"
+cat >"$tmp/slowbin/curl" <<'FAKE'
+#!/usr/bin/env bash
+cat >/dev/null
+sleep 6
+printf '{"status": "started"}\n200'
+FAKE
+chmod +x "$tmp/slowbin/curl"
 
 fake() { # scenario, name, options...
 	local scenario=$1 name=$2
@@ -187,6 +197,7 @@ fake nomap nomap &
 fake nomaphang nomaphang &
 fake refused refused &
 fake gap gap --stall 12 --seconds 11 &
+PATH="$tmp/slowbin:$PATH" fake slowgate slowgate --gate http://gate.invalid/join --stall 15 --seconds 14 &
 FAKE_IMPORT_SEC=4 SOAK_SCRIPT="$tmp/repo/tools/raidserver/hosted_soak.sh" fake ok slowimport --join-grace 3 &
 FAKE_IMPORT_STATUS=1 SOAK_SCRIPT="$tmp/repo/tools/raidserver/hosted_soak.sh" fake ok badimport &
 wait
@@ -216,6 +227,8 @@ check $? "a refused join is retried, not counted as a missing map" "$tmp/refused
 ended gap 0 && grep -qE "client 1: .*longest snapshot gap [5-9] s" "$tmp/gap.out" &&
 	grep -qE "client 2: .*longest snapshot gap [0-3] s" "$tmp/gap.out"
 check $? "the longest snapshot gap is reported per client" "$tmp/gap.out"
+ended slowgate 0 && grep -qE "client 2: .*longest snapshot gap [0-2] s" "$tmp/slowgate.out"
+check $? "time the script spent waiting on the gate is not reported as a snapshot gap" "$tmp/slowgate.out"
 quit_after=$(sed -n 's/^argv: .*--net-quit-after \([0-9]*\).*/\1/p' "$tmp/gap/client1-1.log")
 [ -n "$quit_after" ] && [ "$quit_after" -gt 11 ]
 check $? "each client is told to quit on its own past the deadline" "$tmp/gap/client1-1.log"
