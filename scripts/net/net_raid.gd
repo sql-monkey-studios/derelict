@@ -1024,6 +1024,8 @@ func start_client(host: String, port: int) -> Error:
 
 func _on_connected_to_server() -> void:
 	connected = true
+	if OS.is_debug_build(): # #818: the soak check tells a join with no map from a server it could not reach
+		print("NET: connected to the server")
 	_set_timeout(1)
 	_send_hello()
 

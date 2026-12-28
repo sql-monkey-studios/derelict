@@ -1,0 +1,4 @@
+$ godot --headless --path . --import --quit   (fresh clone)
+build exit 0, SCRIPT ERROR/Parse Error lines: 0
+$ godot --headless --path . --quit-after 300
+smoke exit 0, SCRIPT ERROR/Parse Error lines: 0

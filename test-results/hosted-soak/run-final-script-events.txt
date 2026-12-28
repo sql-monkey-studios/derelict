@@ -1,0 +1,6 @@
+2026-12-28T01:28:00Z soak: 3 clients on derelict-raid.fly.dev (37.16.13.247) port 24600 for 240 s; logs in <log dir>
+2026-12-28T01:28:02Z gate: starting
+2026-12-28T01:28:05Z gate: started
+2026-12-28T01:28:10Z client 1 (s1798421280759-1-1): joined, raid seed 1699135053
+2026-12-28T01:28:10Z client 2 (s1798421280759-2-1): joined, raid seed 1699135053
+2026-12-28T01:28:10Z client 3 (s1798421280759-3-1): joined, raid seed 1699135053
